@@ -1,3 +1,146 @@
-# Javaweb_bookstore
-This is a project for simulating a online bookstore<br>
-Use Servlet+JSP+javaBean and follow MVC model
+# Javaweb_bookstore 网上书店
+
+一个经典的 Java Web 课程项目：用 Servlet + JSP + JavaBean、按 MVC 分层模拟一个网上书店，包含前台购书与后台管理两部分。工程为 MyEclipse/Eclipse 风格的动态 Web 工程（工程目录在 `BookStore/` 下），依赖 jar 直接放在 `WEB-INF/lib/`，没有 Maven/Gradle 构建文件。
+
+## 功能
+
+### 前台（`web.client` + `WebRoot/client/`）
+
+- 图书浏览：首页分页列出全部图书，也可按分类筛选（`IndexServlet?method=getAll` / `method=listBookWithCategory`）。
+- 用户注册、登录、退出（`RegisterServlet` / `LoginServlet` / `LoginOutServlet`）。
+- 购物车：把图书加入购物车并查看购物车（`BuyServlet`、`client/listcart.jsp`）。
+- 下单：登录后提交订单生成订单与订单项（`OrderServlet`）。
+- 我的订单：查看自己的订单列表与订单详情（`ClientListOrderServlet` / `ClientOrderDetailServlet`）。
+
+### 后台（`web.manager` + `WebRoot/manager/`）
+
+- 分类管理：添加分类、查看分类列表（`CategoryServlet`）。
+- 图书管理：添加图书（含封面图片上传，图片保存到 Web 应用的 `/images` 目录）、分页查看图书列表（`BookServlet`）。
+- 订单管理：按发货状态（未发货/已发货）查看订单、查看订单详情、确认发货（`ListOrderServlet` / `OrderDetailServlet` / `ConfirmOrderServlet`）。
+
+### 通用
+
+- 全站过滤器：字符编码过滤（`CharactorEncodingFilter`）与 HTML 转义过滤（`HtmlFilter`），在 `web.xml` 中对 `/*` 生效。
+
+## 架构与目录
+
+MVC 分层：JSP 负责视图，Servlet 负责控制，`service` 层组织业务，`dao` 层用 Commons DBUtils 访问 MySQL，`domain` 为 JavaBean 实体。
+
+```text
+Javaweb_bookstore/
+├── README.md
+├── LICENSE
+├── sql/
+│   └── bookstore.sql            # 建库建表脚本（UTF-8，由 BookStore/readme.txt 抽取）
+└── BookStore/                   # MyEclipse/Eclipse 动态 Web 工程
+    ├── .project / .classpath    # Eclipse 工程描述（编译输出到 WebRoot/WEB-INF/classes）
+    ├── readme.txt               # 原开发记录（GBK 编码，含原始建表 SQL）
+    ├── src/
+    │   ├── domain/              # 实体：Book、Cart、CartItem、Category、Order、OrderItem、Page、User
+    │   ├── dao/                 # DAO 接口：BookDao、CategoryDao、OrderDao、UserDao
+    │   ├── dao/impl/            # DAO 实现（Commons DBUtils）
+    │   ├── service/impl/        # 业务层：BusinessService 接口与实现
+    │   ├── web/client/          # 前台 Servlet（8 个：Index/Buy/Order/Register/Login/LoginOut 等）
+    │   ├── web/manager/         # 后台 Servlet（5 个：Book/Category/ListOrder/OrderDetail/ConfirmOrder）
+    │   ├── filter/              # CharactorEncodingFilter、HtmlFilter
+    │   ├── utils/               # DaoFactory、JdbcUtils（c3p0 数据源）、WebUtils
+    │   └── c3p0-config.xml      # c3p0 连接池配置（部署前改成自己的数据库账号）
+    └── WebRoot/                 # Web 根目录（部署时即 Web 应用根）
+        ├── index.jsp            # 前台首页（frameset：client/head.jsp + 图书列表）
+        ├── manager.jsp          # 后台首页（frameset：manager/head.jsp + left.jsp + right.jsp）
+        ├── message.jsp          # 通用提示页
+        ├── client/              # 前台 JSP（head/body/listcart/register/订单列表与详情）
+        ├── manager/             # 后台 JSP（分类/图书/订单的添加与列表页）
+        └── WEB-INF/
+            ├── web.xml          # Servlet 3.0，显式声明 13 个 Servlet 与 2 个 Filter
+            ├── lib/             # 依赖 jar（见下表）
+            └── classes/         # 编译输出目录（.class 不入库，本地编译生成）
+```
+
+## 技术栈与版本
+
+以下版本均按仓库内实际文件记录（工程 facet、`.classpath` 与 `WEB-INF/lib/` 中的 jar 文件名），不是推荐版本：
+
+| 组件 | 仓库内版本/说明 |
+| --- | --- |
+| Java | 工程 facet 为 Java 1.6（`BookStore/.settings/org.eclipse.wst.common.project.facet.core.xml`、`.classpath` 中 JRE 容器为 JavaSE-1.6） |
+| Servlet / JSP | `web.xml` 为 Servlet 3.0（`javax.servlet` 命名空间）；JSTL facet 1.2.1 |
+| 数据库 | MySQL，库名 `bookstore`（见 `sql/bookstore.sql` 与 c3p0 的 JDBC URL） |
+| MySQL 驱动 | `mysql-connector-java-5.1.26-bin.jar`，驱动类为旧的 `com.mysql.jdbc.Driver` |
+| 连接池 | c3p0 `c3p0-0.9.5.1.jar` + `mchange-commons-java-0.2.10.jar` |
+| 数据访问 | Commons DBUtils `commons-dbutils-1.6.jar` |
+| 文件上传 | Commons FileUpload `commons-fileupload-1.3.1.jar` + `commons-io-2.4.jar` |
+| 其他 jar | `commons-beanutils-1.9.2.jar`、`commons-logging-1.2.jar`、`jstl.jar`、`standard.jar` |
+
+## 本地部署
+
+> 说明：本仓库当前没有 Maven/Gradle，也没有随附 Tomcat 配置。以下步骤按工程的实际结构写（MyEclipse/Eclipse 导入或手动编译部署到 Servlet 容器）；维护环境无 Java，未做编译运行实测，步骤请以本地实际环境为准微调。
+
+### 1. 准备环境
+
+- JDK（工程按 Java 1.6 配置；用较新 JDK 时可能需要在 IDE 中调整编译级别与 JRE 容器）。
+- MySQL 数据库。
+- 支持 Servlet 3.0 的容器，如 Tomcat 7/8/9（注意：本项目是 `javax.servlet` 命名空间，Tomcat 10 及以上改用 `jakarta.servlet`，不能直接部署）。
+- MyEclipse/Eclipse（可选，也可手动编译，见第 4 步）。
+
+### 2. 建库建表
+
+执行仓库根目录下的建表脚本（UTF-8，共 5 张表：`category`、`book`、`user`、`orders`、`orderitem`）：
+
+```bash
+mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
+```
+
+脚本会创建 `bookstore` 库并建表，不含任何账号口令。原始 SQL 出自 `BookStore/readme.txt`（GBK 编码）。
+
+### 3. 修改数据库连接配置
+
+编辑 `BookStore/src/c3p0-config.xml`，把其中的 JDBC URL、用户名、口令改成你自己的本地配置（占位示例，不要把真实口令提交到仓库）：
+
+```xml
+<property name="driverClass">com.mysql.jdbc.Driver</property>
+<property name="jdbcUrl">jdbc:mysql://localhost:3306/bookstore</property>
+<property name="user">你的MySQL用户名</property>
+<property name="password">你的MySQL口令</property>
+```
+
+注意：`BookStore/WebRoot/WEB-INF/classes/c3p0-config.xml` 是编译输出目录里的一份拷贝。经 IDE 构建时以 `src/` 下的为准并会覆盖输出目录；若手动部署 `WebRoot`，则需改 `WEB-INF/classes/` 下的那份。
+
+### 4. 编译并部署
+
+方式一（IDE）：在 MyEclipse/Eclipse 中导入 `BookStore/` 工程，确认 `.classpath` 中的 jar 与 JRE 容器无误，构建后将工程部署到 Tomcat（上下文路径通常为工程名，如 `/BookStore`）。
+
+方式二（手动）：把 `BookStore/src/` 下的 Java 源码编译到 `BookStore/WebRoot/WEB-INF/classes/`（classpath 需包含 `WEB-INF/lib/` 下全部 jar 与容器的 Servlet API，如 Tomcat 的 `servlet-api.jar`），并确保 `c3p0-config.xml` 也在 `WEB-INF/classes/` 下；然后把 `BookStore/WebRoot/` 作为 Web 应用部署到 Tomcat（例如复制/链接为 `webapps/BookStore`，或打成 WAR）。图书封面上传会写入 Web 应用的 `/images` 目录，该目录仓库中不存在，部署后需保证容器对它有写权限（必要时手动创建）。
+
+### 5. 访问入口
+
+以下以上下文路径 `/BookStore`、Tomcat 默认端口 8080 为例；实际路径以你的部署名为准：
+
+- 前台首页：`http://localhost:8080/BookStore/index.jsp`
+  （`web.xml` 的 welcome-file 写的是 `index.html`，与实际的 `index.jsp` 不一致，请直接访问 `index.jsp`；首页框架会加载 `client/head.jsp` 与 `/client/IndexServlet?method=getAll` 的图书列表。）
+- 后台首页：`http://localhost:8080/BookStore/manager.jsp`
+
+首次使用时数据库是空的：先到后台添加分类与图书，前台才能浏览、加购物车；前台下单前需先注册并登录。
+
+## 已知局限（如实记录，后续逐步改进）
+
+- **用户口令明文存储**：`user` 表 `password varchar(40)` 存明文，登录走明文比对。仅适合课程演示，正式使用必须改哈希存储。
+- **后台无登录鉴权**：`web.xml` 只有编码与 HTML 过滤器，后台页面与 Servlet 没有管理员登录拦截，知道 URL 即可访问。不要直接暴露到公网。
+- **数据库口令硬编码在配置文件中**：`c3p0-config.xml`（含 `WEB-INF/classes/` 下的拷贝）里写死了本地示例账号口令；部署时务必改成自己的，并避免把真实口令提交入库。后续计划改为示例配置 + 本地配置不入库。
+- **驱动与依赖偏旧**：MySQL Connector/J 5.1.26 与旧驱动类名 `com.mysql.jdbc.Driver`、c3p0 0.9.5.1 等均为多年前的版本；连接新版 MySQL 时可能需要升级驱动（8.x 驱动类名为 `com.mysql.cj.jdbc.Driver`）并调整 JDBC URL 参数。
+- **无构建工具**：依赖 jar 手工放在 `WEB-INF/lib/`，编译靠 IDE 工程配置；`.class` 编译产物已不再入库（见 `.gitignore`），克隆后需自行编译。
+- **页面为 frameset 布局**：前台/后台首页用 HTML 4.01 frameset 分帧，不适配移动端；后续计划做响应式改版。
+- **welcome-file 与实际首页不一致**：`web.xml` 写 `index.html`，仓库里只有 `index.jsp`，直接访问上下文根路径可能 404，请访问 `index.jsp`（见上）。
+- **原开发记录为 GBK 编码**：`BookStore/readme.txt` 在 UTF-8 环境打开会乱码；其中建表 SQL 已抽为 UTF-8 的 `sql/bookstore.sql`，原文件保留备查。
+- 无自动化测试与 CI；维护环境无 Java，本次文档与脚本整理仅做了静态核对，未编译运行验证。
+
+## 后续计划
+
+1. c3p0 配置示例化（本地配置不入库）、MySQL 驱动升级到 Connector/J 8.x。
+2. Maven 化：用 `pom.xml` 管理依赖，替代手放 jar。
+3. UI 现代化：frameset 改响应式布局。
+4. 安全补强：口令哈希存储、后台鉴权拦截。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 陈浩

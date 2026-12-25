@@ -1,0 +1,27 @@
+# 编译产物（.class 由本地编译生成，不入库）
+*.class
+target/
+out/
+build/
+*.war
+*.ear
+
+# Eclipse / MyEclipse 工作区与临时文件
+# 注：BookStore/.project、.classpath、.settings/ 为工程描述，已入库保留，不在此忽略
+.metadata/
+.recommenders/
+*.tmp
+*.temp
+*.log
+*.bak
+*~
+
+# IntelliJ IDEA / VS Code
+.idea/
+*.iml
+.vscode/
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+Desktop.ini
