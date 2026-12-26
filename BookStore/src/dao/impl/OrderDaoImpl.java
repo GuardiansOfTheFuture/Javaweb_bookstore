@@ -72,7 +72,7 @@ public class OrderDaoImpl implements OrderDao {
 			Order order = (Order) runner.query(sql, id, new BeanHandler(Order.class));
 			//2.找出订单中所有的订单项
 			sql = "select * from orderitem where order_id=?";
-			List<OrderItem> list = runner.query(sql, id, new BeanListHandler(OrderItem.class));
+			List<OrderItem> list = runner.query(sql, new BeanListHandler<OrderItem>(OrderItem.class), id);
 			for(OrderItem item : list){
 				sql = "select book.* from orderitem,book where orderitem.id=? and orderitem.book_id=book.id";
 				Book book = (Book) runner.query(sql, item.getId(), new BeanHandler(Book.class));
