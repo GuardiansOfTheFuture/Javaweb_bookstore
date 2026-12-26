@@ -24,6 +24,11 @@ public class OrderServlet extends HttpServlet {
 			}
 			
 			Cart cart = (Cart) request.getSession().getAttribute("cart");
+			if(cart == null || cart.getMap().isEmpty()){
+				request.setAttribute("message", "购物车是空的，请先选购图书再下单");
+				request.getRequestDispatcher("/message.jsp").forward(request, response);
+				return;
+			}
 			BusinessServiceImpl service = new BusinessServiceImpl();
 			service.createOrder(cart, user);
 			request.setAttribute("message", "订单已生成");

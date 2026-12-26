@@ -17,8 +17,18 @@ public class BuyServlet extends HttpServlet {
 			throws ServletException, IOException {
 		try{
 			String bookid = request.getParameter("bookid");
+			if(bookid == null || bookid.trim().isEmpty()){
+				request.setAttribute("message", "没有指定要购买的图书，请从图书列表重新选择");
+				request.getRequestDispatcher("/message.jsp").forward(request, response);
+				return;
+			}
 			BusinessServiceImpl service = new BusinessServiceImpl();
 			Book book = service.findBook(bookid);
+			if(book == null){
+				request.setAttribute("message", "这本书不存在或已下架，请换一本试试");
+				request.getRequestDispatcher("/message.jsp").forward(request, response);
+				return;
+			}
 			Cart cart = (Cart) request.getSession().getAttribute("cart");
 			if(cart == null){
 				cart = new Cart();

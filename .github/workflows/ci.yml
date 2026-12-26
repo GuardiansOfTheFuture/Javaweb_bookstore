@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile check (JDK 8, GBK sources)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      # 本项目无 Maven/Gradle：依赖 jar 在 BookStore/WebRoot/WEB-INF/lib，
+      # 仅缺 Servlet API（运行时由 Tomcat 提供），从 Maven Central 取 3.1.0。
+      # 源码为 GBK 编码，javac 必须显式指定 -encoding GBK。
+      - name: Compile all Java sources
+        run: |
+          curl -fsSL -o /tmp/javax.servlet-api-3.1.0.jar \
+            https://repo1.maven.org/maven2/javax/servlet/javax.servlet-api/3.1.0/javax.servlet-api-3.1.0.jar
+          mkdir -p /tmp/bookstore-classes
+          find BookStore/src -name '*.java' > /tmp/sources.txt
+          echo "Java sources: $(wc -l < /tmp/sources.txt)"
+          javac -encoding GBK \
+            -cp "BookStore/WebRoot/WEB-INF/lib/*:/tmp/javax.servlet-api-3.1.0.jar" \
+            -d /tmp/bookstore-classes @/tmp/sources.txt
+          echo "Compiled classes: $(find /tmp/bookstore-classes -name '*.class' | wc -l)"
+
+      - name: Validate XML config files
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          for path in [
+              "BookStore/WebRoot/WEB-INF/web.xml",
+              "BookStore/src/c3p0-config.xml",
+          ]:
+              ET.parse(path)
+              print("XML OK:", path)
+          PY

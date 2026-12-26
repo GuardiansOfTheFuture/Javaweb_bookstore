@@ -1,5 +1,7 @@
 # Javaweb_bookstore 网上书店
 
+[![CI](https://github.com/GuardiansOfTheFuture/Javaweb_bookstore/actions/workflows/ci.yml/badge.svg)](https://github.com/GuardiansOfTheFuture/Javaweb_bookstore/actions/workflows/ci.yml)
+
 一个经典的 Java Web 课程项目：用 Servlet + JSP + JavaBean、按 MVC 分层模拟一个网上书店，包含前台购书与后台管理两部分。工程为 MyEclipse/Eclipse 风格的动态 Web 工程（工程目录在 `BookStore/` 下），依赖 jar 直接放在 `WEB-INF/lib/`，没有 Maven/Gradle 构建文件。
 
 ## 功能
@@ -132,7 +134,7 @@ mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
 - **页面为 frameset 布局**：前台/后台首页用 HTML 4.01 frameset 分帧，不适配移动端；后续计划做响应式改版。
 - **welcome-file 与实际首页不一致**：`web.xml` 写 `index.html`，仓库里只有 `index.jsp`，直接访问上下文根路径可能 404，请访问 `index.jsp`（见上）。
 - **原开发记录为 GBK 编码**：`BookStore/readme.txt` 在 UTF-8 环境打开会乱码；其中建表 SQL 已抽为 UTF-8 的 `sql/bookstore.sql`，原文件保留备查。
-- 无自动化测试与 CI；维护环境无 Java，本次文档与脚本整理仅做了静态核对，未编译运行验证。
+- 无自动化测试；CI（`.github/workflows/ci.yml`，2026-12-26 新增）用 JDK 8 以 GBK 编码编译全部 Java 源码并校验 `web.xml`/`c3p0-config.xml`，但不启动 Tomcat/MySQL 做运行验证。下单链路已加空购物车与图书不存在的人话提示（`OrderServlet`/`BuyServlet`）。
 
 ## 后续计划
 
