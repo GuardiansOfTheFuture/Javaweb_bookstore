@@ -14,7 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
-/** Port of legacy ai.KnowledgeSearchService: retrieval over live book rows + 7 FAQs. */
+/** Port of legacy ai.KnowledgeSearchService: retrieval over live book rows + enabled faq rows. */
 @Service
 public class KnowledgeSearchService {
     public static final int MAX_QUERY_LENGTH = 100;

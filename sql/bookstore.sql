@@ -8,6 +8,8 @@
 -- 旧明文行会在用户下次登录成功后自动升级为哈希，无需手工改数据。
 -- 2026-12-28 新增 book.stock（可空整数：NULL=未维护/未知，0=缺货，>0=在售库存）与 cart_item 表；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-stock-cart.sql。
+-- 2026-12-28 新增 auth_session（Bearer 会话落库，仅存令牌 SHA-256 哈希）与 faq（知识库 FAQ 入库）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-session-faq.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -77,3 +79,36 @@ create table orderitem
     constraint order_id_FK foreign key(order_id) references orders(id),
     constraint book_id_FK foreign key(book_id) references book(id)
 );
+
+-- Bearer 会话落库：前端持有 256 位随机令牌明文，token_hash 仅存其 SHA-256 十六进制摘要（64 位）。
+-- user_id 为软引用（不建外键，与 cart_item.book_id 一致）：会话清理与用户行解耦、旧库迁移无外键负担；
+-- is_admin 在登录时按 BOOKSTORE_ADMIN_USERS 快照存入行内，后续配置变更不影响已发令牌。
+create table if not exists auth_session
+(
+    id varchar(64) not null primary key,
+    token_hash varchar(64) not null,
+    user_id varchar(40) not null,
+    username varchar(40) not null,
+    is_admin boolean not null default false,
+    expires_at datetime not null,
+    created_at datetime not null,
+    last_seen_at datetime not null,
+    constraint auth_session_token_hash_UQ unique(token_hash),
+    key auth_session_user_id_idx (user_id),
+    key auth_session_expires_at_idx (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 知识库 FAQ：keywords 用英文逗号分隔（纯文本，不依赖 MySQL/H2 的 JSON 函数）；
+-- 只有 enabled=true 的行参与 /api/kb/search 与 /api/ai/chat 检索，sort_order 控制展示与同分顺序。
+create table if not exists faq
+(
+    id varchar(64) not null primary key,
+    question varchar(200) not null,
+    answer varchar(2000) not null,
+    keywords varchar(500) not null default '',
+    sort_order int not null default 0,
+    enabled boolean not null default true,
+    created_at datetime not null,
+    updated_at datetime not null,
+    key faq_enabled_sort_idx (enabled, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

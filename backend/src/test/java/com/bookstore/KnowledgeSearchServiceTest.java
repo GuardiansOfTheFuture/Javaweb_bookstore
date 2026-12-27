@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.dto.KbSearchResponse;
 import com.bookstore.repository.BookRepository;
+import com.bookstore.repository.FaqRepository;
 import com.bookstore.service.KnowledgeBase;
 import com.bookstore.service.KnowledgeSearchService;
 import java.util.List;
@@ -27,6 +28,8 @@ import org.springframework.data.jpa.domain.Specification;
 @ExtendWith(MockitoExtension.class)
 class KnowledgeSearchServiceTest {
     @Mock private BookRepository bookRepository;
+    @Mock private FaqRepository faqRepository;
+    private KnowledgeBase knowledgeBase;
     private KnowledgeSearchService service;
 
     private static BookEntity book(String id, String name, String author, double price,
@@ -51,7 +54,10 @@ class KnowledgeSearchServiceTest {
                         book("2", "深入理解计算机系统", "Randal Bryant", 139.0, "从程序员视角讲解计算机系统", 0),
                         book("3", "Java 核心技术", "Cay Horstmann", 119.0, "Java 语言与类库指南", null),
                         book("4", "三体", "刘慈欣", 45.0, "地球文明与三体文明的相遇", 5))));
-        service = new KnowledgeSearchService(bookRepository, new KnowledgeBase());
+        when(faqRepository.findByEnabledTrueOrderBySortOrderAscCreatedAtAscIdAsc())
+                .thenReturn(DemoFaqSeed.rows());
+        knowledgeBase = new KnowledgeBase(faqRepository);
+        service = new KnowledgeSearchService(bookRepository, knowledgeBase);
     }
 
     @Test
@@ -80,7 +86,7 @@ class KnowledgeSearchServiceTest {
         assertFalse(r.faqs().isEmpty());
         assertTrue(r.faqs().get(0).answer().contains("运费"));
         assertFalse(r.faqs().get(0).answer().matches(".*包邮.*|.*\\d+元.*"));
-        assertEquals(7, new KnowledgeBase().size());
+        assertEquals(7, knowledgeBase.size());
 
         KbSearchResponse stockFaq = service.search("库存", 5);
         assertFalse(stockFaq.faqs().isEmpty());

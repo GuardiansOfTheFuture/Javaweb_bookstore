@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
  * Step-2 AI chat: retrieval-augmented generation with an honest no-key fallback.
  * The API key is read ONLY from BOOKSTORE_AI_API_KEY (via application.yml);
  * when absent or when the model fails, answers are assembled strictly from
- * knowledge-base retrieval results. No book/price/stock/shipping fact is invented.
+ * knowledge-base retrieval results (live book rows + enabled faq rows).
+ * No book/price/stock/shipping fact is invented.
  */
 @Service
 public class AiChatService {

@@ -4,7 +4,7 @@
 
 现代电商书店：Vue 3 + Vite + TypeScript + Tailwind CSS 前端 SPA，Spring Boot 3 + JDK 17 + Maven + Spring Data JPA 后端 JSON API。旧 Servlet/JSP 工程 `BookStore/` 完整保留、保持可编译，按文末「退役路线」逐步下线。
 
-> **演示数据声明**：`sql/demo-seed.sql` 与 H2 profile 的 `data.sql` 均为明确标注的 `demo` 假数据（id 全 `demo-` 前缀，账号 `demo / demo123456`），不含真实个人信息或密钥。演示库存同样是 `demo` 假数据：`book.stock` 可空整数（NULL=未维护/未知，0=缺货，>0=在售库存），12 本演示书中多数 >0、`demo-book-06`（三体）=0 缺货、`demo-book-10`（穷查理宝典）=NULL 未知；系统绝不编造库存、价格、运费或退换货期限。
+> **演示数据声明**：`sql/demo-seed.sql` 与 H2 profile 的 `data.sql` 均为明确标注的 `demo` 假数据（id 全 `demo-` 前缀，账号 `demo / demo123456`，7 条 `demo-faq-01..07` FAQ 为旧版代码内种子的原样迁入），不含真实个人信息或密钥。演示库存同样是 `demo` 假数据：`book.stock` 可空整数（NULL=未维护/未知，0=缺货，>0=在售库存），12 本演示书中多数 >0、`demo-book-06`（三体）=0 缺货、`demo-book-10`（穷查理宝典）=NULL 未知；系统绝不编造库存、价格、运费或退换货期限。
 
 ## 架构总览
 
@@ -22,11 +22,12 @@
 │  Spring Boot 3 (backend/, JDK 17, Maven, HikariCP)                   │
 │  Controller → Service → Repository → MySQL 8 / H2(demo)              │
 │  ├─ AuthInterceptor (@RequireAuth / @RequireAdmin)                   │
+│  ├─ auth_session 落库 Bearer 会话（仅存 SHA-256 哈希，重启/多实例共享）│
 │  ├─ cart_item 落库购物车（X-Cart-Token，价格/库存实时查库）          │
 │  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
 │  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
-│  └─ KnowledgeBase(7 条 FAQ) + KnowledgeSearchService + AiChatService  │
-│       (RAG，Key 仅读 BOOKSTORE_AI_API_KEY，无 Key 检索结果兜底)       │
+│  └─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
+│       + AiChatService (RAG，Key 仅读 BOOKSTORE_AI_API_KEY，无 Key 兜底)│
 └──────────────────────────────────────────────────────────────────────┘
 
 BookStore/  ── 旧 Servlet + JSP + c3p0 + DBUtils（保留兼容，已标记退役）
@@ -40,9 +41,10 @@ Javaweb_bookstore/
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   ├── bookstore.sql              # MySQL 8 建库建表（6 张表，生产结构基准）
+│   ├── bookstore.sql              # MySQL 8 建库建表（8 张表，生产结构基准）
 │   ├── migration-2026-12-28-stock-cart.sql  # 旧库幂等迁移（book.stock + cart_item）
-│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存）
+│   ├── migration-2026-12-28-session-faq.sql # 旧库幂等迁移（auth_session + faq）
+│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
 │   ├── pom.xml
@@ -50,11 +52,11 @@ Javaweb_bookstore/
 │       ├── java/com/bookstore/
 │       │   ├── common/            # ApiResponse / BusinessException / GlobalExceptionHandler / Money
 │       │   ├── config/            # AuthInterceptor / RequireAuth / RequireAdmin / WebConfig / SpaController
-│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql
+│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql（含 AuthSessionEntity / FaqEntity）
 │       │   ├── repository/        # Spring Data JPA Repository + Specification
 │       │   ├── dto/               # 请求与响应 DTO（Bean Validation）
-│       │   ├── security/          # PasswordHasher / AuthService / AuthSession
-│       │   ├── service/           # Catalog / Cart / Order / Admin / KnowledgeBase / KnowledgeSearch / AiChat
+│       │   ├── security/          # PasswordHasher / AuthService / AuthSession（令牌仅哈希落库）
+│       │   ├── service/           # Catalog / Cart / Order / Admin / Faq / KnowledgeBase / KnowledgeSearch / AiChat
 │       │   └── controller/        # /api/** REST Controller
 │       └── resources/
 │           ├── application.yml        # MySQL 生产默认配置（环境变量外置）
@@ -73,13 +75,13 @@ Javaweb_bookstore/
 
 ### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-- 库表只有 6 张且关系清晰（`orders → orderitem → book`、`user`、`category`，以及落库购物车 `cart_item`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
+- 库表共 8 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、知识库 `faq`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
 - 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
 - 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
 ## 快速启动（H2 演示，无需 MySQL，约 1 分钟）
 
-演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。
+演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。
 
 ```bash
 # 终端 1：后端（JDK 17 + Maven）
@@ -94,7 +96,7 @@ npm run dev
 # 打开：http://127.0.0.1:5173
 ```
 
-演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理与库存维护。
+演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效）。
 
 库存三种状态演示（均为 demo 假数据）：在首页/详情/AI 检索结果卡查看《深入理解计算机系统》「库存 12」、《三体》「缺货」（加入购物车按钮禁用）、《穷查理宝典》「库存未知」；在 AI 聊天窗输入书名可看到兜底回答分别报实际数字 / 缺货 / 未知。下单成功会实时扣减已知库存；库存不足时整单失败并指出书名。
 
@@ -109,6 +111,8 @@ mysql -u <用户> -p bookstore < sql/demo-seed.sql
 
 # 已有旧库（无 book.stock / cart_item）：执行幂等迁移脚本，可重复执行不报错
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql
+# 已有旧库（无 auth_session / faq）：执行幂等迁移脚本，可重复执行不报错
+mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql
 
 # 2. 配置环境变量（切勿写入仓库）
 export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
@@ -140,7 +144,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_DB_DRIVER` | `com.mysql.cj.jdbc.Driver` | JDBC 驱动类 |
 | `BOOKSTORE_DB_POOL_SIZE` | `10` | HikariCP 最大连接数 |
 | `BOOKSTORE_ADMIN_USERS` | 空（H2 profile 默认 `demo`） | 逗号分隔的管理员用户名，后台接口鉴权依据 |
-| `BOOKSTORE_AUTH_TTL_HOURS` | `12` | Bearer 会话令牌有效期 |
+| `BOOKSTORE_AUTH_TTL_HOURS` | `12` | Bearer 会话令牌有效期（落库 `auth_session`，仅存 SHA-256 哈希；剩余有效期不足一半时滑动续期） |
 | `BOOKSTORE_AI_API_KEY` | 空 | 模型 Key，**只从环境变量读取**；为空时 AI 接口走检索兜底 |
 | `BOOKSTORE_AI_BASE_URL` / `BOOKSTORE_AI_MODEL` | `https://api.openai.com/v1` / `gpt-4o-mini` | OpenAI 兼容接口与模型 |
 | `BOOKSTORE_AI_TIMEOUT` | `10` | 模型请求超时秒数 |
@@ -159,14 +163,16 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET | `/api/books?page=1&size=9&categoryId=&q=` | 公开 | 书目分页/分类/关键词（返回 `stock`：null 未知 / 0 缺货 / >0 在售库存） |
 | GET | `/api/books/{id}` | 公开 | 书目详情（含真实 `stock`） |
 | GET | `/api/categories` | 公开 | 分类列表 |
-| POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 Bearer token） |
-| GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出 |
+| POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话） |
+| GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
 | GET/POST/PUT/DELETE | `/api/cart` `/api/cart/items` `/api/cart/items/{bookId}` | 匿名可用 | 购物车增删改查（`X-Cart-Token`，落库 `cart_item`；返回 `warnings` 提示失效书/库存不足，条目含真实 `stock`） |
 | POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（state=false 待发货，已知库存原子校验并同事务扣减）/ 我的订单 / 明细（仅本人或管理员） |
 | GET/POST | `/api/admin/categories` | 管理员 | 分类列表/新增 |
 | GET/POST/PUT/DELETE | `/api/admin/books` | 管理员 | 图书管理与封面上传 `POST /api/admin/books/covers`（`stock` 可空，0=缺货，>0=在售） |
 | GET / POST | `/api/admin/orders` `/api/admin/orders/{id}/confirm` | 管理员 | 按状态查询订单 / 确认发货 |
-| GET | `/api/kb/search?q=&limit=5` | 公开 | 知识库检索（书目实时查库 + 7 条 FAQ，`BookHit.stock` 返回真实值，null 仍为 null） |
+| GET/POST/PUT/DELETE | `/api/admin/faqs` `/api/admin/faqs/{id}` | 管理员 | FAQ 管理（列表含停用项 / 新增 / 编辑 / 删除；`question` 非空 ≤200 字、`answer` 非空 ≤2000 字、`keywords` 逗号分隔、`sortOrder`、`enabled`） |
+| PATCH | `/api/admin/faqs/{id}/enabled` `{enabled}` | 管理员 | FAQ 启停（仅 `enabled=true` 参与检索，保存后 KB/AI 立即生效；非管理员一律 403） |
+| GET | `/api/kb/search?q=&limit=5` | 公开 | 知识库检索（书目实时查库 + `faq` 表启用行，`BookHit.stock` 返回真实值，null 仍为 null；表为空时返回人话空结果不 500） |
 | POST | `/api/ai/chat` `{message}` | 公开 | RAG 对话，无 Key 或模型异常时返回检索结果兜底 |
 | GET | `/api/images/{filename}` | 公开 | 演示/上传封面 |
 
@@ -178,7 +184,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | 构建 | 无构建工具，jar 手放 `WEB-INF/lib` | Maven + npm/Vite |
 | 连接池/ORM | c3p0 + Commons DBUtils 手写 SQL | HikariCP + Spring Data JPA (Specification) |
 | 前端 | 原生 HTML/JSP + 手写 CSS，frameset 历史 | Vue 3 + Vite + Vue Router + Pinia + TS + Tailwind CSS |
-| 会话/鉴权 | HttpSession，后台无鉴权 | Bearer 令牌 + `@RequireAuth`/`@RequireAdmin`，后台管理员校验 |
+| 会话/鉴权 | HttpSession，后台无鉴权 | Bearer 令牌落库 `auth_session`（仅哈希）+ `@RequireAuth`/`@RequireAdmin`，后台管理员校验 |
 | 口令 | PBKDF2-HmacSHA256 (`pbkdf2$...`) | 同格式兼容实现，旧明文登录成功自动升级 |
 | 异常/响应 | 各 Servlet 自行转发/拼 JSON | `ApiResponse` 统一封装 + `GlobalExceptionHandler` |
 | AI | 仅知识库检索接口 | 知识库检索 + RAG 对话（无 Key 兜底，不编造） |
@@ -190,39 +196,46 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 - [x] 书目列表（分页 / 分类 / 关键词）、书目详情、分类列表
 - [x] 注册、登录、退出（PBKDF2 兼容 + 旧明文登录自动升级）
+- [x] **会话持久化**：Bearer 随机令牌落库 `auth_session`（仅存 SHA-256 哈希，重启/多实例共享、多端互不影响、过期删行、节流滑动续期、登录顺带清理过期行）
 - [x] 购物车增删改查（匿名 `X-Cart-Token`，价格实时查库，**落库 `cart_item` 持久化**，失效书过滤并人话提示）
 - [x] 下单（`state=false` 待发货，金额按订单项小计重算，已知库存原子扣减防超卖）、我的订单、订单明细（本人/管理员边界）
 - [x] 后台图书/分类管理（含封面上传、库存 `stock` 维护）与订单按状态查询、确认发货
 - [x] **库存字段全链路**（`book.stock`：NULL 未知 / 0 缺货 / >0 在售，实体/DTO/KB/AI/前端/下单扣减一致）
-- [x] AI 知识库检索（书目实时查库含真实 `stock` + 7 条 FAQ）
+- [x] **FAQ 入库 + 后台编辑**：`faq` 表替代代码内 7 条种子，后台「FAQ 管理」增删改查/启停，仅 `enabled=true` 参与 AI 知识库检索
+- [x] AI 知识库检索（书目实时查库含真实 `stock` + `faq` 表启用行，保留原打分规则）
 - [x] AI 对话接口（检索增强 + 无 Key 兜底，按真实库存报数/缺货/未知，Key 仅读环境变量）
-- [x] 现代 SPA UI：封面墙、毛玻璃悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗、库存状态徽标
-- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存）、CI、README
+- [x] 现代 SPA UI：封面墙、毛玻璃悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗、库存状态徽标、后台 FAQ 管理区
+- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
 
-- [ ] **会话持久化**：Bearer 令牌存内存，多实例/重启需换 Redis 或 Spring Security + JWT。
 - [ ] **忘记密码 / 用户资料修改**：旧版无此功能，新版保持一致。
-- [ ] **FAQ 后台编辑**：仍为代码内 7 条种子数据（与旧版一致），未建 `faq` 表。
-- [ ] **订单支付、运费/退换货规则**：业务未定义，不编造。
-- [ ] **旧 `/client/KnowledgeSearchServlet` 地址**：新接口为 `/api/kb/search`；旧 Servlet 保留在 `BookStore/` 内继续服务旧部署。
+- [ ] **订单支付、运费/退换货规则**：业务未定义，需店主确认后维护；demo FAQ 仍保留「暂未维护固定标准」口径，不编造。
+- [ ] **旧 `/client/KnowledgeSearchServlet` 地址 / 旧 JSP 退役**：新接口为 `/api/kb/search`；旧 Servlet 与 `BookStore/` 保留在仓库内继续服务旧部署，按文末「退役路线」逐步下线。
 
-### 库存与购物车迁移脚本用法
+### 数据库迁移脚本用法
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 `book.stock` 与 `cart_item`）；可选再导入 `sql/demo-seed.sql` |
-| 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，脚本用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建表，`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存 |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 8 张表：`book.stock`、`cart_item`、`auth_session`、`faq`）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ） |
+| 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
+| 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 8 张表，`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
+
+会话表结构（`auth_session`）：`id varchar(64) PK`、`token_hash varchar(64) NOT NULL UNIQUE`（随机令牌的 SHA-256 十六进制摘要，**明文绝不落库**）、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `cart_item.book_id` 一致：会话清理与用户行解耦、旧库迁移无外键负担）、`username varchar(40) NOT NULL`、`is_admin boolean NOT NULL`（登录时按 `BOOKSTORE_ADMIN_USERS` 快照入行）、`expires_at / created_at / last_seen_at datetime NOT NULL`，附 `user_id`、`expires_at` 索引。
+
+会话策略：登录/注册用 `SecureRandom` 生成 256 位 URL-safe 随机令牌发给前端（`Authorization: Bearer` 契约不变），库中只存其 SHA-256（256 位熵无需加盐）；校验时哈希后查库，过期即删行返回 null；**滑动续期节流**——仅当剩余有效期 ≤ TTL 的一半（默认 12h → 剩余 ≤6h）才更新 `expires_at` 与 `last_seen_at`，避免每次请求写库造成写放大；同一用户多端登录各自独立行、互不影响；`logout` 删对应行；登录时顺带删除该用户已过期会话，不引入定时任务框架。
+
+FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL`、`answer varchar(2000) NOT NULL`、`keywords varchar(500) NOT NULL`（**英文逗号分隔纯文本**，不依赖 MySQL/H2 JSON 函数）、`sort_order int NOT NULL`、`enabled boolean NOT NULL`、`created_at / updated_at datetime NOT NULL`，附 `(enabled, sort_order)` 索引；仅 `enabled=true` 参与检索，空表时返回人话「没有找到」不 500；后台增删改查/启停即时生效，打分与排序规则保持与原 7 条种子一致。
 
 防超卖策略：`OrderService` 对 `stock != null` 的书执行原子条件更新 `UPDATE book SET stock = stock - qty WHERE id = ? AND stock >= qty`（单条 SQL 依赖数据库行锁串行化，未使用悲观锁），返回 0 行即抛「《书名》库存不足」并使整单事务回滚；`stock = null` 不拦截、不扣减。
 
 ### 旧 JSP 退役路线
 
 1. **当前阶段（并行）**：`BookStore/` 原样保留，CI 仍执行 JDK 8 + GBK 编译与旧测试；新功能只在 `backend/` + `frontend/` 开发。
-2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列与 `cart_item` 表，无需数据迁移。
+2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql` 与 `sql/migration-2026-12-28-session-faq.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列与 `cart_item` / `auth_session` / `faq` 表，无需数据迁移。
 3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、后台鉴权与审计验证通过后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job。
 4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
 
@@ -236,7 +249,7 @@ cd backend && mvn -B test
 cd frontend && npm install && npm run build
 ```
 
-测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、完整核心动线 MockMvc 集成测试。
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、完整核心动线 MockMvc 集成测试。
 
 ## 许可证
 

@@ -6,3 +6,4 @@ DELETE FROM orders WHERE id LIKE 'demo-%';
 DELETE FROM book WHERE id LIKE 'demo-%';
 DELETE FROM user WHERE id LIKE 'demo-%';
 DELETE FROM category WHERE id LIKE 'demo-%';
+DELETE FROM faq WHERE id LIKE 'demo-%';

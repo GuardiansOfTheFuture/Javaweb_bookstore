@@ -138,3 +138,23 @@ export interface BookPayload {
   /** 可空：留空=库存未知，0=缺货，>0=在售库存 */
   stock?: number | null
 }
+
+export interface Faq {
+  id: string
+  question: string
+  answer: string
+  /** 逗号分隔的关键词 */
+  keywords: string
+  sortOrder: number
+  enabled: boolean
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface FaqPayload {
+  question: string
+  answer: string
+  keywords?: string
+  sortOrder?: number
+  enabled?: boolean
+}

@@ -7,16 +7,24 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bookstore.common.BusinessException;
+import com.bookstore.domain.AuthSessionEntity;
 import com.bookstore.dto.AuthRequests.LoginRequest;
 import com.bookstore.dto.AuthRequests.RegisterRequest;
+import com.bookstore.repository.AuthSessionRepository;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.security.AuthService;
 import com.bookstore.security.PasswordHasher;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,11 +36,28 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
     @Mock private UserRepository userRepository;
+    @Mock private AuthSessionRepository sessionRepository;
     private AuthService authService;
+    private final Map<String, AuthSessionEntity> storedSessions = new HashMap<>();
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, "admin-user", 12);
+        storedSessions.clear();
+        authService = new AuthService(userRepository, sessionRepository, "admin-user", 12);
+        lenient().when(sessionRepository.findByTokenHash(anyString()))
+                .thenAnswer(inv -> Optional.ofNullable(storedSessions.get(inv.getArgument(0))));
+        lenient().when(sessionRepository.findByUserIdAndExpiresAtBefore(anyString(), any()))
+                .thenReturn(List.of());
+        lenient().doAnswer(inv -> {
+            AuthSessionEntity entity = inv.getArgument(0);
+            storedSessions.put(entity.getTokenHash(), entity);
+            return entity;
+        }).when(sessionRepository).save(any(AuthSessionEntity.class));
+        lenient().doAnswer(inv -> {
+            AuthSessionEntity entity = inv.getArgument(0);
+            storedSessions.remove(entity.getTokenHash());
+            return null;
+        }).when(sessionRepository).delete(any(AuthSessionEntity.class));
     }
 
     private com.bookstore.domain.UserEntity user(String password) {
@@ -62,6 +87,24 @@ class AuthServiceTest {
                 () -> authService.login(new LoginRequest("demo", "wrong"))).getStatus());
         authService.logout(result.token());
         assertNull(authService.authenticate(result.token()));
+    }
+
+    @Test
+    void storesOnlyTokenHashNeverPlaintext() {
+        when(userRepository.findByUsername("demo"))
+                .thenReturn(Optional.of(user(PasswordHasher.hash("demo123456"))));
+        var result = authService.login(new LoginRequest("demo", "demo123456"));
+
+        ArgumentCaptor<AuthSessionEntity> captor = ArgumentCaptor.forClass(AuthSessionEntity.class);
+        verify(sessionRepository).save(captor.capture());
+        AuthSessionEntity saved = captor.getValue();
+        assertFalse(saved.getTokenHash().contains(result.token()));
+        assertEquals(64, saved.getTokenHash().length(), "SHA-256 hex digest");
+        assertEquals("u1", saved.getUserId());
+        assertFalse(saved.isAdmin());
+        assertNotNull(saved.getExpiresAt());
+        assertNotNull(saved.getCreatedAt());
+        assertNotNull(saved.getLastSeenAt());
     }
 
     @Test
@@ -108,5 +151,9 @@ class AuthServiceTest {
                 .thenReturn(Optional.of(admin));
         var result = authService.login(new LoginRequest("admin-user", "admin123"));
         assertTrue(result.user().admin());
+
+        ArgumentCaptor<AuthSessionEntity> captor = ArgumentCaptor.forClass(AuthSessionEntity.class);
+        verify(sessionRepository).save(captor.capture());
+        assertTrue(captor.getValue().isAdmin());
     }
 }

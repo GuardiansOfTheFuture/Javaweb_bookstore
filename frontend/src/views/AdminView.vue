@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { api, coverUrl, formatPrice } from '@/api/client'
-import type { Book, Category, Order } from '@/api/types'
+import type { Book, Category, Faq, Order } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
-type Tab = 'books' | 'categories' | 'orders'
+type Tab = 'books' | 'categories' | 'orders' | 'faqs'
 const tabs: { key: Tab; label: string }[] = [
   { key: 'books', label: '图书管理' },
   { key: 'categories', label: '分类管理' },
   { key: 'orders', label: '订单管理' },
+  { key: 'faqs', label: 'FAQ 管理' },
 ]
 const orderTabs: { key: 'all' | 'pending' | 'shipped'; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -23,8 +24,10 @@ const tab = ref<Tab>('books')
 const books = ref<Book[]>([])
 const categories = ref<Category[]>([])
 const orders = ref<Order[]>([])
+const faqs = ref<Faq[]>([])
 const orderFilter = ref<'all' | 'pending' | 'shipped'>('all')
 const editingBookId = ref<string | null>(null)
+const editingFaqId = ref<string | null>(null)
 const saving = ref(false)
 
 const bookForm = reactive({
@@ -37,6 +40,13 @@ const bookForm = reactive({
   image: '',
 })
 const categoryForm = reactive({ name: '', description: '' })
+const faqForm = reactive({
+  question: '',
+  answer: '',
+  keywords: '',
+  sortOrder: 0,
+  enabled: true,
+})
 
 function fail(e: unknown, fallback: string) {
   toast.show(e instanceof Error ? e.message : fallback, 'error')
@@ -44,14 +54,16 @@ function fail(e: unknown, fallback: string) {
 
 async function loadAll() {
   try {
-    const [b, c, o] = await Promise.all([
+    const [b, c, o, f] = await Promise.all([
       api.adminBooks(1, 100),
       api.adminCategories(),
       api.adminOrders(),
+      api.adminFaqs(),
     ])
     books.value = b.items
     categories.value = c
     orders.value = o
+    faqs.value = f
     if (!bookForm.categoryId && c.length) bookForm.categoryId = c[0].id
   } catch (e) {
     fail(e, '后台数据加载失败')
@@ -159,6 +171,77 @@ async function confirmOrder(id: string) {
   }
 }
 
+function resetFaqForm() {
+  editingFaqId.value = null
+  Object.assign(faqForm, { question: '', answer: '', keywords: '', sortOrder: 0, enabled: true })
+}
+
+function editFaq(faq: Faq) {
+  editingFaqId.value = faq.id
+  Object.assign(faqForm, {
+    question: faq.question,
+    answer: faq.answer,
+    keywords: faq.keywords || '',
+    sortOrder: faq.sortOrder,
+    enabled: faq.enabled,
+  })
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+async function saveFaq() {
+  const question = faqForm.question.trim()
+  const answer = faqForm.answer.trim()
+  if (!question) { toast.show('请输入常见问题的问题', 'error'); return }
+  if (question.length > 200) { toast.show('问题不能超过 200 个字', 'error'); return }
+  if (!answer) { toast.show('请输入常见问题的回答', 'error'); return }
+  if (answer.length > 2000) { toast.show('回答不能超过 2000 个字', 'error'); return }
+  saving.value = true
+  try {
+    const payload = {
+      question,
+      answer,
+      keywords: faqForm.keywords,
+      sortOrder: Number(faqForm.sortOrder) || 0,
+      enabled: faqForm.enabled,
+    }
+    if (editingFaqId.value) {
+      await api.updateFaq(editingFaqId.value, payload)
+      toast.show('常见问题已更新')
+    } else {
+      await api.createFaq(payload)
+      toast.show('常见问题已添加')
+    }
+    resetFaqForm()
+    await loadAll()
+  } catch (e) {
+    fail(e, '保存常见问题失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function toggleFaq(faq: Faq) {
+  try {
+    await api.setFaqEnabled(faq.id, !faq.enabled)
+    toast.show(faq.enabled ? '常见问题已停用' : '常见问题已启用')
+    await loadAll()
+  } catch (e) {
+    fail(e, '更新启用状态失败')
+  }
+}
+
+async function removeFaq(faq: Faq) {
+  if (!window.confirm(`确定删除「${faq.question}」吗？删除后 AI 聊天与知识库检索将不再显示它。`)) return
+  try {
+    await api.deleteFaq(faq.id)
+    if (editingFaqId.value === faq.id) resetFaqForm()
+    toast.show('常见问题已删除')
+    await loadAll()
+  } catch (e) {
+    fail(e, '删除失败')
+  }
+}
+
 const filteredOrders = () => orders.value.filter(o =>
   orderFilter.value === 'all' ? true : orderFilter.value === 'shipped' ? o.state : !o.state)
 </script>
@@ -167,7 +250,7 @@ const filteredOrders = () => orders.value.filter(o =>
   <div>
     <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Operations</p>
     <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">后台运营台</h1>
-    <p class="text-sm text-muted mt-2">管理书目、分类与订单发货状态（仅管理员可访问）</p>
+    <p class="text-sm text-muted mt-2">管理书目、分类、订单发货状态与 AI 知识库 FAQ（仅管理员可访问）</p>
 
     <div v-if="!auth.isAdmin" class="mt-8">
       <div class="card-surface px-6 py-14 text-center">
@@ -301,6 +384,66 @@ const filteredOrders = () => orders.value.filter(o =>
             </div>
           </div>
           <p v-if="!filteredOrders().length" class="text-sm text-muted text-center py-10">该状态下暂无订单</p>
+        </div>
+      </div>
+
+      <!-- FAQ 管理（保存后立即生效于知识库检索与 AI 聊天窗） -->
+      <div v-if="tab === 'faqs'" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveFaq">
+          <h2 class="font-display text-lg font-semibold">{{ editingFaqId ? '编辑常见问题' : '新增常见问题' }}</h2>
+          <div>
+            <label class="label-text">问题 *</label>
+            <input v-model="faqForm.question" required maxlength="200" class="input-field" placeholder="例如：怎么查看我的订单？" />
+          </div>
+          <div>
+            <label class="label-text">回答 *</label>
+            <textarea v-model="faqForm.answer" required rows="5" maxlength="2000" class="input-field resize-none" placeholder="填写客服回答，不会自动编造运费或退换规则"></textarea>
+          </div>
+          <div>
+            <label class="label-text">关键词（逗号分隔）</label>
+            <input v-model="faqForm.keywords" maxlength="500" class="input-field" placeholder="买书,下单,购物车" />
+            <p class="text-[11px] text-muted mt-1">检索命中依据，支持中英文逗号分隔。</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3 items-end">
+            <div>
+              <label class="label-text">排序值</label>
+              <input v-model.number="faqForm.sortOrder" type="number" class="input-field" />
+            </div>
+            <label class="flex items-center gap-2 pb-3 text-sm cursor-pointer">
+              <input v-model="faqForm.enabled" type="checkbox" class="accent-accent h-4 w-4" />
+              <span>启用参与检索</span>
+            </label>
+          </div>
+          <p class="text-[11px] text-muted">保存后，知识库检索与右下角 AI 聊天窗会立即读到最新内容。</p>
+          <div class="flex gap-2">
+            <button type="submit" :disabled="saving" class="btn-primary flex-1">{{ saving ? '保存中…' : (editingFaqId ? '保存修改' : '添加 FAQ') }}</button>
+            <button v-if="editingFaqId" type="button" @click="resetFaqForm" class="btn-ghost">取消</button>
+          </div>
+        </form>
+
+        <div class="lg:col-span-8 space-y-3">
+          <div v-for="faq in faqs" :key="faq.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-start gap-4">
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-display font-semibold text-sm">{{ faq.question }}</p>
+                <span class="rounded-full px-2.5 py-0.5 text-[11px]" :class="faq.enabled ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-surface border border-line text-muted'">{{ faq.enabled ? '启用中' : '已停用' }}</span>
+                <span class="text-[10px] text-muted font-mono">#{{ faq.sortOrder }}</span>
+              </div>
+              <p class="text-xs text-muted mt-2 whitespace-pre-line">{{ faq.answer }}</p>
+              <p v-if="faq.keywords" class="text-[11px] text-muted mt-2">关键词：{{ faq.keywords }}</p>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <button type="button" @click="toggleFaq(faq)" :aria-label="faq.enabled ? '停用此 FAQ' : '启用此 FAQ'"
+                class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+                :class="faq.enabled ? 'bg-accent' : 'bg-line'">
+                <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition"
+                  :class="faq.enabled ? 'translate-x-6' : 'translate-x-1'"></span>
+              </button>
+              <button @click="editFaq(faq)" class="text-xs text-muted hover:text-accent">编辑</button>
+              <button @click="removeFaq(faq)" class="text-xs text-muted hover:text-red-500">删除</button>
+            </div>
+          </div>
+          <p v-if="!faqs.length" class="text-sm text-muted text-center py-10">暂无常见问题，可在左侧新增</p>
         </div>
       </div>
     </template>

@@ -5,6 +5,8 @@ import type {
   BookPayload,
   Cart,
   Category,
+  Faq,
+  FaqPayload,
   KbSearchResult,
   Order,
   PageResponse,
@@ -122,6 +124,22 @@ export const api = {
     request<Order[]>(`/admin/orders${state === undefined ? '' : `?state=${state}`}`),
   confirmOrder: (id: string) =>
     request<Order>(`/admin/orders/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
+
+  adminFaqs: () => request<Faq[]>('/admin/faqs'),
+  createFaq: (payload: FaqPayload) =>
+    request<Faq>('/admin/faqs', { method: 'POST', ...jsonBody(payload) }),
+  updateFaq: (id: string, payload: FaqPayload) =>
+    request<Faq>(`/admin/faqs/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      ...jsonBody(payload),
+    }),
+  deleteFaq: (id: string) =>
+    request<void>(`/admin/faqs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setFaqEnabled: (id: string, enabled: boolean) =>
+    request<Faq>(`/admin/faqs/${encodeURIComponent(id)}/enabled`, {
+      method: 'PATCH',
+      ...jsonBody({ enabled }),
+    }),
 }
 
 export function coverUrl(image: string | null | undefined): string {

@@ -27,7 +27,12 @@ public class GlobalExceptionHandler {
     // MethodArgumentNotValidException extends BindException, so one handler covers both.
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(BindException e) {
-        return ResponseEntity.badRequest().body(ApiResponse.fail(400, "提交的内容不完整或格式不正确，请检查后重试。"));
+        String message = e.getFieldErrors().stream()
+                .map(org.springframework.validation.FieldError::getDefaultMessage)
+                .filter(m -> m != null && !m.isBlank())
+                .findFirst()
+                .orElse("提交的内容不完整或格式不正确，请检查后重试。");
+        return ResponseEntity.badRequest().body(ApiResponse.fail(400, message));
     }
 
     @ExceptionHandler({IllegalArgumentException.class, MissingServletRequestParameterException.class,

@@ -1,7 +1,9 @@
 package com.bookstore.dto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -34,5 +36,25 @@ public final class AdminRequests {
             /** 可空：留空表示库存未知；0 表示缺货；>0 表示在售库存。 */
             @Min(value = 0, message = "库存不能为负数")
             Integer stock
+    ) {}
+
+    public record FaqRequest(
+            @NotBlank(message = "请输入常见问题的问题")
+            @Size(max = 200, message = "问题不能超过 200 个字")
+            String question,
+            @NotBlank(message = "请输入常见问题的回答")
+            @Size(max = 2000, message = "回答不能超过 2000 个字")
+            String answer,
+            @Size(max = 500, message = "关键词不能超过 500 个字")
+            String keywords,
+            @Min(value = -1000, message = "排序值不能小于 -1000")
+            @Max(value = 1000, message = "排序值不能大于 1000")
+            Integer sortOrder,
+            Boolean enabled
+    ) {}
+
+    public record FaqEnabledRequest(
+            @NotNull(message = "请指定启用状态")
+            Boolean enabled
     ) {}
 }
