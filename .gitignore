@@ -6,6 +6,13 @@ build/
 *.war
 *.ear
 
+# 前端依赖与构建产物
+node_modules/
+frontend/dist/
+*.local
+.env
+.env.*
+
 # Eclipse / MyEclipse 工作区与临时文件
 # 注：BookStore/.project、.classpath、.settings/ 为工程描述，已入库保留，不在此忽略
 .metadata/

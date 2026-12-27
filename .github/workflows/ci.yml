@@ -14,8 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 旧 Servlet/JSP 工程（退役中，保持兼容直至完全下线）
   compile:
-    name: Compile check (JDK 8, GBK sources)
+    name: Legacy compile check (JDK 8, GBK sources)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,22 +28,17 @@ jobs:
           distribution: temurin
           java-version: "8"
 
-      # 本项目无 Maven/Gradle：依赖 jar 在 BookStore/WebRoot/WEB-INF/lib，
-      # 仅缺 Servlet API（运行时由 Tomcat 提供），从 Maven Central 取 3.1.0。
-      # 源码为 GBK 编码，javac 必须显式指定 -encoding GBK。
-      - name: Compile all Java sources
+      - name: Compile all legacy Java sources
         run: |
           curl -fsSL -o /tmp/javax.servlet-api-3.1.0.jar \
             https://repo1.maven.org/maven2/javax/servlet/javax.servlet-api/3.1.0/javax.servlet-api-3.1.0.jar
           mkdir -p /tmp/bookstore-classes
           find BookStore/src -name '*.java' > /tmp/sources.txt
-          echo "Java sources: $(wc -l < /tmp/sources.txt)"
           javac -encoding GBK \
             -cp "BookStore/WebRoot/WEB-INF/lib/*:/tmp/javax.servlet-api-3.1.0.jar" \
             -d /tmp/bookstore-classes @/tmp/sources.txt
-          echo "Compiled classes: $(find /tmp/bookstore-classes -name '*.class' | wc -l)"
 
-      - name: Run PasswordHasher test
+      - name: Run legacy PasswordHasher test
         run: |
           mkdir -p /tmp/bookstore-test-classes
           javac -encoding UTF-8 -cp /tmp/bookstore-classes \
@@ -50,7 +46,7 @@ jobs:
           java -cp "/tmp/bookstore-classes:/tmp/bookstore-test-classes" \
             utils.PasswordHasherTest
 
-      - name: Run knowledge-base search test
+      - name: Run legacy knowledge-base search test
         run: |
           mkdir -p /tmp/bookstore-test-classes
           javac -encoding UTF-8 -cp /tmp/bookstore-classes \
@@ -69,3 +65,48 @@ jobs:
               ET.parse(path)
               print("XML OK:", path)
           PY
+
+  # 新后端：Spring Boot 3 + JDK 17 + Maven + H2 profile 集成测试
+  backend-test:
+    name: Backend Maven test (JDK 17)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run Maven tests
+        run: mvn -B test
+
+  # 新前端：Vue 3 + Vite + TypeScript 类型检查与生产构建
+  frontend-build:
+    name: Frontend build (Node 20)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type check and build
+        run: npm run build

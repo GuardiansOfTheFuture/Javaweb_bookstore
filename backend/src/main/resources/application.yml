@@ -1,0 +1,52 @@
+# 生产默认 profile：MySQL 8。
+# 所有敏感信息只从环境变量读取，仓库内不得出现真实口令/API Key。
+spring:
+  application:
+    name: bookstore-backend
+  datasource:
+    url: ${BOOKSTORE_DB_URL:jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
+    username: ${BOOKSTORE_DB_USER:root}
+    password: ${BOOKSTORE_DB_PASSWORD:}
+    driver-class-name: ${BOOKSTORE_DB_DRIVER:com.mysql.cj.jdbc.Driver}
+    hikari:
+      pool-name: bookstore-hikari
+      maximum-pool-size: ${BOOKSTORE_DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 30000
+  jpa:
+    # 生产库表结构完全由 sql/bookstore.sql 管理，应用不自动建表/改表
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  web:
+    resources:
+      # 生产单端口部署：把 frontend/dist 拷到 classpath:/static 或指向前端构建目录
+      static-locations: classpath:/static/,file:${BOOKSTORE_FRONTEND_DIR:../frontend/dist}/
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+bookstore:
+  # 逗号分隔的管理员用户名；生产必须通过 BOOKSTORE_ADMIN_USERS 显式配置
+  admin-usernames: ${BOOKSTORE_ADMIN_USERS:}
+  # 图书封面上传目录（相对运行目录或绝对路径）
+  images-dir: ${BOOKSTORE_IMAGES_DIR:../BookStore/WebRoot/images}
+  # 是否把 frontend/dist 作为 SPA 静态站点托管（生产单端口部署时开启）
+  spa-enabled: ${BOOKSTORE_SPA_ENABLED:true}
+  cors-origins: ${BOOKSTORE_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  auth:
+    token-ttl-hours: ${BOOKSTORE_AUTH_TTL_HOURS:12}
+  ai:
+    # 仅从环境变量读取；为空时 AI 对话接口退化为「检索结果兜底」，不调用外部模型
+    api-key: ${BOOKSTORE_AI_API_KEY:}
+    base-url: ${BOOKSTORE_AI_BASE_URL:https://api.openai.com/v1}
+    model: ${BOOKSTORE_AI_MODEL:gpt-4o-mini}
+    timeout-seconds: ${BOOKSTORE_AI_TIMEOUT:10}

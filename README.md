@@ -1,192 +1,224 @@
-# Javaweb_bookstore 网上书店
+# Javaweb_bookstore 网上书店（前后端重构版）
 
 [![CI](https://github.com/GuardiansOfTheFuture/Javaweb_bookstore/actions/workflows/ci.yml/badge.svg)](https://github.com/GuardiansOfTheFuture/Javaweb_bookstore/actions/workflows/ci.yml)
 
-一个经典的 Java Web 课程项目：用 Servlet + JSP + JavaBean、按 MVC 分层模拟一个网上书店，包含前台购书与后台管理两部分。工程为 MyEclipse/Eclipse 风格的动态 Web 工程（工程目录在 `BookStore/` 下），依赖 jar 直接放在 `WEB-INF/lib/`，没有 Maven/Gradle 构建文件。
+现代电商书店：Vue 3 + Vite + TypeScript + Tailwind CSS 前端 SPA，Spring Boot 3 + JDK 17 + Maven + Spring Data JPA 后端 JSON API。旧 Servlet/JSP 工程 `BookStore/` 完整保留、保持可编译，按文末「退役路线」逐步下线。
 
-## 功能
+> **演示数据声明**：`sql/demo-seed.sql` 与 H2 profile 的 `data.sql` 均为明确标注的 `demo` 假数据（id 全 `demo-` 前缀，账号 `demo / demo123456`），不含真实个人信息或密钥。数据库没有库存列，库存恒为**未知**，系统绝不编造库存、价格、运费或退换货期限。
 
-### 前台（`web.client` + `WebRoot/client/`）
+## 架构总览
 
-- 图书浏览：首页分页列出全部图书，也可按分类筛选（`IndexServlet?method=getAll` / `method=listBookWithCategory`）。
-- 用户注册、登录、退出（`RegisterServlet` / `LoginServlet` / `LoginOutServlet`）。
-- 购物车：把图书加入购物车并查看购物车（`BuyServlet`、`client/listcart.jsp`）。
-- 下单：登录后提交订单生成订单与订单项（`OrderServlet`）。
-- 我的订单：查看自己的订单列表与订单详情（`ClientListOrderServlet` / `ClientOrderDetailServlet`）。
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│  Browser (SPA)                                                       │
+│  Vue 3 + Vue Router + Pinia + Tailwind CSS + TS                      │
+│  ├─ 书目/分类/详情/购物车/登录注册/订单/后台/AI 聊天窗                 │
+│  └─ localStorage: Bearer Token + X-Cart-Token（仅消费 JSON API）      │
+└───────────────┬──────────────────────────────────────────────────────┘
+                │  dev: Vite /api 代理 → :8080
+                │  prod: 后端单端口托管 frontend/dist
+                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│  Spring Boot 3 (backend/, JDK 17, Maven, HikariCP)                   │
+│  Controller → Service → Repository → MySQL 8 / H2(demo)              │
+│  ├─ AuthInterceptor (@RequireAuth / @RequireAdmin)                   │
+│  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
+│  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
+│  └─ KnowledgeBase(7 条 FAQ) + KnowledgeSearchService + AiChatService  │
+│       (RAG，Key 仅读 BOOKSTORE_AI_API_KEY，无 Key 检索结果兜底)       │
+└──────────────────────────────────────────────────────────────────────┘
 
-### 后台（`web.manager` + `WebRoot/manager/`）
+BookStore/  ── 旧 Servlet + JSP + c3p0 + DBUtils（保留兼容，已标记退役）
+```
 
-- 分类管理：添加分类、查看分类列表（`CategoryServlet`）。
-- 图书管理：添加图书（含封面图片上传，图片保存到 Web 应用的 `/images` 目录）、分页查看图书列表（`BookServlet`）。
-- 订单管理：按发货状态（未发货/已发货）查看订单、查看订单详情、确认发货（`ListOrderServlet` / `OrderDetailServlet` / `ConfirmOrderServlet`）。
-
-### 通用
-
-- 全站过滤器：字符编码过滤（`CharactorEncodingFilter`）与 HTML 转义过滤（`HtmlFilter`），在 `web.xml` 中对 `/*` 生效。
-
-## 架构与目录
-
-MVC 分层：JSP 负责视图，Servlet 负责控制，`service` 层组织业务，`dao` 层用 Commons DBUtils 访问 MySQL，`domain` 为 JavaBean 实体。
+### 目录结构
 
 ```text
 Javaweb_bookstore/
 ├── README.md
 ├── LICENSE
+├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   └── bookstore.sql            # 建库建表脚本（UTF-8，由 BookStore/readme.txt 抽取）
-└── BookStore/                   # MyEclipse/Eclipse 动态 Web 工程
-    ├── .project / .classpath    # Eclipse 工程描述（编译输出到 WebRoot/WEB-INF/classes）
-    ├── readme.txt               # 原开发记录（GBK 编码，含原始建表 SQL）
-    ├── src/
-    │   ├── domain/              # 实体：Book、Cart、CartItem、Category、Order、OrderItem、Page、User
-    │   ├── dao/                 # DAO 接口：BookDao、CategoryDao、OrderDao、UserDao
-    │   ├── dao/impl/            # DAO 实现（Commons DBUtils）
-    │   ├── service/impl/        # 业务层：BusinessService 接口与实现
-    │   ├── web/client/          # 前台 Servlet（8 个：Index/Buy/Order/Register/Login/LoginOut 等）
-    │   ├── web/manager/         # 后台 Servlet（5 个：Book/Category/ListOrder/OrderDetail/ConfirmOrder）
-    │   ├── filter/              # CharactorEncodingFilter、HtmlFilter
-    │   ├── utils/               # DaoFactory、JdbcUtils（c3p0 数据源）、WebUtils
-    │   └── c3p0-config.xml      # c3p0 连接池配置（部署前改成自己的数据库账号）
-    └── WebRoot/                 # Web 根目录（部署时即 Web 应用根）
-        ├── index.jsp            # 前台首页（frameset：client/head.jsp + 图书列表）
-        ├── manager.jsp          # 后台首页（frameset：manager/head.jsp + left.jsp + right.jsp）
-        ├── message.jsp          # 通用提示页
-        ├── client/              # 前台 JSP（head/body/listcart/register/订单列表与详情）
-        ├── manager/             # 后台 JSP（分类/图书/订单的添加与列表页）
-        └── WEB-INF/
-            ├── web.xml          # Servlet 3.0，显式声明 13 个 Servlet 与 2 个 Filter
-            ├── lib/             # 依赖 jar（见下表）
-            └── classes/         # 编译输出目录（.class 不入库，本地编译生成）
+│   ├── bookstore.sql              # MySQL 8 建库建表（5 张表，生产结构基准）
+│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀）
+│   └── demo-cleanup.sql           # 一键清理 demo 数据
+├── backend/                       # 新后端（Spring Boot 3）
+│   ├── pom.xml
+│   └── src/main/
+│       ├── java/com/bookstore/
+│       │   ├── common/            # ApiResponse / BusinessException / GlobalExceptionHandler / Money
+│       │   ├── config/            # AuthInterceptor / RequireAuth / RequireAdmin / WebConfig / SpaController
+│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql
+│       │   ├── repository/        # Spring Data JPA Repository + Specification
+│       │   ├── dto/               # 请求与响应 DTO（Bean Validation）
+│       │   ├── security/          # PasswordHasher / AuthService / AuthSession
+│       │   ├── service/           # Catalog / Cart / Order / Admin / KnowledgeBase / KnowledgeSearch / AiChat
+│       │   └── controller/        # /api/** REST Controller
+│       └── resources/
+│           ├── application.yml        # MySQL 生产默认配置（环境变量外置）
+│           ├── application-h2.yml     # H2 演示/test profile
+│           └── db/h2/data.sql         # 与 demo-seed.sql 等价的 H2 演示数据
+├── frontend/                      # 新前端（Vue 3 SPA）
+│   ├── package.json / vite.config.ts / tailwind.config.js / tsconfig.json
+│   └── src/
+│       ├── api/                   # 类型化 fetch 客户端与 TS 类型
+│       ├── stores/                # Pinia: auth / cart / theme / toast
+│       ├── router/                # Vue Router（history 模式）
+│       ├── components/            # 玻璃导航、封面墙卡片、骨架屏、空态、AI 聊天窗等
+│       └── views/                 # 首页/分类/详情/购物车/登录/注册/订单/明细/后台/404
+└── BookStore/                     # 旧工程（Servlet 3.0 / JSP / GBK，退役中）
 ```
 
-## 技术栈与版本
+### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-以下版本均按仓库内实际文件记录（工程 facet、`.classpath` 与 `WEB-INF/lib/` 中的 jar 文件名），不是推荐版本：
+- 库表只有 5 张且 FK 关系清晰（`orders → orderitem → book`、`user`、`category`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
+- 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
+- 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
-| 组件 | 仓库内版本/说明 |
-| --- | --- |
-| Java | 工程 facet 为 Java 1.6（`BookStore/.settings/org.eclipse.wst.common.project.facet.core.xml`、`.classpath` 中 JRE 容器为 JavaSE-1.6） |
-| Servlet / JSP | `web.xml` 为 Servlet 3.0（`javax.servlet` 命名空间）；JSTL facet 1.2.1 |
-| 数据库 | MySQL，库名 `bookstore`（见 `sql/bookstore.sql` 与 c3p0 的 JDBC URL） |
-| MySQL 驱动 | `mysql-connector-j-8.0.33.jar`（2026-12-27 由 5.1.26 升级，真跑验证旧驱动连不上 MySQL 8），驱动类 `com.mysql.cj.jdbc.Driver` |
-| 连接池 | c3p0 `c3p0-0.9.5.1.jar` + `mchange-commons-java-0.2.10.jar` |
-| 数据访问 | Commons DBUtils `commons-dbutils-1.6.jar` |
-| 文件上传 | Commons FileUpload `commons-fileupload-1.3.1.jar` + `commons-io-2.4.jar` |
-| 其他 jar | `commons-beanutils-1.9.2.jar`、`commons-logging-1.2.jar`、`jstl.jar`、`standard.jar` |
+## 快速启动（H2 演示，无需 MySQL，约 1 分钟）
 
-## 本地部署
-
-> 说明：本仓库当前没有 Maven/Gradle，也没有随附 Tomcat 配置。以下步骤按工程的实际结构写（MyEclipse/Eclipse 导入或手动编译部署到 Servlet 容器）；维护环境无 Java，未做编译运行实测，步骤请以本地实际环境为准微调。
-
-### 1. 准备环境
-
-- JDK（工程按 Java 1.6 配置；用较新 JDK 时可能需要在 IDE 中调整编译级别与 JRE 容器）。
-- MySQL 数据库。
-- 支持 Servlet 3.0 的容器，如 Tomcat 7/8/9（注意：本项目是 `javax.servlet` 命名空间，Tomcat 10 及以上改用 `jakarta.servlet`，不能直接部署）。
-- MyEclipse/Eclipse（可选，也可手动编译，见第 4 步）。
-
-### 2. 建库建表
-
-执行仓库根目录下的建表脚本（UTF-8，共 5 张表：`category`、`book`、`user`、`orders`、`orderitem`）：
+演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。
 
 ```bash
-mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
+# 终端 1：后端（JDK 17 + Maven）
+cd backend
+mvn spring-boot:run -Dspring-boot.run.profiles=h2
+# 启动后：http://127.0.0.1:8080/api/books
+
+# 终端 2：前端（Node 18+/20 + npm）
+cd frontend
+npm install
+npm run dev
+# 打开：http://127.0.0.1:5173
 ```
 
-脚本会创建 `bookstore` 库并建表，不含任何账号口令。原始 SQL 出自 `BookStore/readme.txt`（GBK 编码）。
+演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理。
 
-### 3. 修改数据库连接配置
+> **H2 与生产 MySQL 的区别**：H2 数据仅存于内存，进程退出即清空；H2 的 MySQL 兼容模式在字符集排序、全文检索、JSON 函数和事务隔离细节上与 MySQL 8 不完全一致；生产必须使用默认 MySQL profile + `sql/bookstore.sql`。
 
-编辑 `BookStore/src/c3p0-config.xml`，把其中的 JDBC URL、用户名、口令改成你自己的本地配置（占位示例，不要把真实口令提交到仓库）：
-
-```xml
-<property name="driverClass">com.mysql.cj.jdbc.Driver</property>
-<property name="jdbcUrl">jdbc:mysql://localhost:3306/bookstore</property>
-<property name="user">你的MySQL用户名</property>
-<property name="password">你的MySQL口令</property>
-```
-
-注意：`BookStore/WebRoot/WEB-INF/classes/c3p0-config.xml` 是编译输出目录里的一份拷贝。经 IDE 构建时以 `src/` 下的为准并会覆盖输出目录；若手动部署 `WebRoot`，则需改 `WEB-INF/classes/` 下的那份。
-
-### 4. 编译并部署
-
-方式一（IDE）：在 MyEclipse/Eclipse 中导入 `BookStore/` 工程，确认 `.classpath` 中的 jar 与 JRE 容器无误，构建后将工程部署到 Tomcat（上下文路径通常为工程名，如 `/BookStore`）。
-
-方式二（手动）：把 `BookStore/src/` 下的 Java 源码编译到 `BookStore/WebRoot/WEB-INF/classes/`（classpath 需包含 `WEB-INF/lib/` 下全部 jar 与容器的 Servlet API，如 Tomcat 的 `servlet-api.jar`），并确保 `c3p0-config.xml` 也在 `WEB-INF/classes/` 下；然后把 `BookStore/WebRoot/` 作为 Web 应用部署到 Tomcat（例如复制/链接为 `webapps/BookStore`，或打成 WAR）。图书封面上传会写入 Web 应用的 `/images` 目录，该目录仓库中不存在，部署后需保证容器对它有写权限（必要时手动创建）。
-
-### 5. 访问入口
-
-以下以上下文路径 `/BookStore`、Tomcat 默认端口 8080 为例；实际路径以你的部署名为准：
-
-- 前台首页：`http://localhost:8080/BookStore/index.jsp`
-  （`web.xml` 的 welcome-file 已指向 `index.jsp`，直接访问上下文根路径即可；首页框架会加载 `client/head.jsp` 与 `/client/IndexServlet?method=getAll` 的图书列表。）
-- 后台首页：`http://localhost:8080/BookStore/manager.jsp`
-
-首次使用时数据库是空的：先到后台添加分类与图书，前台才能浏览、加购物车；前台下单前需先注册并登录。
-
-## AI 对话 + 知识库（进行中）
-
-给书店加 AI 客服/荐书助手：能聊书、查库存、推荐书单，回答先查知识库再生成（RAG 思路），答不上就说不知道、不编造库存价格。分三步推进，每步 CI 验证后合入：
-
-1. **知识库数据与检索接口（已完成）**：书目事实实时读现有 `book` 表（不复制一份，避免价格/简介漂移），常见问题为代码内种子数据（`ai.KnowledgeBase`，暂无 FAQ 表与后台编辑，后续可迁表、接口不变）。检索入口：
-   `GET /client/KnowledgeSearchServlet?q=关键词&limit=5`，返回 JSON `{query, message, books:[{id,name,author,price,stock,description,score}], faqs:[{question,answer,score}]}`；空查询/超长查询返回 400 人话提示，无命中返回空列表加兜底话术，异常只回通用提示不泄露内部信息。注：`book` 表目前没有库存列，`stock` 恒为 `null` 表示未知，AI 不得编造库存；加库存列后在此字段填充。
-2. **对话接口（下一步）**：检索增强 + 大模型生成 + 兜底（没配 Key 或模型不可用时人话提示、回退为检索结果列表，不白屏）。大模型 API Key 只从环境变量读取、绝不写进仓库：`BOOKSTORE_AI_API_KEY`（必填），可选 `BOOKSTORE_AI_BASE_URL`、`BOOKSTORE_AI_MODEL` 指定兼容 OpenAI 接口的服务与模型。
-3. **前端聊天窗 UI（已上线检索版）**：前台右下角「AI 荐书助手」聊天窗（`assets/js/bookstore.js`）已接知识库检索接口，能按书名/作者/主题查书与 FAQ 并结构化展示；大模型对话接口（第 2 步）上线后只换 fetch 目标，UI 契约不变。
-
-
-## 已知局限（如实记录，后续逐步改进）
-
-- **用户口令哈希存储**：注册时口令以 PBKDF2-HmacSHA256（随机盐，`utils.PasswordHasher`）存入 `user.password varchar(255)`，登录按哈希校验；旧库的明文行会在用户下次登录成功后自动升级为哈希。已有旧库需先执行 `ALTER TABLE user MODIFY password varchar(255) NOT NULL;`（见 `sql/bookstore.sql` 注释）。
-- **后台无登录鉴权**：`web.xml` 只有编码与 HTML 过滤器，后台页面与 Servlet 没有管理员登录拦截，知道 URL 即可访问。不要直接暴露到公网。
-- **数据库口令硬编码在配置文件中**：`c3p0-config.xml`（含 `WEB-INF/classes/` 下的拷贝）里写死了本地示例账号口令；部署时务必改成自己的，并避免把真实口令提交入库。后续计划改为示例配置 + 本地配置不入库。
-- **驱动已升级、其余依赖偏旧**：MySQL Connector/J 已于 2026-12-27 升到 8.0.33（`com.mysql.cj.jdbc.Driver`，JDBC URL 带 useSSL/时区/编码参数）；c3p0 0.9.5.1 等仍为多年前的版本，后续换 HikariCP。
-- **无构建工具**：依赖 jar 手工放在 `WEB-INF/lib/`，编译靠 IDE 工程配置；`.class` 编译产物已不再入库（见 `.gitignore`），克隆后需自行编译。
-- ~~页面为 frameset 布局~~（2026-12-27 已改版，见下「UI 现代化与技术换代」）。
-- **原开发记录为 GBK 编码**：`BookStore/readme.txt` 在 UTF-8 环境打开会乱码；其中建表 SQL 已抽为 UTF-8 的 `sql/bookstore.sql`，原文件保留备查。
-- 无自动化测试；CI（`.github/workflows/ci.yml`，2026-12-26 新增）用 JDK 8 以 GBK 编码编译全部 Java 源码并校验 `web.xml`/`c3p0-config.xml`，但不启动 Tomcat/MySQL 做运行验证。下单链路已加空购物车与图书不存在的人话提示（`OrderServlet`/`BuyServlet`）。
-
-## UI 现代化与技术换代（2026-12-27 里程碑）
-
-老技术现状：HTML 4.01 frameset 分帧、内联样式、表格排版；Java facet 1.6、
-Servlet 3.0（javax）、MySQL 驱动 5.1.26、c3p0 0.9.5.1、jar 手放 `WEB-INF/lib`、无构建工具。
-本轮已换（小步可验证，不一口吃成胖子）：
-
-- **视图层换代**：去掉 frameset，全部核心页改 HTML5 语义化 + 统一设计系统
-  `BookStore/WebRoot/assets/css/bookstore.css`（CSS 变量、Grid/Flex 卡片布局、
-  响应式断点、`prefers-color-scheme` 深色模式、空状态、现代按钮/表单/表格）；
-  共享导航/页脚片段 `client/_nav.jsp`、`client/_foot.jsp`、`manager/_nav.jsp`，
-  消除每页复制内联样式。覆盖首页/书目、购物车、注册登录、我的订单与明细、
-  后台运营台与分类/图书/订单管理、提示页。
-- **AI 聊天窗**：`assets/js/bookstore.js` 原生 JS（无 jQuery）fetch 知识库检索接口，
-  悬浮入口 + 对话面板，报错人话兜底。
-- **演示封面**：`WebRoot/images/demo-*.svg` 为演示书目生成的 SVG 封面，缺图自动回退占位图。
-
-还剩什么（下一步换代路线，按序小步推进）：
-
-1. Maven 化（`pom.xml` 管依赖）→ 依赖升新版：连接池换 HikariCP、FileUpload/BeanUtils 升新版或移除（MySQL Connector/J 8.0.33 已于 2026-12-27 升级）。
-2. JDK 基线升 17/21（CI 先行），Servlet 容器保持 Tomcat 9（javax）；
-   再评估迁 Jakarta（Tomcat 10+）或 Spring Boot 前后端分离（大步，单独立项）。
-3. c3p0 配置示例化、口令外置环境变量；后台鉴权拦截。
-4. 前端构建化（Vite + 组件化）与大模型对话接口（AI 第 2 步）。
-
-## 演示数据（demo 假数据）
-
-明确标注 demo、与真实数据隔离（所有 id 以 `demo-` 开头），不含真实个人信息/密钥：
+## 生产启动（MySQL 8）
 
 ```bash
-mysql -u <用户> -p < sql/bookstore.sql      # 建表
-mysql -u <用户> -p bookstore < sql/demo-seed.sql   # 导入演示数据（幂等，可重复执行）
-mysql -u <用户> -p bookstore < sql/demo-cleanup.sql # 一键清理全部 demo 数据
+# 1. 建库建表并导入演示数据（可选）
+mysql -u <用户> -p < sql/bookstore.sql
+mysql -u <用户> -p bookstore < sql/demo-seed.sql
+
+# 2. 配置环境变量（切勿写入仓库）
+export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
+export BOOKSTORE_DB_USER="<你的用户名>"
+export BOOKSTORE_DB_PASSWORD="<你的口令>"
+export BOOKSTORE_ADMIN_USERS="<管理员用户名,逗号分隔>"
+# 可选 AI：不设置则 AI 对话走检索结果兜底
+export BOOKSTORE_AI_API_KEY="<你的模型 Key>"
+export BOOKSTORE_AI_BASE_URL="https://api.openai.com/v1"
+export BOOKSTORE_AI_MODEL="gpt-4o-mini"
+
+# 3. 构建前端并由后端单端口托管（也可分开部署）
+cd frontend && npm install && npm run build && cd ..
+cd backend && mvn -B package -DskipTests
+java -jar target/bookstore-backend-1.0.0.jar
+# 访问 http://127.0.0.1:8080/
 ```
 
-内容：4 个分类、12 本演示书（含 SVG 封面）、演示账号 `demo / demo123456`
-（口令 PBKDF2 哈希存储，仅演示勿用于生产）、2 笔演示订单（一已发货一未发货）。
+- **开发代理**：`frontend/vite.config.ts` 将 `/api` 代理到 `http://127.0.0.1:8080`（可用 `VITE_API_TARGET` 覆盖），SPA 不直接写后端域名。
+- **生产部署方式 A（推荐单端口）**：把 `frontend/dist/` 内容复制到 `backend/src/main/resources/static/` 后重新打包，或设置 `BOOKSTORE_FRONTEND_DIR=/abs/path/frontend/dist`；`SpaController` 将非 `/api` 的前端路由转发至 `index.html`。
+- **生产部署方式 B（前后端分离）**：Nginx 托管 `frontend/dist` 并 `proxy_pass /api/ → 后端`，同时 `BOOKSTORE_CORS_ORIGINS` 配置前端来源。
 
-## 后续计划
+## 环境变量
 
-1. AI 对话接口（第 2 步）：检索增强 + 大模型生成 + 无 Key 兜底。
-2. Maven 化与依赖换代（见上路线 1–2）。
-3. 安全补强：后台鉴权拦截（口令哈希存储已完成）。
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `BOOKSTORE_DB_URL` | `jdbc:mysql://127.0.0.1:3306/bookstore?...` | JDBC URL（生产 MySQL 8） |
+| `BOOKSTORE_DB_USER` / `BOOKSTORE_DB_PASSWORD` | `root` / 空 | 数据库账号口令，**只放环境变量** |
+| `BOOKSTORE_DB_DRIVER` | `com.mysql.cj.jdbc.Driver` | JDBC 驱动类 |
+| `BOOKSTORE_DB_POOL_SIZE` | `10` | HikariCP 最大连接数 |
+| `BOOKSTORE_ADMIN_USERS` | 空（H2 profile 默认 `demo`） | 逗号分隔的管理员用户名，后台接口鉴权依据 |
+| `BOOKSTORE_AUTH_TTL_HOURS` | `12` | Bearer 会话令牌有效期 |
+| `BOOKSTORE_AI_API_KEY` | 空 | 模型 Key，**只从环境变量读取**；为空时 AI 接口走检索兜底 |
+| `BOOKSTORE_AI_BASE_URL` / `BOOKSTORE_AI_MODEL` | `https://api.openai.com/v1` / `gpt-4o-mini` | OpenAI 兼容接口与模型 |
+| `BOOKSTORE_AI_TIMEOUT` | `10` | 模型请求超时秒数 |
+| `BOOKSTORE_IMAGES_DIR` | `../BookStore/WebRoot/images` | 封面上传/读取目录 |
+| `BOOKSTORE_FRONTEND_DIR` | `../frontend/dist` | 生产静态 SPA 目录 |
+| `BOOKSTORE_SPA_ENABLED` | `true` | 是否启用 SPA history 回退 |
+| `BOOKSTORE_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | 开发 CORS 白名单 |
+| `SERVER_PORT` | `8080` | 后端端口 |
+
+## JSON API 一览
+
+统一响应 `{ code, message, data, timestamp }`；错误码对应 HTTP 状态（400 参数错误、401 未登录、403 无权限、404 不存在、409 冲突、500 通用提示，不泄露内部异常）。
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/books?page=1&size=9&categoryId=&q=` | 公开 | 书目分页/分类/关键词 |
+| GET | `/api/books/{id}` | 公开 | 书目详情 |
+| GET | `/api/categories` | 公开 | 分类列表 |
+| POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 Bearer token） |
+| GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出 |
+| GET/POST/PUT/DELETE | `/api/cart` `/api/cart/items` `/api/cart/items/{bookId}` | 匿名可用 | 购物车增删改查（`X-Cart-Token`） |
+| POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（state=false 待发货）/ 我的订单 / 明细（仅本人或管理员） |
+| GET/POST | `/api/admin/categories` | 管理员 | 分类列表/新增 |
+| GET/POST/PUT/DELETE | `/api/admin/books` | 管理员 | 图书管理与封面上传 `POST /api/admin/books/covers` |
+| GET / POST | `/api/admin/orders` `/api/admin/orders/{id}/confirm` | 管理员 | 按状态查询订单 / 确认发货 |
+| GET | `/api/kb/search?q=&limit=5` | 公开 | 知识库检索（书目实时查库 + 7 条 FAQ，`stock` 恒为 `null`） |
+| POST | `/api/ai/chat` `{message}` | 公开 | RAG 对话，无 Key 或模型异常时返回检索结果兜底 |
+| GET | `/api/images/{filename}` | 公开 | 演示/上传封面 |
+
+## 新旧技术对照
+
+| 维度 | 旧架构（`BookStore/`） | 新架构（`backend/` + `frontend/`） |
+| --- | --- | --- |
+| 后端 | Servlet 3.0 (javax) + JSP，JDK 8/1.6，GBK 源码 | Spring Boot 3.3 + JDK 17，UTF-8 |
+| 构建 | 无构建工具，jar 手放 `WEB-INF/lib` | Maven + npm/Vite |
+| 连接池/ORM | c3p0 + Commons DBUtils 手写 SQL | HikariCP + Spring Data JPA (Specification) |
+| 前端 | 原生 HTML/JSP + 手写 CSS，frameset 历史 | Vue 3 + Vite + Vue Router + Pinia + TS + Tailwind CSS |
+| 会话/鉴权 | HttpSession，后台无鉴权 | Bearer 令牌 + `@RequireAuth`/`@RequireAdmin`，后台管理员校验 |
+| 口令 | PBKDF2-HmacSHA256 (`pbkdf2$...`) | 同格式兼容实现，旧明文登录成功自动升级 |
+| 异常/响应 | 各 Servlet 自行转发/拼 JSON | `ApiResponse` 统一封装 + `GlobalExceptionHandler` |
+| AI | 仅知识库检索接口 | 知识库检索 + RAG 对话（无 Key 兜底，不编造） |
+| 测试 | 2 个 main 方法手工测试 | JUnit 5 + Mockito + MockMvc 集成测试 |
+
+## 迁移路线与清单
+
+### 已迁移到新架构
+
+- [x] 书目列表（分页 / 分类 / 关键词）、书目详情、分类列表
+- [x] 注册、登录、退出（PBKDF2 兼容 + 旧明文登录自动升级）
+- [x] 购物车增删改查（匿名 `X-Cart-Token`，价格实时查库）
+- [x] 下单（`state=false` 待发货，金额按订单项小计重算）、我的订单、订单明细（本人/管理员边界）
+- [x] 后台图书/分类管理（含封面上传）与订单按状态查询、确认发货
+- [x] AI 知识库检索（书目 + 7 条 FAQ，库存恒未知）
+- [x] AI 对话接口（检索增强 + 无 Key 兜底，Key 仅读环境变量）
+- [x] 现代 SPA UI：封面墙、毛玻璃悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗
+- [x] demo-seed 数据（MySQL + H2 等价版）、CI、README
+
+### 尚未迁移 / 已知限制（按优先级）
+
+- [ ] **购物车持久化**：新后端购物车为内存 Map（重启丢失），生产应迁至 Redis 或 `cart` 表；旧版购物车同样在 `HttpSession` 中。
+- [ ] **会话持久化**：Bearer 令牌存内存，多实例/重启需换 Redis 或 Spring Security + JWT。
+- [ ] **库存字段**：`book` 表无 `stock` 列，库存恒为未知；加列后需同步更新实体、检索 `BookHit.stock` 与 AI 提示词。
+- [ ] **忘记密码 / 用户资料修改**：旧版无此功能，新版保持一致。
+- [ ] **FAQ 后台编辑**：仍为代码内 7 条种子数据（与旧版一致），未建 `faq` 表。
+- [ ] **订单支付、运费/退换货规则**：业务未定义，不编造。
+- [ ] **旧 `/client/KnowledgeSearchServlet` 地址**：新接口为 `/api/kb/search`；旧 Servlet 保留在 `BookStore/` 内继续服务旧部署。
+
+### 旧 JSP 退役路线
+
+1. **当前阶段（并行）**：`BookStore/` 原样保留，CI 仍执行 JDK 8 + GBK 编译与旧测试；新功能只在 `backend/` + `frontend/` 开发。
+2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库与 `sql/bookstore.sql` 共用，无需数据迁移（表结构零改动）。
+3. **下线条件**：新架构覆盖全部运营功能、购物车/会话持久化落地、后台鉴权与审计验证通过后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job。
+4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
+
+## 构建与验证
+
+```bash
+# 后端（含核心业务单元测试 + H2 端到端 MockMvc 测试）
+cd backend && mvn -B test
+
+# 前端（vue-tsc 类型检查 + Vite 生产构建）
+cd frontend && npm install && npm run build
+```
+
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、购物车金额计算、下单状态与金额、订单归属与管理员校验、知识库检索命中/未命中、完整核心动线 MockMvc 集成测试。
 
 ## 许可证
 

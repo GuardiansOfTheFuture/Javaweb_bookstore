@@ -1,0 +1,67 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const toast = useToastStore()
+const username = ref('')
+const password = ref('')
+const error = ref('')
+
+async function submit() {
+  error.value = ''
+  try {
+    await auth.login(username.value.trim(), password.value)
+    toast.show('欢迎回来')
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    router.push(redirect)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '登录失败，请稍后重试'
+  }
+}
+
+function fillDemo() {
+  username.value = 'demo'
+  password.value = 'demo123456'
+}
+</script>
+
+<template>
+  <div class="max-w-md mx-auto animate-in">
+    <div class="text-center mb-8">
+      <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Welcome Back</p>
+      <h1 class="font-display text-3xl font-semibold mt-2">登录纸间</h1>
+      <p class="text-sm text-muted mt-2">登录后即可提交订单、查看我的订单与明细</p>
+    </div>
+
+    <form class="card-surface p-7 sm:p-8 space-y-5" @submit.prevent="submit">
+      <div>
+        <label class="label-text" for="username">用户名</label>
+        <input id="username" v-model="username" required class="input-field" placeholder="请输入用户名" autocomplete="username" />
+      </div>
+      <div>
+        <label class="label-text" for="password">密码</label>
+        <input id="password" v-model="password" type="password" required class="input-field" placeholder="请输入密码" autocomplete="current-password" />
+      </div>
+
+      <p v-if="error" class="rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 text-xs">{{ error }}</p>
+
+      <button type="submit" :disabled="auth.loading" class="btn-primary w-full !py-3">
+        {{ auth.loading ? '登录中…' : '登录' }}
+      </button>
+
+      <div class="flex items-center justify-between text-xs text-muted pt-1">
+        <button type="button" @click="fillDemo" class="hover:text-accent transition">填入演示账号 (demo)</button>
+        <RouterLink to="/register" class="hover:text-accent transition">还没有账号？注册 →</RouterLink>
+      </div>
+    </form>
+
+    <p class="text-center text-[11px] text-muted mt-5">
+      演示数据均为 demo 假数据；口令以 PBKDF2 哈希存储，仅用于本地演示。
+    </p>
+  </div>
+</template>

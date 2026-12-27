@@ -1,0 +1,26 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+  { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { title: '纸间 · 网上书店' } },
+  { path: '/category/:id', name: 'category', component: () => import('@/views/CategoryView.vue'), meta: { title: '分类浏览 · 纸间' } },
+  { path: '/books/:id', name: 'book-detail', component: () => import('@/views/BookDetailView.vue'), meta: { title: '图书详情 · 纸间' } },
+  { path: '/cart', name: 'cart', component: () => import('@/views/CartView.vue'), meta: { title: '购物车 · 纸间' } },
+  { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: '登录 · 纸间' } },
+  { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { title: '注册 · 纸间' } },
+  { path: '/orders', name: 'orders', component: () => import('@/views/OrdersView.vue'), meta: { title: '我的订单 · 纸间' } },
+  { path: '/orders/:id', name: 'order-detail', component: () => import('@/views/OrderDetailView.vue'), meta: { title: '订单明细 · 纸间' } },
+  { path: '/admin', name: 'admin', component: () => import('@/views/AdminView.vue'), meta: { title: '运营台 · 纸间' } },
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '页面未找到 · 纸间' } },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+router.afterEach((to) => {
+  document.title = (to.meta.title as string) || '纸间 · 网上书店'
+})
+
+export default router

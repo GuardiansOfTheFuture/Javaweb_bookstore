@@ -1,0 +1,22 @@
+# 仅用于本地演示 / 自动化测试（H2 内存库，MySQL 兼容模式）。
+# 与生产 MySQL 的区别：内存数据随进程结束清空；H2 对 JSON/全文检索/字符集排序
+# 与 MySQL 8 存在差异；真实部署请使用默认 MySQL profile 与 sql/bookstore.sql。
+spring:
+  datasource:
+    url: jdbc:h2:mem:bookstore;MODE=MySQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: always
+      data-locations: classpath:db/h2/data.sql
+      encoding: UTF-8
+
+bookstore:
+  # demo 账号在本地演示 profile 下拥有后台管理权限；生产 MySQL profile 默认为空
+  admin-usernames: ${BOOKSTORE_ADMIN_USERS:demo}

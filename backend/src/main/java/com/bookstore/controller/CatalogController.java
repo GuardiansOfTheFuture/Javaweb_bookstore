@@ -1,0 +1,42 @@
+package com.bookstore.controller;
+
+import com.bookstore.common.ApiResponse;
+import com.bookstore.common.PageResponse;
+import com.bookstore.dto.BookDto;
+import com.bookstore.dto.CategoryDto;
+import com.bookstore.service.CatalogService;
+import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api")
+public class CatalogController {
+    private final CatalogService catalogService;
+
+    public CatalogController(CatalogService catalogService) {
+        this.catalogService = catalogService;
+    }
+
+    @GetMapping("/books")
+    public ApiResponse<PageResponse<BookDto>> listBooks(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "9") int size,
+            @RequestParam(required = false) String categoryId,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.ok(catalogService.listBooks(page, size, categoryId, q));
+    }
+
+    @GetMapping("/books/{id}")
+    public ApiResponse<BookDto> getBook(@PathVariable String id) {
+        return ApiResponse.ok(catalogService.getBook(id));
+    }
+
+    @GetMapping("/categories")
+    public ApiResponse<List<CategoryDto>> listCategories() {
+        return ApiResponse.ok(catalogService.listCategories());
+    }
+}

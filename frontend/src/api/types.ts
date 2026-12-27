@@ -1,0 +1,134 @@
+export interface ApiEnvelope<T> {
+  code: number
+  message: string
+  data: T
+  timestamp: string
+}
+
+export interface Category {
+  id: string
+  name: string
+  description: string | null
+}
+
+export interface Book {
+  id: string
+  name: string
+  author: string
+  price: number
+  image: string | null
+  description: string | null
+  categoryId: string | null
+  categoryName: string | null
+}
+
+export interface PageResponse<T> {
+  items: T[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface User {
+  id: string
+  username: string
+  phone: string
+  cellphone: string
+  email: string
+  address: string
+  admin: boolean
+}
+
+export interface AuthResult {
+  token: string
+  user: User
+}
+
+export interface CartItem {
+  bookId: string
+  name: string
+  author: string
+  unitPrice: number
+  image: string | null
+  quantity: number
+  subtotal: number
+}
+
+export interface Cart {
+  cartToken: string
+  items: CartItem[]
+  totalQuantity: number
+  totalPrice: number
+}
+
+export interface OrderItem {
+  id: string
+  bookId: string | null
+  bookName: string
+  author: string
+  image: string | null
+  unitPrice: number
+  quantity: number
+  subtotal: number
+}
+
+export interface Order {
+  id: string
+  ordertime: string
+  price: number
+  state: boolean
+  stateLabel: string
+  userId: string
+  username: string
+  items: OrderItem[]
+}
+
+export interface KbBookHit {
+  id: string
+  name: string
+  author: string
+  price: number
+  stock: number | null
+  description: string
+  score: number
+}
+
+export interface KbFaqHit {
+  question: string
+  answer: string
+  score: number
+}
+
+export interface KbSearchResult {
+  query: string
+  message: string
+  books: KbBookHit[]
+  faqs: KbFaqHit[]
+}
+
+export interface AiChatResult {
+  answer: string
+  mode: 'rag' | 'retrieval-fallback'
+  query: string
+  books: KbBookHit[]
+  faqs: KbFaqHit[]
+}
+
+export interface RegisterPayload {
+  username: string
+  password: string
+  phone: string
+  cellphone: string
+  email: string
+  address: string
+}
+
+export interface BookPayload {
+  name: string
+  author: string
+  price: number
+  image?: string | null
+  description?: string | null
+  categoryId: string
+}
