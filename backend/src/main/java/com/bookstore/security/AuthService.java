@@ -5,6 +5,8 @@ import com.bookstore.domain.AuthSessionEntity;
 import com.bookstore.domain.UserEntity;
 import com.bookstore.dto.AuthRequests.LoginRequest;
 import com.bookstore.dto.AuthRequests.RegisterRequest;
+import com.bookstore.dto.ProfileRequests.ChangePasswordRequest;
+import com.bookstore.dto.ProfileRequests.ProfileUpdateRequest;
 import com.bookstore.dto.UserDto;
 import com.bookstore.repository.AuthSessionRepository;
 import com.bookstore.repository.UserRepository;
@@ -18,6 +20,7 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -125,6 +128,53 @@ public class AuthService {
             return;
         }
         sessionRepository.findByTokenHash(hashToken(token)).ifPresent(sessionRepository::delete);
+    }
+
+    /**
+     * Self-service profile edit. The target row is resolved from the authenticated session
+     * (no userId is accepted from the request). Username stays immutable: it is snapshotted
+     * into auth_session and orders, and changing it would break order ownership / session audit.
+     */
+    @Transactional
+    public UserDto updateProfile(String userId, boolean admin, ProfileUpdateRequest request) {
+        UserEntity user = ownUser(userId);
+        user.setPhone(request.phone().trim());
+        user.setCellphone(request.cellphone().trim());
+        user.setEmail(request.email().trim());
+        user.setAddress(request.address().trim());
+        userRepository.save(user);
+        return UserDto.from(user, admin);
+    }
+
+    /**
+     * Self-service password change: verify the current password, store the new one with the
+     * same PBKDF2 hasher used by register/login, then invalidate every OTHER persisted
+     * session of this user while keeping the session that performed the change.
+     * Only token hashes are compared; no password or token is ever logged.
+     */
+    @Transactional
+    public void changePassword(String userId, String currentTokenHash, ChangePasswordRequest request) {
+        UserEntity user = ownUser(userId);
+        if (!PasswordHasher.verify(request.currentPassword(), user.getPassword())) {
+            throw BusinessException.badRequest("当前密码不正确，请重新输入");
+        }
+        if (PasswordHasher.verify(request.newPassword(), user.getPassword())) {
+            throw BusinessException.badRequest("新密码不能和当前密码相同，换一个试试");
+        }
+        user.setPassword(PasswordHasher.hash(request.newPassword()));
+        userRepository.save(user);
+
+        List<AuthSessionEntity> otherSessions = sessionRepository.findByUserId(userId).stream()
+                .filter(row -> !currentTokenHash.equals(row.getTokenHash()))
+                .toList();
+        if (!otherSessions.isEmpty()) {
+            sessionRepository.deleteAll(otherSessions);
+        }
+    }
+
+    private UserEntity ownUser(String userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> BusinessException.unauthorized("请先登录后再操作"));
     }
 
     private AuthResult issueSession(UserEntity user) {

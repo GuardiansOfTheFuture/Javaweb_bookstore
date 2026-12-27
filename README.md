@@ -5,6 +5,8 @@
 现代电商书店：Vue 3 + Vite + TypeScript + Tailwind CSS 前端 SPA，Spring Boot 3 + JDK 17 + Maven + Spring Data JPA 后端 JSON API。旧 Servlet/JSP 工程 `BookStore/` 完整保留、保持可编译，按文末「退役路线」逐步下线。
 
 > **演示数据声明**：`sql/demo-seed.sql` 与 H2 profile 的 `data.sql` 均为明确标注的 `demo` 假数据（id 全 `demo-` 前缀，账号 `demo / demo123456`，7 条 `demo-faq-01..07` FAQ 为旧版代码内种子的原样迁入），不含真实个人信息或密钥。演示库存同样是 `demo` 假数据：`book.stock` 可空整数（NULL=未维护/未知，0=缺货，>0=在售库存），12 本演示书中多数 >0、`demo-book-06`（三体）=0 缺货、`demo-book-10`（穷查理宝典）=NULL 未知；系统绝不编造库存、价格、运费或退换货期限。
+>
+> **演示账号改密说明**：`demo` 账号也可在「个人中心 / 账号设置」自助修改资料与密码，改密后须用新密码登录（口令仍为 PBKDF2 哈希，不明文落库）。H2 演示库是内存库，进程重启后恢复到 `demo123456`；若把 `sql/demo-seed.sql` 导进 MySQL 并修改了 `demo` 口令，该改动会落库持续生效，重新导入演示数据可恢复初始口令。以上均为 `demo` 演示数据，不含真实账号。
 
 ## 架构总览
 
@@ -12,7 +14,7 @@
 ┌──────────────────────────────────────────────────────────────────────┐
 │  Browser (SPA)                                                       │
 │  Vue 3 + Vue Router + Pinia + Tailwind CSS + TS                      │
-│  ├─ 书目/分类/详情/购物车/登录注册/订单/后台/AI 聊天窗                 │
+│  ├─ 书目/分类/详情/购物车/登录注册/个人中心/订单/后台/AI 聊天窗    │
 │  └─ localStorage: Bearer Token + X-Cart-Token（仅消费 JSON API）      │
 └───────────────┬──────────────────────────────────────────────────────┘
                 │  dev: Vite /api 代理 → :8080
@@ -69,7 +71,7 @@ Javaweb_bookstore/
 │       ├── stores/                # Pinia: auth / cart / theme / toast
 │       ├── router/                # Vue Router（history 模式）
 │       ├── components/            # 玻璃导航、封面墙卡片、骨架屏、空态、AI 聊天窗等
-│       └── views/                 # 首页/分类/详情/购物车/登录/注册/订单/明细/后台/404
+│       └── views/                 # 首页/分类/详情/购物车/登录/注册/个人中心/订单/明细/后台/404
 └── BookStore/                     # 旧工程（Servlet 3.0 / JSP / GBK，退役中）
 ```
 
@@ -96,7 +98,7 @@ npm run dev
 # 打开：http://127.0.0.1:5173
 ```
 
-演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效）。
+演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效）。
 
 库存三种状态演示（均为 demo 假数据）：在首页/详情/AI 检索结果卡查看《深入理解计算机系统》「库存 12」、《三体》「缺货」（加入购物车按钮禁用）、《穷查理宝典》「库存未知」；在 AI 聊天窗输入书名可看到兜底回答分别报实际数字 / 缺货 / 未知。下单成功会实时扣减已知库存；库存不足时整单失败并指出书名。
 
@@ -165,6 +167,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET | `/api/categories` | 公开 | 分类列表 |
 | POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话） |
 | GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
+| GET / PUT | `/api/profile` | 登录（`@RequireAuth`） | 查看/修改**本人**资料：仅 `phone` / `cellphone` / `email` / `address`（沿用 `user` 表已有字段），用户名不可改（已写入订单与 `auth_session` 快照）；目标用户只从登录会话取，请求体里伪造 `userId` / `username` / `admin` 一律忽略；Bean Validation 人话报错 |
+| POST | `/api/profile/password` `{currentPassword,newPassword}` | 登录（`@RequireAuth`） | 修改密码：校验当前密码（错则 400「当前密码不正确，请重新输入」）、新密码 6-100 字符人话报错、沿用 PBKDF2-HmacSHA256 哈希；成功后删除该用户**除当前会话外**的全部 `auth_session` 行，响应与日志均不含口令/令牌 |
 | GET/POST/PUT/DELETE | `/api/cart` `/api/cart/items` `/api/cart/items/{bookId}` | 匿名可用 | 购物车增删改查（`X-Cart-Token`，落库 `cart_item`；返回 `warnings` 提示失效书/库存不足，条目含真实 `stock`） |
 | POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（state=false 待发货，已知库存原子校验并同事务扣减）/ 我的订单 / 明细（仅本人或管理员） |
 | GET/POST | `/api/admin/categories` | 管理员 | 分类列表/新增 |
@@ -204,12 +208,13 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **FAQ 入库 + 后台编辑**：`faq` 表替代代码内 7 条种子，后台「FAQ 管理」增删改查/启停，仅 `enabled=true` 参与 AI 知识库检索
 - [x] AI 知识库检索（书目实时查库含真实 `stock` + `faq` 表启用行，保留原打分规则）
 - [x] AI 对话接口（检索增强 + 无 Key 兜底，按真实库存报数/缺货/未知，Key 仅读环境变量）
-- [x] 现代 SPA UI：封面墙、毛玻璃悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗、库存状态徽标、后台 FAQ 管理区
+- [x] 现代 SPA UI：封面墙、毛玻璃悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗、库存状态徽标、后台 FAQ 管理区、个人中心 / 账号设置（资料表单 + 改密表单 + 登录后用户菜单入口）
+- [x] **用户资料修改 + 修改密码（登录态自助）**：`GET/PUT /api/profile` 与 `POST /api/profile/password`，只能改本人（目标取自登录会话，不接收前端 userId）；用户名不可改；改密校验当前密码、沿用 PBKDF2 哈希，改密后其他端会话失效、当前会话保留
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
 
-- [ ] **忘记密码 / 用户资料修改**：旧版无此功能，新版保持一致。
+- [ ] **忘记密码**：原「忘记密码 / 用户资料修改」中的自助找回部分；需店主先确定邮箱/短信验证码渠道口径（发信方式、验证码有效期、限流与重置凭据），本轮不做、不编造找回流程；当前忘记密码请联系店主重置（与 `demo-faq-04` 口径一致）
 - [ ] **订单支付、运费/退换货规则**：业务未定义，需店主确认后维护；demo FAQ 仍保留「暂未维护固定标准」口径，不编造。
 - [ ] **旧 `/client/KnowledgeSearchServlet` 地址 / 旧 JSP 退役**：新接口为 `/api/kb/search`；旧 Servlet 与 `BookStore/` 保留在仓库内继续服务旧部署，按文末「退役路线」逐步下线。
 
@@ -227,6 +232,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 会话表结构（`auth_session`）：`id varchar(64) PK`、`token_hash varchar(64) NOT NULL UNIQUE`（随机令牌的 SHA-256 十六进制摘要，**明文绝不落库**）、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `cart_item.book_id` 一致：会话清理与用户行解耦、旧库迁移无外键负担）、`username varchar(40) NOT NULL`、`is_admin boolean NOT NULL`（登录时按 `BOOKSTORE_ADMIN_USERS` 快照入行）、`expires_at / created_at / last_seen_at datetime NOT NULL`，附 `user_id`、`expires_at` 索引。
 
 会话策略：登录/注册用 `SecureRandom` 生成 256 位 URL-safe 随机令牌发给前端（`Authorization: Bearer` 契约不变），库中只存其 SHA-256（256 位熵无需加盐）；校验时哈希后查库，过期即删行返回 null；**滑动续期节流**——仅当剩余有效期 ≤ TTL 的一半（默认 12h → 剩余 ≤6h）才更新 `expires_at` 与 `last_seen_at`，避免每次请求写库造成写放大；同一用户多端登录各自独立行、互不影响；`logout` 删对应行；登录时顺带删除该用户已过期会话，不引入定时任务框架。
+
+**改密后的会话策略**：`POST /api/profile/password` 校验当前密码并用 `PasswordHasher.hash` 覆盖 `user.password`（仍是 `pbkdf2$...`，不新增明文字段、不写口令/令牌日志）后，按 `user_id` 查出该用户全部会话行，只删 `token_hash` 不等于当前会话哈希的行（当前会话由 `AuthContext` 里的令牌哈希定位，与前端传参无关）。因此其他设备/浏览器立刻 401，当前浏览器不必重新登录，其他用户的会话不受影响；旧密码随即无法登录，新密码可登录（含 `demo` 演示账号）。
 
 FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL`、`answer varchar(2000) NOT NULL`、`keywords varchar(500) NOT NULL`（**英文逗号分隔纯文本**，不依赖 MySQL/H2 JSON 函数）、`sort_order int NOT NULL`、`enabled boolean NOT NULL`、`created_at / updated_at datetime NOT NULL`，附 `(enabled, sort_order)` 索引；仅 `enabled=true` 参与检索，空表时返回人话「没有找到」不 500；后台增删改查/启停即时生效，打分与排序规则保持与原 7 条种子一致。
 
@@ -249,7 +256,7 @@ cd backend && mvn -B test
 cd frontend && npm install && npm run build
 ```
 
-测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、完整核心动线 MockMvc 集成测试。
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、完整核心动线 MockMvc 集成测试。
 
 ## 许可证
 

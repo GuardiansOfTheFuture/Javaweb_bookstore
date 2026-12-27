@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
 const routes = [
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { title: '纸间 · 网上书店' } },
@@ -7,6 +8,7 @@ const routes = [
   { path: '/cart', name: 'cart', component: () => import('@/views/CartView.vue'), meta: { title: '购物车 · 纸间' } },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: '登录 · 纸间' } },
   { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { title: '注册 · 纸间' } },
+  { path: '/account', name: 'account', component: () => import('@/views/AccountView.vue'), meta: { title: '账号设置 · 纸间', requiresAuth: true } },
   { path: '/orders', name: 'orders', component: () => import('@/views/OrdersView.vue'), meta: { title: '我的订单 · 纸间' } },
   { path: '/orders/:id', name: 'order-detail', component: () => import('@/views/OrderDetailView.vue'), meta: { title: '订单明细 · 纸间' } },
   { path: '/admin', name: 'admin', component: () => import('@/views/AdminView.vue'), meta: { title: '运营台 · 纸间' } },
@@ -17,6 +19,12 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior: () => ({ top: 0 }),
+})
+
+router.beforeEach((to) => {
+  if (to.meta.requiresAuth === true && !useAuthStore().isAuthenticated) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
 })
 
 router.afterEach((to) => {

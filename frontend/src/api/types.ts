@@ -128,6 +128,19 @@ export interface RegisterPayload {
   address: string
 }
 
+/** 登录态自助资料修改：仅含 user 表已有字段，不含 userId / username / admin。 */
+export interface ProfilePayload {
+  phone: string
+  cellphone: string
+  email: string
+  address: string
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string
+  newPassword: string
+}
+
 export interface BookPayload {
   name: string
   author: string

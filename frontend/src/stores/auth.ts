@@ -17,6 +17,10 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem(AUTH_TOKEN_KEY, newToken)
   }
 
+  function setUser(newUser: User) {
+    user.value = newUser
+  }
+
   function clearSession() {
     token.value = null
     user.value = null
@@ -66,5 +70,5 @@ export const useAuthStore = defineStore('auth', () => {
 
   window.addEventListener('bookstore:unauthorized', () => clearSession())
 
-  return { token, user, loading, isAuthenticated, isAdmin, login, register, fetchMe, logout, clearSession }
+  return { token, user, loading, isAuthenticated, isAdmin, login, register, fetchMe, logout, setUser, clearSession }
 })

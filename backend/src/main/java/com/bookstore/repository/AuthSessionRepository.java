@@ -11,4 +11,7 @@ public interface AuthSessionRepository extends JpaRepository<AuthSessionEntity, 
 
     /** Used for opportunistic cleanup of this user's expired sessions on login. */
     List<AuthSessionEntity> findByUserIdAndExpiresAtBefore(String userId, LocalDateTime now);
+
+    /** All sessions of one user; used to keep only the current session after a password change. */
+    List<AuthSessionEntity> findByUserId(String userId);
 }

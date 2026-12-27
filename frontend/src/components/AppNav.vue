@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
@@ -15,6 +15,9 @@ const toast = useToastStore()
 
 const search = ref('')
 const mobileOpen = ref(false)
+const userMenuOpen = ref(false)
+
+watch(() => route.fullPath, () => { userMenuOpen.value = false })
 
 function submitSearch() {
   const q = search.value.trim()
@@ -23,6 +26,7 @@ function submitSearch() {
 }
 
 async function handleLogout() {
+  userMenuOpen.value = false
   await auth.logout()
   toast.show('已退出登录')
   router.push('/')
@@ -71,9 +75,25 @@ async function handleLogout() {
           </RouterLink>
 
           <template v-if="auth.isAuthenticated">
-            <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-line">
-              <span class="text-sm text-ink max-w-[90px] truncate">{{ auth.user?.username }}</span>
-              <button @click="handleLogout" class="text-xs text-muted hover:text-accent transition">退出</button>
+            <div class="relative hidden sm:block pl-2 border-l border-line">
+              <button
+                type="button"
+                @click="userMenuOpen = !userMenuOpen"
+                class="flex items-center gap-2 text-sm text-ink hover:text-accent transition"
+                aria-haspopup="menu"
+                :aria-expanded="userMenuOpen"
+              >
+                <span class="w-8 h-8 rounded-full bg-accent-soft text-accent flex items-center justify-center text-xs font-semibold">{{ (auth.user?.username || '我').slice(0, 1).toUpperCase() }}</span>
+                <span class="max-w-[90px] truncate">{{ auth.user?.username || '我的账号' }}</span>
+                <svg class="w-3 h-3 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div v-if="userMenuOpen" class="absolute right-0 top-full mt-2 w-44 card-surface p-1.5 flex flex-col gap-0.5 animate-in" role="menu">
+                <span class="px-3 py-2 text-[11px] text-muted border-b border-line/70 mb-0.5 truncate">{{ auth.user?.username || '我的账号' }}</span>
+                <RouterLink to="/orders" class="px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition">我的订单</RouterLink>
+                <RouterLink to="/account" class="px-3 py-2 rounded-xl text-sm hover:text-accent hover:bg-accent-soft/60 transition" :class="route.path === '/account' ? 'text-accent' : 'text-muted'">账号设置</RouterLink>
+                <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition">运营台</RouterLink>
+                <button @click="handleLogout" class="text-left px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition border-t border-line/70 mt-0.5">退出登录</button>
+              </div>
             </div>
           </template>
           <RouterLink v-else to="/login" class="btn-primary !px-4 !py-2 text-xs sm:text-sm">登录</RouterLink>
@@ -93,7 +113,8 @@ async function handleLogout() {
           <RouterLink to="/" @click="mobileOpen = false" class="pill">书目</RouterLink>
           <RouterLink to="/orders" @click="mobileOpen = false" class="pill">我的订单</RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin" @click="mobileOpen = false" class="pill">运营台</RouterLink>
-          <button v-if="auth.isAuthenticated" @click="handleLogout(); mobileOpen = false" class="pill">退出登录 ({{ auth.user?.username }})</button>
+          <RouterLink v-if="auth.isAuthenticated" to="/account" @click="mobileOpen = false" class="pill">账号设置 ({{ auth.user?.username }})</RouterLink>
+          <button v-if="auth.isAuthenticated" @click="handleLogout(); mobileOpen = false" class="pill">退出登录</button>
         </div>
       </div>
     </div>

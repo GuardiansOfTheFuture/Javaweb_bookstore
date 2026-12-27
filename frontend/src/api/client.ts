@@ -5,11 +5,13 @@ import type {
   BookPayload,
   Cart,
   Category,
+  ChangePasswordPayload,
   Faq,
   FaqPayload,
   KbSearchResult,
   Order,
   PageResponse,
+  ProfilePayload,
   RegisterPayload,
   User,
 } from './types'
@@ -78,6 +80,12 @@ export const api = {
     request<AuthResult>('/auth/register', { method: 'POST', ...jsonBody(payload) }),
   me: () => request<User>('/auth/me'),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
+
+  profile: () => request<User>('/profile'),
+  updateProfile: (payload: ProfilePayload) =>
+    request<User>('/profile', { method: 'PUT', ...jsonBody(payload) }),
+  changePassword: (payload: ChangePasswordPayload) =>
+    request<void>('/profile/password', { method: 'POST', ...jsonBody(payload) }),
 
   getCart: () => request<Cart>('/cart'),
   addToCart: (bookId: string, quantity = 1) =>
