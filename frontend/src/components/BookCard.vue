@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BookCover from './BookCover.vue'
+import FavoriteButton from './FavoriteButton.vue'
 import StockBadge from './StockBadge.vue'
 import { formatPrice } from '@/api/client'
 import type { Book } from '@/api/types'
@@ -11,12 +12,15 @@ const cart = useCartStore()
 
 <template>
   <article class="group card-surface p-3.5 sm:p-4 flex flex-col transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lift">
-    <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded-xl">
-      <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
-      <span class="absolute top-2.5 left-2.5 rounded-full bg-canvas/85 backdrop-blur px-2.5 py-1 text-[10px] text-ink/80 tracking-wide">
-        {{ book.categoryName || '图书' }}
-      </span>
-    </RouterLink>
+    <div class="relative">
+      <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded-xl">
+        <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
+        <span class="absolute top-2.5 left-2.5 rounded-full bg-canvas/85 backdrop-blur px-2.5 py-1 text-[10px] text-ink/80 tracking-wide">
+          {{ book.categoryName || '图书' }}
+        </span>
+      </RouterLink>
+      <FavoriteButton :book-id="book.id" class="absolute top-2.5 right-2.5" />
+    </div>
 
     <div class="flex-1 flex flex-col pt-4 px-0.5">
       <RouterLink :to="`/books/${book.id}`" class="font-display text-base font-semibold leading-snug group-hover:text-accent transition-colors line-clamp-2">

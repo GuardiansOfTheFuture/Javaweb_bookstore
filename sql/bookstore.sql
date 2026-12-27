@@ -14,6 +14,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-admin-audit.sql。
 -- 2026-12-28 新增第 10 张表 login_attempt（登录失败限流，按用户名计失败次数与锁定到期时间）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-login-throttle.sql。
+-- 2026-12-28 新增第 11 张表 user_favorite（登录用户收藏/心愿单，幂等收藏 + 失效行清理）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-favorites.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -146,4 +148,18 @@ create table if not exists login_attempt
     created_at datetime not null,
     updated_at datetime not null,
     key login_attempt_locked_until_idx (locked_until)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 登录用户收藏 / 心愿单（第 11 张表）：user_id 与 book_id 均为软引用（不建外键），
+-- 与 cart_item.book_id / auth_session.user_id 一致：后台删除图书不阻塞，读取列表时过滤失效行、
+-- 顺带清理残留；唯一约束保证同一用户对同一本书最多一行（重复收藏幂等）。
+-- 演示数据不灌任何假收藏行：空收藏列表是真实空状态。
+create table if not exists user_favorite
+(
+    id varchar(40) not null primary key,
+    user_id varchar(40) not null,
+    book_id varchar(40) not null,
+    created_at datetime not null,
+    constraint user_favorite_user_book_UQ unique(user_id, book_id),
+    key user_favorite_user_id_idx (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

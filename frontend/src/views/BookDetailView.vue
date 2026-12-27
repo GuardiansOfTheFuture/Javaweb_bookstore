@@ -5,6 +5,7 @@ import { api, formatPrice } from '@/api/client'
 import type { Book } from '@/api/types'
 import BookCover from '@/components/BookCover.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import FavoriteButton from '@/components/FavoriteButton.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useToastStore } from '@/stores/toast'
 import { useCartStore } from '@/stores/cart'
@@ -105,6 +106,7 @@ async function addToCart(goToCart = false) {
           </div>
           <button @click="addToCart(false)" :disabled="outOfStock" class="btn-ghost">{{ outOfStock ? '暂时缺货' : '加入购物车' }}</button>
           <button @click="addToCart(true)" :disabled="outOfStock" class="btn-primary">{{ outOfStock ? '暂时缺货' : '立即购买' }}</button>
+          <FavoriteButton :book-id="book.id" variant="label" />
         </div>
         <p v-if="book.stock !== null && quantity >= book.stock && book.stock > 0" class="text-[11px] text-muted mt-3">
           已达当前库存上限（{{ book.stock }} 本）

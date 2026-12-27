@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useFavoritesStore } from '@/stores/favorites'
+import { useToastStore } from '@/stores/toast'
+
+const props = withDefaults(defineProps<{ bookId: string; variant?: 'icon' | 'label' }>(), {
+  variant: 'icon',
+})
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const favorites = useFavoritesStore()
+const toast = useToastStore()
+const busy = ref(false)
+
+const active = computed(() => favorites.isFavorited(props.bookId))
+const rootClass = computed(() => [
+  'transition-all duration-200 active:scale-95',
+  props.variant === 'icon'
+    ? 'w-9 h-9 rounded-full border backdrop-blur shadow-soft inline-flex items-center justify-center'
+    : 'inline-flex items-center justify-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium',
+  active.value
+    ? 'text-rose-500 dark:text-rose-400 border-rose-400/50 bg-rose-500/10'
+    : props.variant === 'icon'
+      ? 'text-muted border-line bg-canvas/85 hover:text-rose-500 hover:border-rose-400/50'
+      : 'text-muted border-line bg-surface/80 hover:text-rose-500 hover:border-rose-400/50',
+])
+
+async function onClick() {
+  if (!auth.isAuthenticated) {
+    toast.show('请先登录后再收藏')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  if (busy.value) return
+  busy.value = true
+  try {
+    await favorites.toggle(props.bookId)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <button
+    type="button"
+    :class="rootClass"
+    :aria-pressed="active"
+    :aria-label="active ? '取消收藏' : '加入收藏'"
+    :title="active ? '取消收藏' : '加入收藏'"
+    @click="onClick"
+  >
+    <svg
+      class="w-[18px] h-[18px] transition-transform duration-200"
+      :class="active ? 'scale-110' : ''"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      :fill="active ? 'currentColor' : 'none'"
+      aria-hidden="true"
+    >
+      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    </svg>
+    <span v-if="variant === 'label'">{{ active ? '已收藏' : '收藏' }}</span>
+  </button>
+</template>

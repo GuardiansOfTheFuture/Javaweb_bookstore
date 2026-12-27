@@ -172,6 +172,12 @@ export interface FaqPayload {
   enabled?: boolean
 }
 
+/** 收藏项：完整图书信息（复用 Book，含真实 stock）+ 收藏时间（ISO-8601，无时区）。 */
+export interface Favorite {
+  book: Book
+  favoritedAt: string
+}
+
 /** 后台操作审计日志（只读）：targetId 可空，如封面上传无对象 id。 */
 export interface AdminAuditLog {
   id: string

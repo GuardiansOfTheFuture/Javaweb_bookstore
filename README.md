@@ -14,7 +14,7 @@
 ┌──────────────────────────────────────────────────────────────────────┐
 │  Browser (SPA)                                                       │
 │  Vue 3 + Vue Router + Pinia + Tailwind CSS + TS                      │
-│  ├─ 书目/分类/详情/购物车/登录注册/个人中心/订单/后台/AI 聊天窗    │
+│  ├─ 书目/分类/详情/购物车/收藏/登录注册/账号设置/订单/后台/AI 聊天窗│
 │  └─ localStorage: Bearer Token + X-Cart-Token（仅消费 JSON API）      │
 └───────────────┬──────────────────────────────────────────────────────┘
                 │  dev: Vite /api 代理 → :8080
@@ -26,6 +26,7 @@
 │  ├─ AuthInterceptor (@RequireAuth / @RequireAdmin)                   │
 │  ├─ auth_session 落库 Bearer 会话（仅存 SHA-256 哈希，重启/多实例共享）│
 │  ├─ cart_item 落库购物车（X-Cart-Token，价格/库存实时查库）          │
+│  ├─ user_favorite 登录用户收藏（幂等，失效行读取时过滤清理）          │
 │  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
 │  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
 │  ├─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
@@ -46,11 +47,12 @@ Javaweb_bookstore/
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   ├── bookstore.sql              # MySQL 8 建库建表（10 张表，生产结构基准）
+│   ├── bookstore.sql              # MySQL 8 建库建表（11 张表，生产结构基准）
 │   ├── migration-2026-12-28-stock-cart.sql  # 旧库幂等迁移（book.stock + cart_item）
 │   ├── migration-2026-12-28-session-faq.sql # 旧库幂等迁移（auth_session + faq）
 │   ├── migration-2026-12-28-admin-audit.sql # 旧库幂等迁移（admin_audit_log，第 9 张表）
 │   ├── migration-2026-12-28-login-throttle.sql # 旧库幂等迁移（login_attempt，第 10 张表）
+│   ├── migration-2026-12-28-favorites.sql   # 旧库幂等迁移（user_favorite，第 11 张表）
 │   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
@@ -59,11 +61,11 @@ Javaweb_bookstore/
 │       ├── java/com/bookstore/
 │       │   ├── common/            # ApiResponse / BusinessException / GlobalExceptionHandler / Money
 │       │   ├── config/            # AuthInterceptor / RequireAuth / RequireAdmin / WebConfig / SpaController
-│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql（含 AuthSessionEntity / FaqEntity / AdminAuditLogEntity / LoginAttemptEntity）
+│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql（含 AuthSessionEntity / FaqEntity / AdminAuditLogEntity / LoginAttemptEntity / UserFavoriteEntity）
 │       │   ├── repository/        # Spring Data JPA Repository + Specification
-│       │   ├── dto/               # 请求与响应 DTO（Bean Validation）
+│       │   ├── dto/               # 请求与响应 DTO（Bean Validation，含 FavoriteDto）
 │       │   ├── security/          # PasswordHasher / AuthService / AuthSession / LoginThrottleService（令牌仅哈希落库）
-│       │   ├── service/           # Catalog / Cart / Order / Admin / Faq / AdminAudit / KnowledgeBase / KnowledgeSearch / AiChat
+│       │   ├── service/           # Catalog / Cart / Order / Admin / Faq / AdminAudit / Favorite / KnowledgeBase / KnowledgeSearch / AiChat
 │       │   └── controller/        # /api/** REST Controller
 │       └── resources/
 │           ├── application.yml        # MySQL 生产默认配置（环境变量外置）
@@ -73,22 +75,22 @@ Javaweb_bookstore/
 │   ├── package.json / vite.config.ts / tailwind.config.js / tsconfig.json
 │   └── src/
 │       ├── api/                   # 类型化 fetch 客户端与 TS 类型
-│       ├── stores/                # Pinia: auth / cart / theme / toast
+│       ├── stores/                # Pinia: auth / cart / favorites / theme / toast
 │       ├── router/                # Vue Router（history 模式）
-│       ├── components/            # 玻璃导航、封面墙卡片、骨架屏、空态、AI 聊天窗等
-│       └── views/                 # 首页/分类/详情/购物车/登录/注册/个人中心/订单/明细/后台/404
+│       ├── components/            # 玻璃导航、封面墙卡片、收藏心形按钮、骨架屏、空态、AI 聊天窗等
+│       └── views/                 # 首页/分类/详情/购物车/登录/注册/账号设置/我的收藏/订单/明细/后台/404
 └── BookStore/                     # 旧工程（Servlet 3.0 / JSP / GBK，退役中）
 ```
 
 ### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-- 库表共 10 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
+- 库表共 11 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
 - 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
 - 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
 ## 快速启动（H2 演示，无需 MySQL，约 1 分钟）
 
-演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表与登录限流表均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行；连续登录失败达阈值后才会产生 `login_attempt` 行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
+演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表、登录限流表与收藏表均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行，连续登录失败达阈值后才会产生 `login_attempt` 行，用户登录后点收藏才会产生 `user_favorite` 行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
 
 ```bash
 # 终端 1：后端（JDK 17 + Maven）
@@ -104,6 +106,8 @@ npm run dev
 ```
 
 演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）。
+
+收藏体验路径：**登录 demo → 在首页卡片封面右上角或图书详情页点心形「收藏」→ 用户菜单 / 导航进入「我的收藏」→ 取消收藏或一键加入购物车**（《三体》缺货时按钮禁用并人话提示）；收藏落库，刷新页面或换设备登录后仍在，空收藏是真实空状态（演示数据不含假收藏行）。
 
 库存三种状态演示（均为 demo 假数据）：在首页/详情/AI 检索结果卡查看《深入理解计算机系统》「库存 12」、《三体》「缺货」（加入购物车按钮禁用）、《穷查理宝典》「库存未知」；在 AI 聊天窗输入书名可看到兜底回答分别报实际数字 / 缺货 / 未知。下单成功会实时扣减已知库存；库存不足时整单失败并指出书名。
 
@@ -124,6 +128,8 @@ mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql
 # 已有旧库（无 login_attempt）：执行幂等迁移脚本，可重复执行不报错
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-login-throttle.sql
+# 已有旧库（无 user_favorite）：执行幂等迁移脚本，可重复执行不报错
+mysql -u <用户> -p bookstore < sql/migration-2026-12-28-favorites.sql
 
 # 2. 配置环境变量（切勿写入仓库）
 export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
@@ -181,6 +187,9 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET / PUT | `/api/profile` | 登录（`@RequireAuth`） | 查看/修改**本人**资料：仅 `phone` / `cellphone` / `email` / `address`（沿用 `user` 表已有字段），用户名不可改（已写入订单与 `auth_session` 快照）；目标用户只从登录会话取，请求体里伪造 `userId` / `username` / `admin` 一律忽略；Bean Validation 人话报错 |
 | POST | `/api/profile/password` `{currentPassword,newPassword}` | 登录（`@RequireAuth`） | 修改密码：校验当前密码（错则 400「当前密码不正确，请重新输入」）、新密码 6-100 字符人话报错、沿用 PBKDF2-HmacSHA256 哈希；成功后删除该用户**除当前会话外**的全部 `auth_session` 行，响应与日志均不含口令/令牌 |
 | GET/POST/PUT/DELETE | `/api/cart` `/api/cart/items` `/api/cart/items/{bookId}` | 匿名可用 | 购物车增删改查（`X-Cart-Token`，落库 `cart_item`；返回 `warnings` 提示失效书/库存不足，条目含真实 `stock`） |
+| GET | `/api/favorites` | 登录（`@RequireAuth`） | 本人收藏列表，按收藏时间倒序；每项 `FavoriteDto { book: BookDto, favoritedAt }`，`book` 含完整图书信息与真实 `stock`；图书已删除的失效行读取时过滤并顺带清理残留，不 500 |
+| POST | `/api/favorites/{bookId}` | 登录（`@RequireAuth`） | 收藏一本书，幂等（重复收藏同一本不报错、不产生重复行），返回该收藏项 `FavoriteDto`；bookId 不存在返回 404「图书不存在或已下架，无法收藏」 |
+| DELETE | `/api/favorites/{bookId}` | 登录（`@RequireAuth`） | 取消收藏，幂等（未收藏过也返回成功）；目标用户只从登录会话 `AuthContext` 取，控制器不接收请求体，绝不接受传入 userId |
 | POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（state=false 待发货，已知库存原子校验并同事务扣减）/ 我的订单 / 明细（仅本人或管理员） |
 | GET/POST | `/api/admin/categories` | 管理员 | 分类列表/新增 |
 | GET/POST/PUT/DELETE | `/api/admin/books` | 管理员 | 图书管理与封面上传 `POST /api/admin/books/covers`（`stock` 可空，0=缺货，>0=在售） |
@@ -225,6 +234,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **用户资料修改 + 修改密码（登录态自助）**：`GET/PUT /api/profile` 与 `POST /api/profile/password`，只能改本人（目标取自登录会话，不接收前端 userId）；用户名不可改；改密校验当前密码、沿用 PBKDF2 哈希，改密后其他端会话失效、当前会话保留
 - [x] **后台操作审计日志**：`admin_audit_log` 表覆盖 AdminController 全部写操作，操作者只从登录会话取；`GET /api/admin/audit-logs` 只读分页查询 + 前端「操作审计」区（详见下方「审计取舍」）
 - [x] **登录失败限流防爆破 + 健康检查**：`login_attempt` 表按用户名落库失败次数与锁定状态（阈值 5 次 / 锁定 15 分钟，环境变量可调，成功清零，重启不丢、多实例共享），锁定期内正确口令也拒绝并人话提示等待分钟；公开 `GET /api/health` 探活含轻量库连通性检查（详见下方「限流策略」与接口表）
+- [x] **收藏 / 心愿单**：`user_favorite` 表（第 11 张）落库登录用户收藏，幂等收藏/取消收藏、真实 `stock`、失效行读取时过滤清理；`GET/POST/DELETE /api/favorites` 全部 `@RequireAuth` 且目标用户只取登录会话；Pinia `favorites` store 统一卡片 / 详情 / 「我的收藏」页三处状态，登录拉取、登出清空、刷新从后端恢复（详见下方「收藏表结构与契约」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
@@ -237,14 +247,19 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 10 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据**） |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 11 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据**） |
 | 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
 | 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `admin_audit_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `created_at` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `login_attempt` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-login-throttle.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `locked_until` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 10 张表，`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据**）；实体映射与索引名在 H2/MySQL 均成立 |
+| 已有库升级（无 `user_favorite` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-favorites.sql`，`CREATE TABLE IF NOT EXISTS`（唯一约束与 `user_id` 索引都写在建表语句内，无需额外 ALTER），**重复执行不报错**、不改已有数据；新装库无需执行 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 11 张表（含 `user_favorite`），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据**）；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
+
+收藏表结构（`user_favorite`，第 11 张表）：`id varchar(40) PK`、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `cart_item.book_id` / `auth_session.user_id` 一致）、`book_id varchar(40) NOT NULL`（同为软引用）、`created_at datetime NOT NULL`，唯一约束 `(user_id, book_id)`（`user_favorite_user_book_UQ`）保证同一用户对同一本书最多一行，`user_id` 索引（`user_favorite_user_id_idx`）支撑按本人查列表。H2 profile 靠实体自动建表；`sql/migration-2026-12-28-favorites.sql` 用 `CREATE TABLE IF NOT EXISTS` 幂等迁移（索引与唯一约束都写在建表语句内，无需额外 ALTER，重复执行不报错、不改已有数据）；演示数据不灌任何假收藏行，空收藏是真实空状态。
+
+**收藏接口契约**：三个接口统一 `ApiResponse`、类级 `@RequireAuth`，目标用户只从登录会话 `AuthContext` 取，控制器不接收请求体，请求体/参数里伪造 `userId` 一律无效。`GET /api/favorites` 返回 `FavoriteDto { book: BookDto, favoritedAt }` 列表，按 `created_at` 倒序（同一时刻用 id 兜底）；`book` 复用完整 `BookDto`，每次实时查库，因此 `stock` 永远真实（null 未知 / 0 缺货 / >0 在售），不缓存、不编造。后台删除图书后软引用失效的收藏行在读取列表时被过滤并顺带 `delete` 清理（与购物车失效行处理一致），不 500、不返回幽灵书目。`POST /api/favorites/{bookId}` **返回该收藏项**（`data` 为 `FavoriteDto`，`message` 为「已收藏」），重复收藏不报错、不产生重复行、收藏时间不变（幂等）；bookId 不存在返回 404「图书不存在或已下架，无法收藏」。`DELETE /api/favorites/{bookId}` 幂等，未收藏过也返回成功（`message`「已取消收藏」，`data` 为 null）。未登录访问任一接口返回 401「请先登录后再操作」。缺货书可以收藏（收藏不是下单），但「我的收藏」页沿用现有库存口径禁用加入购物车按钮并给出人话提示。
 
 会话表结构（`auth_session`）：`id varchar(64) PK`、`token_hash varchar(64) NOT NULL UNIQUE`（随机令牌的 SHA-256 十六进制摘要，**明文绝不落库**）、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `cart_item.book_id` 一致：会话清理与用户行解耦、旧库迁移无外键负担）、`username varchar(40) NOT NULL`、`is_admin boolean NOT NULL`（登录时按 `BOOKSTORE_ADMIN_USERS` 快照入行）、`expires_at / created_at / last_seen_at datetime NOT NULL`，附 `user_id`、`expires_at` 索引。
 
@@ -271,7 +286,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 ### 旧 JSP 退役路线
 
 1. **当前阶段（并行）**：`BookStore/` 原样保留，CI 仍执行 JDK 8 + GBK 编译与旧测试；新功能只在 `backend/` + `frontend/` 开发。
-2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql`、`sql/migration-2026-12-28-session-faq.sql`、`sql/migration-2026-12-28-admin-audit.sql` 与 `sql/migration-2026-12-28-login-throttle.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列与 `cart_item` / `auth_session` / `faq` / `admin_audit_log` / `login_attempt` 表，无需数据迁移。
+2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql`、`sql/migration-2026-12-28-session-faq.sql`、`sql/migration-2026-12-28-admin-audit.sql`、`sql/migration-2026-12-28-login-throttle.sql` 与 `sql/migration-2026-12-28-favorites.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列与 `cart_item` / `auth_session` / `faq` / `admin_audit_log` / `login_attempt` / `user_favorite` 表，无需数据迁移。
 3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、**后台鉴权已落地且后台操作审计日志已落地并验证通过**（`admin_audit_log` + 只读查询 + 审计测试）后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job（其余下线条件不变）。
 4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
 
@@ -285,7 +300,7 @@ cd backend && mvn -B test
 cd frontend && npm install && npm run build
 ```
 
-测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、完整核心动线 MockMvc 集成测试。
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、完整核心动线 MockMvc 集成测试。
 
 ## 许可证
 

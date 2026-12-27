@@ -9,6 +9,7 @@ import type {
   ChangePasswordPayload,
   Faq,
   FaqPayload,
+  Favorite,
   KbSearchResult,
   Order,
   PageResponse,
@@ -99,6 +100,13 @@ export const api = {
   removeCartItem: (bookId: string) =>
     request<Cart>(`/cart/items/${encodeURIComponent(bookId)}`, { method: 'DELETE' }),
   clearCart: () => request<Cart>('/cart', { method: 'DELETE' }),
+
+  /** 收藏/心愿单（全部需登录；目标用户只从后端登录会话取，不传 userId）。 */
+  favorites: () => request<Favorite[]>('/favorites'),
+  addFavorite: (bookId: string) =>
+    request<Favorite>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'POST' }),
+  removeFavorite: (bookId: string) =>
+    request<void>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'DELETE' }),
 
   createOrder: (cartToken?: string) =>
     request<Order>('/orders', { method: 'POST', ...jsonBody({ cartToken }) }),

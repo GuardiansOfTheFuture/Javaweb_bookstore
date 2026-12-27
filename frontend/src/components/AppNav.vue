@@ -60,6 +60,7 @@ async function handleLogout() {
         <nav class="hidden md:flex items-center gap-1 text-sm ml-auto">
           <RouterLink to="/" class="px-3 py-2 rounded-full transition hover:text-accent" :class="route.path === '/' ? 'text-accent font-medium' : 'text-muted'">书目</RouterLink>
           <RouterLink to="/orders" class="px-3 py-2 rounded-full transition hover:text-accent" :class="route.path.startsWith('/orders') ? 'text-accent font-medium' : 'text-muted'">我的订单</RouterLink>
+          <RouterLink v-if="auth.isAuthenticated" to="/favorites" class="px-3 py-2 rounded-full transition hover:text-accent" :class="route.path === '/favorites' ? 'text-accent font-medium' : 'text-muted'">我的收藏</RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-full transition hover:text-accent" :class="route.path.startsWith('/admin') ? 'text-accent font-medium' : 'text-muted'">运营台</RouterLink>
         </nav>
 
@@ -90,6 +91,7 @@ async function handleLogout() {
               <div v-if="userMenuOpen" class="absolute right-0 top-full mt-2 w-44 card-surface p-1.5 flex flex-col gap-0.5 animate-in" role="menu">
                 <span class="px-3 py-2 text-[11px] text-muted border-b border-line/70 mb-0.5 truncate">{{ auth.user?.username || '我的账号' }}</span>
                 <RouterLink to="/orders" class="px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition">我的订单</RouterLink>
+                <RouterLink to="/favorites" class="px-3 py-2 rounded-xl text-sm hover:text-accent hover:bg-accent-soft/60 transition" :class="route.path === '/favorites' ? 'text-accent' : 'text-muted'">我的收藏</RouterLink>
                 <RouterLink to="/account" class="px-3 py-2 rounded-xl text-sm hover:text-accent hover:bg-accent-soft/60 transition" :class="route.path === '/account' ? 'text-accent' : 'text-muted'">账号设置</RouterLink>
                 <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition">运营台</RouterLink>
                 <button @click="handleLogout" class="text-left px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition border-t border-line/70 mt-0.5">退出登录</button>
@@ -112,6 +114,7 @@ async function handleLogout() {
         <div class="flex flex-wrap gap-2 text-sm">
           <RouterLink to="/" @click="mobileOpen = false" class="pill">书目</RouterLink>
           <RouterLink to="/orders" @click="mobileOpen = false" class="pill">我的订单</RouterLink>
+          <RouterLink v-if="auth.isAuthenticated" to="/favorites" @click="mobileOpen = false" class="pill">我的收藏</RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin" @click="mobileOpen = false" class="pill">运营台</RouterLink>
           <RouterLink v-if="auth.isAuthenticated" to="/account" @click="mobileOpen = false" class="pill">账号设置 ({{ auth.user?.username }})</RouterLink>
           <button v-if="auth.isAuthenticated" @click="handleLogout(); mobileOpen = false" class="pill">退出登录</button>
