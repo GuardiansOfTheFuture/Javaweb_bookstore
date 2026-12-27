@@ -1,5 +1,6 @@
 package com.bookstore.dto;
 
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -29,6 +30,9 @@ public final class AdminRequests {
             @Size(max = 255, message = "简介过长")
             String description,
             @NotBlank(message = "请选择分类")
-            String categoryId
+            String categoryId,
+            /** 可空：留空表示库存未知；0 表示缺货；>0 表示在售库存。 */
+            @Min(value = 0, message = "库存不能为负数")
+            Integer stock
     ) {}
 }

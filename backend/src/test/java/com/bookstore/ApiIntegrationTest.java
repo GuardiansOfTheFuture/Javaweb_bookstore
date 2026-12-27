@@ -58,7 +58,14 @@ class ApiIntegrationTest {
 
         mvc.perform(get("/api/books/demo-book-01"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.price").value(89.0));
+                .andExpect(jsonPath("$.data.price").value(89.0))
+                .andExpect(jsonPath("$.data.stock").value(12));
+        mvc.perform(get("/api/books/demo-book-06"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stock").value(0));
+        mvc.perform(get("/api/books/demo-book-10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stock").value(org.hamcrest.Matchers.nullValue()));
 
         MvcResult cartRes = mvc.perform(post("/api/cart/items")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -110,7 +117,26 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mode").value("retrieval-fallback"))
                 .andExpect(jsonPath("$.data.books.length()", greaterThan(0)))
+                .andExpect(jsonPath("$.data.answer").value(org.hamcrest.Matchers.containsString("库存 12")));
+
+        // AI 兜底回答必须区分三种真实库存状态：有库存报数字、0 报缺货、null 报未知。
+        mvc.perform(post("/api/ai/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"三体\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.books[0].stock").value(0))
+                .andExpect(jsonPath("$.data.answer").value(org.hamcrest.Matchers.containsString("缺货")));
+        mvc.perform(post("/api/ai/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"穷查理宝典\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.books[0].stock").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.answer").value(org.hamcrest.Matchers.containsString("库存未知")));
+
+        mvc.perform(get("/api/kb/search").param("q", "库存"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.faqs[0].answer").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("还没有维护库存"))));
     }
 
     @Test

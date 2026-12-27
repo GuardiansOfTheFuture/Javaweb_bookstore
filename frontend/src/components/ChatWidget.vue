@@ -2,6 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { api, formatPrice } from '@/api/client'
 import type { KbBookHit, KbFaqHit } from '@/api/types'
+import StockBadge from './StockBadge.vue'
 
 interface ChatMessage {
   id: number
@@ -25,7 +26,7 @@ const messages = ref<ChatMessage[]>([
   {
     id: ++seq,
     role: 'assistant',
-    text: '你好，我是纸间 AI 荐书助手。告诉我书名、作者或主题，我先查书店知识库再回答；库存缺失时一定如实说未知，不编造。',
+    text: '你好，我是纸间 AI 荐书助手。告诉我书名、作者或主题，我先查书店知识库再回答；库存按实际数据报数，未维护时如实说未知，绝不编造。',
   },
 ])
 
@@ -112,8 +113,11 @@ function toggle() {
               >
                 <div class="w-9 h-12 rounded-md bg-accent-soft text-accent flex items-center justify-center font-display text-xs shrink-0">书</div>
                 <div class="min-w-0 flex-1">
-                  <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
-                  <p class="text-[10px] text-muted truncate">{{ b.author }} · ¥{{ formatPrice(b.price) }} · 库存未知</p>
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
+                    <StockBadge :stock="b.stock" />
+                  </div>
+                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · ¥{{ formatPrice(b.price) }}</p>
                 </div>
                 <span class="text-[10px] text-accent">查看 →</span>
               </RouterLink>

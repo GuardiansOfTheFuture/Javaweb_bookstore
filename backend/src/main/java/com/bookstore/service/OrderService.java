@@ -56,10 +56,21 @@ public class OrderService {
 
         List<OrderItemEntity> items = new ArrayList<>();
         double total = 0.0;
+        // 并发防超卖：对 stock != null 的书使用单条条件 UPDATE（WHERE stock >= qty），
+        // 依赖数据库行锁串行化；任一本库存不足抛 BusinessException，整个事务回滚
+        // （含已扣减的其他书、订单与订单项、购物车清理）。stock == null 不拦截不扣减。
         for (Map.Entry<String, Integer> entry : quantities.entrySet()) {
             BookEntity book = bookRepository.findById(entry.getKey())
                     .orElseThrow(() -> BusinessException.badRequest("购物车中有图书已下架，请刷新购物车"));
             int qty = entry.getValue();
+            Integer stock = book.getStock();
+            if (stock != null) {
+                int deducted = bookRepository.deductStockIfSufficient(book.getId(), qty);
+                if (deducted == 0) {
+                    throw BusinessException.badRequest("《" + book.getName() + "》库存不足，"
+                            + "当前库存 " + stock + " 本，无法购买 " + qty + " 本，请调整数量后重试");
+                }
+            }
             double subtotal = Money.subtotal(book.getPrice(), qty);
             OrderItemEntity item = new OrderItemEntity();
             item.setId(UUID.randomUUID().toString());

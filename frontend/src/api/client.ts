@@ -131,3 +131,14 @@ export function coverUrl(image: string | null | undefined): string {
 export function formatPrice(value: number): string {
   return Number(value).toFixed(2)
 }
+
+/** 有货显示「库存 N」，0 显示「缺货」，null 才显示「库存未知」，绝不编造。 */
+export function stockLabel(stock: number | null | undefined): string {
+  if (stock === null || stock === undefined) return '库存未知'
+  return stock === 0 ? '缺货' : `库存 ${stock}`
+}
+
+export function stockTone(stock: number | null | undefined): 'in' | 'out' | 'unknown' {
+  if (stock === null || stock === undefined) return 'unknown'
+  return stock === 0 ? 'out' : 'in'
+}

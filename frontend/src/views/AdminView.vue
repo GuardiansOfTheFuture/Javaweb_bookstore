@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { api, coverUrl, formatPrice } from '@/api/client'
 import type { Book, Category, Order } from '@/api/types'
+import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
@@ -30,6 +31,7 @@ const bookForm = reactive({
   name: '',
   author: '',
   price: 0,
+  stock: '', // 留空 = 库存未知（null）；0 = 缺货；>0 = 在售库存
   categoryId: '',
   description: '',
   image: '',
@@ -60,7 +62,7 @@ onMounted(() => { if (auth.isAdmin) loadAll() })
 
 function resetBookForm() {
   editingBookId.value = null
-  Object.assign(bookForm, { name: '', author: '', price: 0, categoryId: categories.value[0]?.id || '', description: '', image: '' })
+  Object.assign(bookForm, { name: '', author: '', price: 0, stock: '', categoryId: categories.value[0]?.id || '', description: '', image: '' })
 }
 
 function editBook(book: Book) {
@@ -69,6 +71,7 @@ function editBook(book: Book) {
     name: book.name,
     author: book.author,
     price: book.price,
+    stock: book.stock === null || book.stock === undefined ? '' : String(book.stock),
     categoryId: book.categoryId || '',
     description: book.description || '',
     image: book.image || '',
@@ -77,12 +80,19 @@ function editBook(book: Book) {
 }
 
 async function saveBook() {
+  const stockRaw = String(bookForm.stock).trim()
+  const stock = stockRaw === '' ? null : Number(stockRaw)
+  if (stock !== null && (!Number.isInteger(stock) || stock < 0)) {
+    toast.show('库存需填写非负整数，留空表示库存未知', 'error')
+    return
+  }
   saving.value = true
   try {
     const payload = {
       name: bookForm.name,
       author: bookForm.author,
       price: Number(bookForm.price),
+      stock,
       categoryId: bookForm.categoryId,
       description: bookForm.description || null,
       image: bookForm.image || null,
@@ -203,6 +213,11 @@ const filteredOrders = () => orders.value.filter(o =>
             </div>
           </div>
           <div>
+            <label class="label-text">库存（留空 = 未知）</label>
+            <input v-model="bookForm.stock" type="text" inputmode="numeric" placeholder="留空表示库存未知；0 表示缺货" class="input-field" />
+            <p class="text-[11px] text-muted mt-1">不填为「库存未知」，0 为「缺货」，正整数为在售库存。</p>
+          </div>
+          <div>
             <label class="label-text">简介</label>
             <textarea v-model="bookForm.description" rows="3" maxlength="255" class="input-field resize-none"></textarea>
           </div>
@@ -225,7 +240,10 @@ const filteredOrders = () => orders.value.filter(o =>
             </div>
             <div class="flex-1 min-w-0">
               <p class="font-display font-semibold text-sm truncate">{{ book.name }}</p>
-              <p class="text-xs text-muted mt-1 truncate">{{ book.author }} · {{ book.categoryName || '未分类' }}</p>
+              <div class="flex flex-wrap items-center gap-2 mt-1">
+                <p class="text-xs text-muted truncate">{{ book.author }} · {{ book.categoryName || '未分类' }}</p>
+                <StockBadge :stock="book.stock" />
+              </div>
             </div>
             <span class="font-display text-accent font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
             <div class="flex gap-2">

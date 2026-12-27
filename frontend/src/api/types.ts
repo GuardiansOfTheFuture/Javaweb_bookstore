@@ -20,6 +20,8 @@ export interface Book {
   description: string | null
   categoryId: string | null
   categoryName: string | null
+  /** NULL=未维护/未知, 0=缺货, >0=在售库存 */
+  stock: number | null
 }
 
 export interface PageResponse<T> {
@@ -53,6 +55,7 @@ export interface CartItem {
   image: string | null
   quantity: number
   subtotal: number
+  stock: number | null
 }
 
 export interface Cart {
@@ -60,6 +63,7 @@ export interface Cart {
   items: CartItem[]
   totalQuantity: number
   totalPrice: number
+  warnings?: string[]
 }
 
 export interface OrderItem {
@@ -131,4 +135,6 @@ export interface BookPayload {
   image?: string | null
   description?: string | null
   categoryId: string
+  /** 可空：留空=库存未知，0=缺货，>0=在售库存 */
+  stock?: number | null
 }

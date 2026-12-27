@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bookstore.common.BusinessException;
@@ -33,22 +35,25 @@ class OrderServiceTest {
     @Mock private BookRepository bookRepository;
     @Mock private UserRepository userRepository;
 
+    private CartRepositoryStub cartRepoStub;
     private CartService cartService;
     private OrderService orderService;
 
     @BeforeEach
     void setUp() {
-        cartService = new CartService(bookRepository);
+        cartRepoStub = new CartRepositoryStub();
+        cartService = new CartService(bookRepository, cartRepoStub.repository());
         orderService = new OrderService(orderRepository, orderItemRepository,
                 cartService, bookRepository, userRepository);
     }
 
-    private BookEntity book(String id, double price) {
+    private BookEntity book(String id, double price, Integer stock) {
         BookEntity b = new BookEntity();
         b.setId(id);
         b.setName("书" + id);
         b.setAuthor("演示作者");
         b.setPrice(price);
+        b.setStock(stock);
         return b;
     }
 
@@ -61,8 +66,8 @@ class OrderServiceTest {
 
     @Test
     void createsPendingOrderWithRecomputedPricesAndClearsCart() {
-        when(bookRepository.findById("b1")).thenReturn(Optional.of(book("b1", 89.0)));
-        when(bookRepository.findById("b2")).thenReturn(Optional.of(book("b2", 58.0)));
+        when(bookRepository.findById("b1")).thenReturn(Optional.of(book("b1", 89.0, null)));
+        when(bookRepository.findById("b2")).thenReturn(Optional.of(book("b2", 58.0, null)));
         when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", "demo")));
         when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(orderItemRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -79,6 +84,7 @@ class OrderServiceTest {
         assertEquals(178.0, order.items().stream()
                 .filter(i -> "b1".equals(i.bookId())).findFirst().orElseThrow().subtotal(), 0.001);
         assertTrue(cartService.getCart(token).items().isEmpty(), "cart cleared after checkout");
+        verify(bookRepository, never()).deductStockIfSufficient(anyString(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
@@ -107,5 +113,63 @@ class OrderServiceTest {
         assertEquals(403, assertThrows(BusinessException.class,
                 () -> orderService.getOrderForUser("o1", "other-user", false)).getStatus());
         assertEquals("o1", orderService.getOrderForUser("o1", "other-user", true).id());
+    }
+
+    @Test
+    void deductsStockAtomicallyForKnownStockBooks() {
+        when(bookRepository.findById("b1")).thenReturn(Optional.of(book("b1", 89.0, 10)));
+        when(bookRepository.findById("b2")).thenReturn(Optional.of(book("b2", 58.0, 3)));
+        when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", "demo")));
+        when(bookRepository.deductStockIfSufficient("b1", 2)).thenReturn(1);
+        when(bookRepository.deductStockIfSufficient("b2", 1)).thenReturn(1);
+        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(orderItemRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        String token = cartService.addItem(null, "b1", 2).cartToken();
+        cartService.addItem(token, "b2", 1);
+
+        OrderDto order = orderService.createOrder("u1", token);
+        assertEquals(2, order.items().size());
+        verify(bookRepository).deductStockIfSufficient("b1", 2);
+        verify(bookRepository).deductStockIfSufficient("b2", 1);
+        assertTrue(cartService.getCart(token).items().isEmpty());
+    }
+
+    @Test
+    void insufficientStockFailsWholeOrderWithoutSavingOrClearingCart() {
+        when(bookRepository.findById("b1")).thenReturn(Optional.of(book("b1", 89.0, 5)));
+        when(bookRepository.findById("b2")).thenReturn(Optional.of(book("b2", 58.0, 1)));
+        when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", "demo")));
+        when(bookRepository.deductStockIfSufficient("b1", 1)).thenReturn(1);
+        when(bookRepository.deductStockIfSufficient("b2", 1)).thenReturn(0);
+
+        String token = cartService.addItem(null, "b1", 1).cartToken();
+        cartService.addItem(token, "b2", 1);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> orderService.createOrder("u1", token));
+        assertEquals(400, ex.getStatus());
+        assertTrue(ex.getMessage().contains("书b2") && ex.getMessage().contains("库存不足"));
+        verify(orderRepository, never()).save(any());
+        verify(orderItemRepository, never()).saveAll(any());
+        assertEquals(2, cartService.getCart(token).items().size(), "cart untouched on rollback");
+    }
+
+    @Test
+    void nullStockBookIsNeitherBlockedNorDeducted() {
+        when(bookRepository.findById("b1")).thenReturn(Optional.of(book("b1", 89.0, null)));
+        when(bookRepository.findById("b2")).thenReturn(Optional.of(book("b2", 58.0, 3)));
+        when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", "demo")));
+        when(bookRepository.deductStockIfSufficient("b2", 2)).thenReturn(1);
+        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(orderItemRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        String token = cartService.addItem(null, "b1", 5).cartToken();
+        cartService.addItem(token, "b2", 2);
+
+        OrderDto order = orderService.createOrder("u1", token);
+        assertEquals(2, order.items().size());
+        verify(bookRepository, never()).deductStockIfSufficient("b1", 5);
+        verify(bookRepository).deductStockIfSufficient("b2", 2);
     }
 }

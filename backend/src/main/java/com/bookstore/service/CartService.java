@@ -3,144 +3,205 @@ package com.bookstore.service;
 import com.bookstore.common.BusinessException;
 import com.bookstore.common.Money;
 import com.bookstore.domain.BookEntity;
+import com.bookstore.domain.CartItemEntity;
 import com.bookstore.dto.CartDto;
 import com.bookstore.dto.CartDto.CartItemDto;
 import com.bookstore.repository.BookRepository;
+import com.bookstore.repository.CartItemRepository;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Server-side anonymous cart keyed by an opaque cartToken kept in localStorage.
- * Works before login so the flow 浏览 -> 详情 -> 加购物车 -> 登录 -> 下单 stays intact.
- * All prices are always read live from the book table; no price is cached or invented.
- * Note: carts live in memory and are lost on restart; production should use Redis/DB.
+ * Server-side anonymous cart keyed by an opaque X-Cart-Token kept in localStorage.
+ * Rows are persisted in cart_item (see CartItemEntity); no in-memory Map, so carts
+ * survive backend restarts. All prices are always read live from the book table;
+ * known stock (book.stock != null) is enforced on add/update and reported to the UI.
+ * Stale rows whose book was deleted/unlisted are filtered out with a human-readable warning.
  */
 @Service
+@Transactional
 public class CartService {
     private static final long TTL_MS = 7L * 24 * 3600 * 1000;
     private static final int MAX_QUANTITY_PER_BOOK = 99;
 
     private final BookRepository bookRepository;
-    private final Map<String, Bucket> carts = new LinkedHashMap<>();
+    private final CartItemRepository cartItemRepository;
 
-    public CartService(BookRepository bookRepository) {
+    public CartService(BookRepository bookRepository, CartItemRepository cartItemRepository) {
         this.bookRepository = bookRepository;
+        this.cartItemRepository = cartItemRepository;
     }
 
-    public synchronized CartDto getCart(String token) {
+    public CartDto getCart(String token) {
         String effective = ensureToken(token);
-        Bucket bucket = carts.get(effective);
-        if (bucket == null) {
+        List<CartItemEntity> rows = rowsOf(effective);
+        if (rows.isEmpty()) {
             return CartDto.empty(effective);
         }
-        if (isExpired(bucket)) {
-            carts.remove(effective);
+        if (isExpired(rows)) {
+            cartItemRepository.deleteByCartToken(effective);
             return CartDto.empty(effective);
         }
-        bucket.lastAccess = System.currentTimeMillis();
-        return buildCart(effective, bucket.items);
+        return buildCart(effective, rows);
     }
 
-    public synchronized CartDto addItem(String token, String bookId, int quantity) {
+    public CartDto addItem(String token, String bookId, int quantity) {
         if (quantity < 1 || quantity > MAX_QUANTITY_PER_BOOK) {
             throw BusinessException.badRequest("数量需在 1 到 99 之间");
         }
         BookEntity book = bookRepository.findById(bookId)
                 .orElseThrow(() -> BusinessException.notFound("这本书不存在或已下架"));
-        String effective = ensureToken(token);
-        Bucket bucket = carts.computeIfAbsent(effective, k -> new Bucket());
-        purgeExpired();
-        int current = bucket.items.getOrDefault(book.getId(), 0);
-        int next = Math.min(MAX_QUANTITY_PER_BOOK, current + quantity);
-        bucket.items.put(book.getId(), next);
-        bucket.lastAccess = System.currentTimeMillis();
-        return buildCart(effective, bucket.items);
-    }
-
-    public synchronized CartDto updateItem(String token, String bookId, int quantity) {
-        String effective = ensureToken(token);
-        Bucket bucket = carts.get(effective);
-        if (bucket != null && isExpired(bucket)) {
-            carts.remove(effective);
-            bucket = null;
-        }
-        if (bucket != null) {
-            if (quantity <= 0) {
-                bucket.items.remove(bookId);
-            } else {
-                bucket.items.put(bookId, Math.min(quantity, MAX_QUANTITY_PER_BOOK));
+        Integer stock = book.getStock();
+        if (stock != null) {
+            if (stock == 0) {
+                throw BusinessException.badRequest("《" + book.getName() + "》暂时缺货，无法加入购物车");
             }
-            bucket.lastAccess = System.currentTimeMillis();
+            if (quantity > stock) {
+                throw BusinessException.badRequest("《" + book.getName() + "》库存只有 " + stock
+                        + " 本，无法加入 " + quantity + " 本");
+            }
         }
-        return buildCart(effective, bucket == null ? Map.of() : bucket.items);
+        String effective = ensureToken(token);
+        CartItemEntity row = cartItemRepository
+                .findByCartTokenAndBookId(effective, book.getId()).orElse(null);
+        int current = row == null ? 0 : row.getQuantity();
+        int next = Math.min(MAX_QUANTITY_PER_BOOK, current + quantity);
+        if (stock != null && next > stock) {
+            throw BusinessException.badRequest("《" + book.getName() + "》库存只有 " + stock
+                    + " 本，购物车中已有 " + current + " 本，无法再加入 " + quantity + " 本");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (row == null) {
+            row = new CartItemEntity();
+            row.setId(UUID.randomUUID().toString());
+            row.setCartToken(effective);
+            row.setBookId(book.getId());
+            row.setCreatedAt(now);
+        }
+        row.setQuantity(next);
+        row.setUpdatedAt(now);
+        cartItemRepository.save(row);
+        return buildCart(effective, rowsOf(effective));
     }
 
-    public synchronized CartDto removeItem(String token, String bookId) {
+    public CartDto updateItem(String token, String bookId, int quantity) {
+        if (quantity < 0 || quantity > MAX_QUANTITY_PER_BOOK) {
+            throw BusinessException.badRequest("数量需在 0 到 99 之间");
+        }
         String effective = ensureToken(token);
-        Bucket bucket = carts.get(effective);
-        if (bucket != null && isExpired(bucket)) {
-            carts.remove(effective);
-            bucket = null;
+        CartItemEntity row = cartItemRepository
+                .findByCartTokenAndBookId(effective, bookId).orElse(null);
+        if (row == null) {
+            return buildCart(effective, rowsOf(effective));
         }
-        if (bucket != null) {
-            bucket.items.remove(bookId);
-            bucket.lastAccess = System.currentTimeMillis();
+        if (quantity == 0) {
+            cartItemRepository.delete(row);
+        } else {
+            BookEntity book = bookRepository.findById(bookId).orElse(null);
+            if (book == null) {
+                cartItemRepository.delete(row);
+                return buildCart(effective, rowsOf(effective));
+            }
+            Integer stock = book.getStock();
+            if (stock != null && quantity > stock) {
+                throw BusinessException.badRequest("《" + book.getName() + "》库存只有 " + stock
+                        + " 本，无法设置为 " + quantity + " 本");
+            }
+            row.setQuantity(quantity);
+            row.setUpdatedAt(LocalDateTime.now());
+            cartItemRepository.save(row);
         }
-        return buildCart(effective, bucket == null ? Map.of() : bucket.items);
+        return buildCart(effective, rowsOf(effective));
     }
 
-    public synchronized CartDto clear(String token) {
+    public CartDto removeItem(String token, String bookId) {
         String effective = ensureToken(token);
-        carts.remove(effective);
+        cartItemRepository.findByCartTokenAndBookId(effective, bookId)
+                .ifPresent(cartItemRepository::delete);
+        return buildCart(effective, rowsOf(effective));
+    }
+
+    public CartDto clear(String token) {
+        String effective = ensureToken(token);
+        cartItemRepository.deleteByCartToken(effective);
         return CartDto.empty(effective);
     }
 
     /** Used by OrderService inside a transaction; returns a snapshot of line items. */
-    public synchronized Map<String, Integer> snapshot(String token) {
-        Bucket bucket = carts.get(token);
-        if (bucket == null || isExpired(bucket)) {
+    @Transactional
+    public Map<String, Integer> snapshot(String token) {
+        if (token == null || token.isBlank()) {
             return Map.of();
         }
-        return Map.copyOf(bucket.items);
+        String effective = token.trim();
+        List<CartItemEntity> rows = rowsOf(effective);
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        if (isExpired(rows)) {
+            cartItemRepository.deleteByCartToken(effective);
+            return Map.of();
+        }
+        Map<String, Integer> quantities = new LinkedHashMap<>();
+        for (CartItemEntity row : rows) {
+            quantities.put(row.getBookId(), row.getQuantity());
+        }
+        return quantities;
     }
 
-    private CartDto buildCart(String token, Map<String, Integer> quantities) {
+    private List<CartItemEntity> rowsOf(String token) {
+        return cartItemRepository.findByCartTokenOrderByCreatedAtAscIdAsc(token);
+    }
+
+    private CartDto buildCart(String token, List<CartItemEntity> rows) {
         List<CartItemDto> items = new ArrayList<>();
+        Set<String> warnings = new LinkedHashSet<>();
         double total = 0.0;
         int totalQty = 0;
-        for (Map.Entry<String, Integer> entry : quantities.entrySet()) {
-            BookEntity book = bookRepository.findById(entry.getKey()).orElse(null);
+        for (CartItemEntity row : rows) {
+            BookEntity book = bookRepository.findById(row.getBookId()).orElse(null);
             if (book == null) {
+                cartItemRepository.delete(row);
+                warnings.add("购物车中有图书已下架或被删除，已自动移除，请刷新后确认。");
                 continue;
             }
-            int qty = entry.getValue();
+            int qty = row.getQuantity();
+            if (book.getStock() != null && qty > book.getStock()) {
+                warnings.add("《" + book.getName() + "》当前库存只有 " + book.getStock()
+                        + " 本，购物车中为 " + qty + " 本，请调整数量后再下单。");
+            }
             double subtotal = Money.subtotal(book.getPrice(), qty);
             items.add(new CartItemDto(book.getId(), book.getName(), book.getAuthor(),
-                    book.getPrice(), book.getImage(), qty, subtotal));
+                    book.getPrice(), book.getImage(), qty, subtotal, book.getStock()));
             total = Money.round2(total + subtotal);
             totalQty += qty;
         }
-        return new CartDto(token, items, totalQty, total);
+        return new CartDto(token, items, totalQty, total, List.copyOf(warnings));
     }
 
     private String ensureToken(String token) {
         return token == null || token.isBlank() ? UUID.randomUUID().toString() : token.trim();
     }
 
-    private boolean isExpired(Bucket bucket) {
-        return System.currentTimeMillis() - bucket.lastAccess > TTL_MS;
-    }
-
-    private void purgeExpired() {
-        carts.entrySet().removeIf(e -> isExpired(e.getValue()));
-    }
-
-    private static final class Bucket {
-        final Map<String, Integer> items = new LinkedHashMap<>();
-        long lastAccess = System.currentTimeMillis();
+    private boolean isExpired(List<CartItemEntity> rows) {
+        LocalDateTime latest = null;
+        for (CartItemEntity row : rows) {
+            LocalDateTime updated = row.getUpdatedAt();
+            if (updated != null && (latest == null || updated.isAfter(latest))) {
+                latest = updated;
+            }
+        }
+        return latest != null
+                && System.currentTimeMillis() - latest.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        > TTL_MS;
     }
 }

@@ -9,7 +9,7 @@ public record KbSearchResponse(
         List<BookHit> books,
         List<FaqHit> faqs
 ) {
-    /** stock is always null: the book table has no stock column; never invent it. */
+    /** stock is read live from book.stock: NULL=未维护/未知, 0=缺货, >0=在售库存；绝不编造。 */
     public record BookHit(
             String id, String name, String author, double price,
             Integer stock, String description, int score

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BookCover from './BookCover.vue'
+import StockBadge from './StockBadge.vue'
 import { formatPrice } from '@/api/client'
 import type { Book } from '@/api/types'
 import { useCartStore } from '@/stores/cart'
@@ -25,16 +26,20 @@ const cart = useCartStore()
       <p class="text-xs text-muted/90 line-clamp-2 mt-2.5 leading-relaxed">
         {{ book.description || '暂无简介' }}
       </p>
-      <div class="mt-auto pt-4 flex items-end justify-between gap-2">
-        <div>
-          <span class="text-[11px] text-muted">¥</span>
-          <span class="font-display text-xl font-semibold text-accent">{{ formatPrice(book.price) }}</span>
+      <div class="mt-auto pt-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[11px] text-muted">¥</span>
+            <span class="font-display text-xl font-semibold text-accent">{{ formatPrice(book.price) }}</span>
+          </div>
+          <StockBadge :stock="book.stock" />
         </div>
         <button
           @click="cart.add(book.id)"
-          class="rounded-full bg-accent-soft text-accent px-3.5 py-2 text-xs font-medium transition-all duration-200 hover:bg-accent hover:text-white active:scale-95"
+          :disabled="book.stock === 0"
+          class="w-full rounded-full bg-accent-soft text-accent px-3.5 py-2 text-xs font-medium transition-all duration-200 hover:bg-accent hover:text-white active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-accent-soft disabled:hover:text-accent"
         >
-          加入购物车
+          {{ book.stock === 0 ? '暂时缺货' : '加入购物车' }}
         </button>
       </div>
     </div>

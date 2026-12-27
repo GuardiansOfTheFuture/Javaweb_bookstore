@@ -30,7 +30,9 @@ public class AiChatService {
             你是「Javaweb_bookstore 网上书店」的客服荐书助手。
             只能依据用户提供的【知识库检索结果】回答，使用简洁友好的中文。
             严格禁止：编造书名、作者、价格、库存、运费、发货时效或退换货期限。
-            当前数据库没有库存列，任何库存相关问题都必须回答「库存未知，请联系店主确认」。
+            库存来自 book.stock 字段且允许为 NULL：stock > 0 报实际数字「库存 N」，
+            stock = 0 报「缺货」，stock = null 才报「库存未知，请联系店主确认」。
+            必须逐本严格按检索结果中的 stock 字段作答，绝不推断或编造库存。
             如果检索结果为空，明确说没有找到，并建议换个书名、作者或关键词，不要臆测。
             """;
 
@@ -116,7 +118,7 @@ public class AiChatService {
             lines.add("相关图书：");
             for (KbSearchResponse.BookHit b : hits.books()) {
                 lines.add("- 《" + b.name() + "》" + b.author() + " · ¥" + b.price()
-                        + " · 库存未知"
+                        + " · " + stockText(b.stock())
                         + (b.description() == null || b.description().isBlank()
                                 ? "" : " · " + b.description()));
             }
@@ -127,7 +129,15 @@ public class AiChatService {
                 lines.add("Q：" + f.question() + "\nA：" + f.answer());
             }
         }
-        lines.add("（当前为知识库检索兜底回答，未调用大模型；库存数据缺失恒为未知。）");
+        lines.add("（当前为知识库检索兜底回答，未调用大模型；库存未维护（null）时恒为未知，不编造。）");
         return String.join("\n", lines);
+    }
+
+    /** 有库存报实际数字，0 报缺货，只有 null 才报未知。 */
+    private String stockText(Integer stock) {
+        if (stock == null) {
+            return "库存未知";
+        }
+        return stock == 0 ? "缺货" : "库存 " + stock;
     }
 }

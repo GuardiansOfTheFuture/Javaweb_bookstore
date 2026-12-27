@@ -70,6 +70,18 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  .stock-badge {
+    @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium;
+  }
+  .stock-badge.in {
+    @apply border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400;
+  }
+  .stock-badge.out {
+    @apply border-red-500/25 bg-red-500/10 text-red-600 dark:text-red-400;
+  }
+  .stock-badge.unknown {
+    @apply border-line bg-surface text-muted;
+  }
 }
 
 @keyframes shimmer {

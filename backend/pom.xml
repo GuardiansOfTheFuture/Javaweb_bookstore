@@ -27,9 +27,9 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
-        <!-- Spring Data JPA chosen over MyBatis-Plus: 5 relational tables with clear
-             FK graph (Order -> OrderItem -> Book, User, Category), so entity mappings +
-             Specifications eliminate hand-written XML/SQL while keeping H2/MySQL portability. -->
+        <!-- Spring Data JPA chosen over MyBatis-Plus: 6 relational tables (book, category,
+             user, orders, orderitem, cart_item), so entity mappings + Specifications
+             eliminate hand-written XML/SQL while keeping H2/MySQL portability. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>

@@ -6,6 +6,8 @@
 -- 口令列存 PBKDF2 哈希（utils.PasswordHasher），需 varchar(255)；已有旧库先执行：
 --   ALTER TABLE user MODIFY password varchar(255) NOT NULL;
 -- 旧明文行会在用户下次登录成功后自动升级为哈希，无需手工改数据。
+-- 2026-12-28 新增 book.stock（可空整数：NULL=未维护/未知，0=缺货，>0=在售库存）与 cart_item 表；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-stock-cart.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -26,8 +28,23 @@ create table book
     image varchar(100),
     description varchar(255),
     category_id varchar(40),
+    stock int null comment 'NULL=未维护/未知, 0=缺货, >0=在售库存',
     constraint category_id_FK foreign key(category_id) references category(id)
 );
+
+create table cart_item
+(
+    id varchar(40) primary key,
+    cart_token varchar(100) not null,
+    book_id varchar(40) not null,
+    quantity int not null,
+    created_at datetime not null,
+    updated_at datetime not null,
+    constraint cart_item_token_book_UQ unique(cart_token, book_id)
+);
+-- book_id 采用软引用（不建外键）：后台删除图书时不会因购物车残留而失败；
+-- CartService 读取购物车时会过滤失效书并给出人话提示、顺带清理残留行。
+create index cart_item_cart_token_idx on cart_item(cart_token);
 
 create table user
 (

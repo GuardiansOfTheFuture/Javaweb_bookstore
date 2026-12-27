@@ -29,13 +29,15 @@ class KnowledgeSearchServiceTest {
     @Mock private BookRepository bookRepository;
     private KnowledgeSearchService service;
 
-    private static BookEntity book(String id, String name, String author, double price, String desc) {
+    private static BookEntity book(String id, String name, String author, double price,
+                                   String desc, Integer stock) {
         BookEntity b = new BookEntity();
         b.setId(id);
         b.setName(name);
         b.setAuthor(author);
         b.setPrice(price);
         b.setDescription(desc);
+        b.setStock(stock);
         return b;
     }
 
@@ -45,34 +47,45 @@ class KnowledgeSearchServiceTest {
         // filters and ranks them, so this is a valid superset of the SQL LIKE result.
         when(bookRepository.findAll(any(Specification.class), any(Pageable.class))).thenAnswer(inv ->
                 new PageImpl<>(List.of(
-                        book("1", "Java 编程思想", "Bruce Eckel", 108.0, "经典 Java 入门读物"),
-                        book("2", "深入理解计算机系统", "Randal Bryant", 139.0, "从程序员视角讲解计算机系统"),
-                        book("3", "Java 核心技术", "Cay Horstmann", 119.0, "Java 语言与类库指南"),
-                        book("4", "三体", "刘慈欣", 45.0, "地球文明与三体文明的相遇"))));
+                        book("1", "Java 编程思想", "Bruce Eckel", 108.0, "经典 Java 入门读物", 12),
+                        book("2", "深入理解计算机系统", "Randal Bryant", 139.0, "从程序员视角讲解计算机系统", 0),
+                        book("3", "Java 核心技术", "Cay Horstmann", 119.0, "Java 语言与类库指南", null),
+                        book("4", "三体", "刘慈欣", 45.0, "地球文明与三体文明的相遇", 5))));
         service = new KnowledgeSearchService(bookRepository, new KnowledgeBase());
     }
 
     @Test
-    void findsBooksByTitleAndAuthorWithNullStock() {
+    void findsBooksByTitleAndAuthorWithRealStockIncludingUnknown() {
         KbSearchResponse r = service.search("Java", 5);
         assertEquals(2, r.books().size());
         assertNotNull(r.books().get(0).name());
         assertEquals(108.0, r.books().get(0).price(), 0.001);
-        assertNull(r.books().get(0).stock(), "no stock column: never invent stock");
+        assertEquals(12, r.books().get(0).stock(), "real stock from book table");
+        assertNull(r.books().get(1).stock(), "null stock stays unknown, never invented");
         assertTrue(r.message().contains("2"));
+
+        r = service.search("计算机系统", 5);
+        assertEquals(1, r.books().size());
+        assertEquals(0, r.books().get(0).stock(), "0 means out of stock");
 
         r = service.search("刘慈欣", 5);
         assertEquals(1, r.books().size());
         assertEquals("三体", r.books().get(0).name());
+        assertEquals(5, r.books().get(0).stock());
     }
 
     @Test
-    void findsFaqButNeverFabricatesShippingFee() {
+    void findsFaqButNeverFabricatesShippingFeeAndFaqMatchesStockReality() {
         KbSearchResponse r = service.search("运费", 5);
         assertFalse(r.faqs().isEmpty());
         assertTrue(r.faqs().get(0).answer().contains("运费"));
         assertFalse(r.faqs().get(0).answer().matches(".*包邮.*|.*\\d+元.*"));
         assertEquals(7, new KnowledgeBase().size());
+
+        KbSearchResponse stockFaq = service.search("库存", 5);
+        assertFalse(stockFaq.faqs().isEmpty());
+        assertFalse(stockFaq.faqs().get(0).answer().contains("还没有维护库存"));
+        assertTrue(stockFaq.faqs().get(0).answer().contains("库存未知"));
     }
 
     @Test

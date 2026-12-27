@@ -58,7 +58,7 @@ public class KnowledgeSearchService {
                 .map(book -> {
                     int score = scoreBook(book, terms);
                     return score > 0 ? new BookHit(book.getId(), book.getName(), book.getAuthor(),
-                            book.getPrice(), null, snippet(book.getDescription()), score) : null;
+                            book.getPrice(), book.getStock(), snippet(book.getDescription()), score) : null;
                 })
                 .filter(hit -> hit != null)
                 .sorted(Comparator.comparingInt(BookHit::score).reversed()

@@ -30,6 +30,10 @@ public class BookEntity {
     @Column(name = "description", length = 255)
     private String description;
 
+    /** NULL = 未维护/未知, 0 = 缺货, >0 = 在售库存；绝不编造库存。 */
+    @Column(name = "stock")
+    private Integer stock;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private CategoryEntity category;
@@ -46,6 +50,8 @@ public class BookEntity {
     public void setImage(String image) { this.image = image; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public Integer getStock() { return stock; }
+    public void setStock(Integer stock) { this.stock = stock; }
     public CategoryEntity getCategory() { return category; }
     public void setCategory(CategoryEntity category) { this.category = category; }
     public String getCategoryId() { return category == null ? null : category.getId(); }

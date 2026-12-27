@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 /**
  * The 7 store FAQs, ported verbatim from legacy ai.KnowledgeBase.
  * Book facts are never duplicated here: they are read live from the book table.
- * Answers deliberately refuse to invent shipping fees, return windows or stock.
+ * Answers deliberately refuse to invent shipping fees or return windows;
+ * stock is reported strictly from book.stock (null means unknown, never invented).
  */
 @Component
 public class KnowledgeBase {
@@ -38,7 +39,9 @@ public class KnowledgeBase {
                     List.of("订单", "我的订单", "查看订单", "订单状态")),
             new FaqEntry(
                     "书的价格和库存准确吗？",
-                    "价格以书目页面和提交订单时显示的为准。当前系统还没有维护库存数量，AI 助手无法确认某本书还有没有货；下单前如需确认库存，请联系店主。",
+                    "价格以书目页面和提交订单时显示的为准。库存以书目页、购物车和知识库检索结果中显示的为准："
+                            + "「库存 N」表示当前在售 N 本，「缺货」表示暂时无货，「库存未知」表示尚未维护库存数据；"
+                            + "未维护库存的书如需要确认，下单前可联系店主。",
                     List.of("价格", "库存", "有货", "缺货", "多少钱")),
             new FaqEntry(
                     "能推荐几本书吗？",

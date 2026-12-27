@@ -107,6 +107,11 @@ public class AdminService {
         book.setPrice(request.price());
         book.setImage(request.image() == null ? null : request.image().trim());
         book.setDescription(request.description() == null ? null : request.description().trim());
+        Integer stock = request.stock();
+        if (stock != null && stock < 0) {
+            throw BusinessException.badRequest("库存不能为负数，留空表示库存未知");
+        }
+        book.setStock(stock);
         book.setCategory(category);
     }
 
