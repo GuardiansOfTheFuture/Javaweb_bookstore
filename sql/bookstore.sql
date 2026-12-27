@@ -12,6 +12,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-session-faq.sql。
 -- 2026-12-28 新增第 9 张表 admin_audit_log（后台操作审计，只追加/只读查询）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-admin-audit.sql。
+-- 2026-12-28 新增第 10 张表 login_attempt（登录失败限流，按用户名计失败次数与锁定到期时间）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-login-throttle.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -129,4 +131,19 @@ create table if not exists admin_audit_log
     summary varchar(500) not null,
     created_at datetime not null,
     key admin_audit_log_created_at_idx (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 登录失败限流（第 10 张表）：只按用户名计数，username 为主键（软引用、无外键，
+-- 与 cart_item.book_id / auth_session.user_id / admin_audit_log.target_id 一致）。
+-- 只存用户名 / 失败次数 / 锁定到期时间 / 最近失败时间 / 行时间戳，绝不存口令明文或哈希尝试值；
+-- 用户行不存在也能记失败（防用户名枚举），删用户不因外键阻塞；状态落库，重启不丢、多实例共享。
+create table if not exists login_attempt
+(
+    username varchar(40) not null primary key,
+    failure_count int not null default 0,
+    locked_until datetime null,
+    last_failed_at datetime not null,
+    created_at datetime not null,
+    updated_at datetime not null,
+    key login_attempt_locked_until_idx (locked_until)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
