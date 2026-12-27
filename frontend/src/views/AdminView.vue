@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { api, coverUrl, formatPrice } from '@/api/client'
-import type { Book, Category, Faq, Order } from '@/api/types'
+import { onMounted, reactive, ref, watch } from 'vue'
+import {
+  AUDIT_ACTION_OPTIONS,
+  api,
+  auditActionLabel,
+  auditTargetLabel,
+  coverUrl,
+  formatPrice,
+} from '@/api/client'
+import type { AdminAuditLog, Book, Category, Faq, Order } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
-type Tab = 'books' | 'categories' | 'orders' | 'faqs'
+type Tab = 'books' | 'categories' | 'orders' | 'faqs' | 'audit'
 const tabs: { key: Tab; label: string }[] = [
   { key: 'books', label: '图书管理' },
   { key: 'categories', label: '分类管理' },
   { key: 'orders', label: '订单管理' },
   { key: 'faqs', label: 'FAQ 管理' },
+  { key: 'audit', label: '操作审计' },
 ]
 const orderTabs: { key: 'all' | 'pending' | 'shipped'; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -29,6 +37,15 @@ const orderFilter = ref<'all' | 'pending' | 'shipped'>('all')
 const editingBookId = ref<string | null>(null)
 const editingFaqId = ref<string | null>(null)
 const saving = ref(false)
+
+// 操作审计（只读）：不提供删除/修改入口，动作枚举映射为人话中文标签，未知动作原样显示。
+const auditLogs = ref<AdminAuditLog[]>([])
+const auditPage = ref(1)
+const auditPageSize = 10
+const auditTotalElements = ref(0)
+const auditTotalPages = ref(0)
+const auditAction = ref('')
+const auditLoading = ref(false)
 
 const bookForm = reactive({
   name: '',
@@ -71,6 +88,44 @@ async function loadAll() {
 }
 
 onMounted(() => { if (auth.isAdmin) loadAll() })
+
+async function loadAuditLogs() {
+  auditLoading.value = true
+  try {
+    const res = await api.adminAuditLogs({
+      page: auditPage.value,
+      size: auditPageSize,
+      action: auditAction.value || undefined,
+    })
+    auditLogs.value = res.items
+    auditTotalElements.value = res.totalElements
+    auditTotalPages.value = res.totalPages
+  } catch (e) {
+    fail(e, '操作审计加载失败')
+  } finally {
+    auditLoading.value = false
+  }
+}
+
+function changeAuditPage(delta: number) {
+  const next = auditPage.value + delta
+  if (next < 1 || (auditTotalPages.value > 0 && next > auditTotalPages.value)) return
+  auditPage.value = next
+  loadAuditLogs()
+}
+
+function applyAuditFilter() {
+  auditPage.value = 1
+  loadAuditLogs()
+}
+
+function formatAuditTime(value: string): string {
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleString('zh-CN')
+}
+
+// 切到「操作审计」标签时拉取最新记录（含刚完成的后台操作）。
+watch(tab, (value) => { if (value === 'audit') loadAuditLogs() })
 
 function resetBookForm() {
   editingBookId.value = null
@@ -262,9 +317,9 @@ const filteredOrders = () => orders.value.filter(o =>
     </div>
 
     <template v-else>
-      <div class="flex gap-2 mt-8 border-b border-line pb-3">
+      <div class="flex gap-2 mt-8 border-b border-line pb-3 overflow-x-auto">
         <button v-for="t in tabs" :key="t.key" @click="tab = t.key"
-          class="rounded-full px-5 py-2 text-sm transition"
+          class="rounded-full px-5 py-2 text-sm transition whitespace-nowrap shrink-0"
           :class="tab === t.key ? 'bg-accent text-white' : 'text-muted hover:text-accent'">
           {{ t.label }}
         </button>
@@ -444,6 +499,63 @@ const filteredOrders = () => orders.value.filter(o =>
             </div>
           </div>
           <p v-if="!faqs.length" class="text-sm text-muted text-center py-10">暂无常见问题，可在左侧新增</p>
+        </div>
+      </div>
+
+      <!-- 操作审计（只读）：后台写操作自动留痕，按时间倒序，无删除/修改入口 -->
+      <div v-if="tab === 'audit'" class="mt-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+          <div>
+            <h2 class="font-display text-lg font-semibold">操作审计</h2>
+            <p class="text-xs text-muted mt-1">后台写操作自动留痕，按时间倒序；仅可查询，不提供删除或修改。</p>
+          </div>
+          <select v-model="auditAction" @change="applyAuditFilter"
+            class="input-field !w-full sm:!w-auto !py-2 text-sm" aria-label="按动作筛选审计记录">
+            <option value="">全部动作</option>
+            <option v-for="opt in AUDIT_ACTION_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+          </select>
+        </div>
+
+        <div class="card-surface overflow-x-auto">
+          <table v-if="auditLogs.length" class="w-full min-w-[720px] text-left text-sm">
+            <thead class="border-b border-line text-[11px] uppercase tracking-wider text-muted">
+              <tr>
+                <th class="px-4 py-3 font-medium">时间</th>
+                <th class="px-4 py-3 font-medium">管理员</th>
+                <th class="px-4 py-3 font-medium">动作</th>
+                <th class="px-4 py-3 font-medium">对象</th>
+                <th class="px-4 py-3 font-medium">摘要</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="log in auditLogs" :key="log.id"
+                class="border-b border-line/70 last:border-0 transition hover:bg-accent-soft/40">
+                <td class="px-4 py-3 text-xs text-muted whitespace-nowrap">{{ formatAuditTime(log.createdAt) }}</td>
+                <td class="px-4 py-3 text-xs">{{ log.adminUsername }}</td>
+                <td class="px-4 py-3">
+                  <span class="rounded-full bg-accent-soft text-accent px-2.5 py-0.5 text-[11px]">{{ auditActionLabel(log.action) }}</span>
+                </td>
+                <td class="px-4 py-3 text-[11px] text-muted font-mono whitespace-nowrap" :title="log.targetId || ''">{{ auditTargetLabel(log.targetType, log.targetId) }}</td>
+                <td class="px-4 py-3 text-xs text-ink">{{ log.summary }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-else-if="!auditLoading" class="px-6 py-14 text-center">
+            <p class="text-3xl mb-3">📝</p>
+            <h3 class="font-display text-lg font-semibold">还没有后台操作记录</h3>
+            <p class="text-xs text-muted mt-2">完成一次后台操作（如新增图书、确认发货）后，记录会自动出现在这里。</p>
+          </div>
+          <p v-else class="text-sm text-muted text-center py-14">正在加载操作记录…</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 mt-5">
+          <p class="text-xs text-muted">共 {{ auditTotalElements }} 条 · 第 {{ auditPage }} / {{ Math.max(1, auditTotalPages) }} 页</p>
+          <div class="flex gap-2">
+            <button type="button" class="btn-ghost !px-4 !py-2 text-xs" :disabled="auditLoading || auditPage <= 1"
+              @click="changeAuditPage(-1)">上一页</button>
+            <button type="button" class="btn-ghost !px-4 !py-2 text-xs"
+              :disabled="auditLoading || auditPage >= auditTotalPages" @click="changeAuditPage(1)">下一页</button>
+          </div>
         </div>
       </div>
     </template>

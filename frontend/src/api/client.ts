@@ -1,5 +1,6 @@
 import type {
   AiChatResult,
+  AdminAuditLog,
   AuthResult,
   Book,
   BookPayload,
@@ -148,6 +149,16 @@ export const api = {
       method: 'PATCH',
       ...jsonBody({ enabled }),
     }),
+
+  /** 审计只读查询：按时间倒序分页，可选 action 过滤；后端不提供删除/修改审计的接口。 */
+  adminAuditLogs: (params: { page?: number; size?: number; action?: string } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.page) sp.set('page', String(params.page))
+    if (params.size) sp.set('size', String(params.size))
+    if (params.action) sp.set('action', params.action)
+    const query = sp.toString()
+    return request<PageResponse<AdminAuditLog>>(`/admin/audit-logs${query ? `?${query}` : ''}`)
+  },
 }
 
 export function coverUrl(image: string | null | undefined): string {
@@ -156,6 +167,40 @@ export function coverUrl(image: string | null | undefined): string {
 
 export function formatPrice(value: number): string {
   return Number(value).toFixed(2)
+}
+
+/** 后台审计动作 → 人话中文标签；未知动作原样显示，保证以后新增动作不会白屏。 */
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  CATEGORY_CREATE: '新增分类',
+  BOOK_CREATE: '新增图书',
+  BOOK_UPDATE: '修改图书',
+  BOOK_DELETE: '删除图书',
+  COVER_UPLOAD: '上传封面',
+  ORDER_CONFIRM: '确认发货',
+  FAQ_CREATE: '新增 FAQ',
+  FAQ_UPDATE: '修改 FAQ',
+  FAQ_DELETE: '删除 FAQ',
+  FAQ_TOGGLE: '启用/停用 FAQ',
+}
+export const AUDIT_ACTION_OPTIONS = Object.entries(AUDIT_ACTION_LABELS).map(([value, label]) => ({ value, label }))
+
+export function auditActionLabel(action: string): string {
+  return AUDIT_ACTION_LABELS[action] ?? action ?? '未知操作'
+}
+
+const AUDIT_TARGET_LABELS: Record<string, string> = {
+  CATEGORY: '分类',
+  BOOK: '图书',
+  COVER: '封面',
+  ORDER: '订单',
+  FAQ: '常见问题',
+}
+
+/** 对象列显示「中文类型 · 截断 id」，未知类型原样显示，不白屏。 */
+export function auditTargetLabel(targetType: string, targetId: string | null): string {
+  const label = AUDIT_TARGET_LABELS[targetType] ?? targetType ?? '未知对象'
+  if (!targetId) return label
+  return `${label} · ${targetId.length > 12 ? `${targetId.slice(0, 12)}…` : targetId}`
 }
 
 /** 有货显示「库存 N」，0 显示「缺货」，null 才显示「库存未知」，绝不编造。 */

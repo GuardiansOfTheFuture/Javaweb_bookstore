@@ -28,8 +28,9 @@
 │  ├─ cart_item 落库购物车（X-Cart-Token，价格/库存实时查库）          │
 │  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
 │  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
-│  └─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
-│       + AiChatService (RAG，Key 仅读 BOOKSTORE_AI_API_KEY，无 Key 兜底)│
+│  ├─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
+│  │    + AiChatService (RAG，Key 仅读 BOOKSTORE_AI_API_KEY，无 Key 兜底)│
+│  └─ admin_audit_log 只追加审计（独立事务写，失败只 warn 不拖垮后台）  │
 └──────────────────────────────────────────────────────────────────────┘
 
 BookStore/  ── 旧 Servlet + JSP + c3p0 + DBUtils（保留兼容，已标记退役）
@@ -43,9 +44,10 @@ Javaweb_bookstore/
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   ├── bookstore.sql              # MySQL 8 建库建表（8 张表，生产结构基准）
+│   ├── bookstore.sql              # MySQL 8 建库建表（9 张表，生产结构基准）
 │   ├── migration-2026-12-28-stock-cart.sql  # 旧库幂等迁移（book.stock + cart_item）
 │   ├── migration-2026-12-28-session-faq.sql # 旧库幂等迁移（auth_session + faq）
+│   ├── migration-2026-12-28-admin-audit.sql # 旧库幂等迁移（admin_audit_log，第 9 张表）
 │   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
@@ -54,11 +56,11 @@ Javaweb_bookstore/
 │       ├── java/com/bookstore/
 │       │   ├── common/            # ApiResponse / BusinessException / GlobalExceptionHandler / Money
 │       │   ├── config/            # AuthInterceptor / RequireAuth / RequireAdmin / WebConfig / SpaController
-│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql（含 AuthSessionEntity / FaqEntity）
+│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql（含 AuthSessionEntity / FaqEntity / AdminAuditLogEntity）
 │       │   ├── repository/        # Spring Data JPA Repository + Specification
 │       │   ├── dto/               # 请求与响应 DTO（Bean Validation）
 │       │   ├── security/          # PasswordHasher / AuthService / AuthSession（令牌仅哈希落库）
-│       │   ├── service/           # Catalog / Cart / Order / Admin / Faq / KnowledgeBase / KnowledgeSearch / AiChat
+│       │   ├── service/           # Catalog / Cart / Order / Admin / Faq / AdminAudit / KnowledgeBase / KnowledgeSearch / AiChat
 │       │   └── controller/        # /api/** REST Controller
 │       └── resources/
 │           ├── application.yml        # MySQL 生产默认配置（环境变量外置）
@@ -77,13 +79,13 @@ Javaweb_bookstore/
 
 ### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-- 库表共 8 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、知识库 `faq`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
+- 库表共 9 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、知识库 `faq`、后台审计 `admin_audit_log`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
 - 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
 - 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
 ## 快速启动（H2 演示，无需 MySQL，约 1 分钟）
 
-演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。
+演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行。
 
 ```bash
 # 终端 1：后端（JDK 17 + Maven）
@@ -98,7 +100,7 @@ npm run dev
 # 打开：http://127.0.0.1:5173
 ```
 
-演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效）。
+演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）。
 
 库存三种状态演示（均为 demo 假数据）：在首页/详情/AI 检索结果卡查看《深入理解计算机系统》「库存 12」、《三体》「缺货」（加入购物车按钮禁用）、《穷查理宝典》「库存未知」；在 AI 聊天窗输入书名可看到兜底回答分别报实际数字 / 缺货 / 未知。下单成功会实时扣减已知库存；库存不足时整单失败并指出书名。
 
@@ -115,6 +117,8 @@ mysql -u <用户> -p bookstore < sql/demo-seed.sql
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql
 # 已有旧库（无 auth_session / faq）：执行幂等迁移脚本，可重复执行不报错
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql
+# 已有旧库（无 admin_audit_log）：执行幂等迁移脚本，可重复执行不报错
+mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql
 
 # 2. 配置环境变量（切勿写入仓库）
 export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
@@ -176,6 +180,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET / POST | `/api/admin/orders` `/api/admin/orders/{id}/confirm` | 管理员 | 按状态查询订单 / 确认发货 |
 | GET/POST/PUT/DELETE | `/api/admin/faqs` `/api/admin/faqs/{id}` | 管理员 | FAQ 管理（列表含停用项 / 新增 / 编辑 / 删除；`question` 非空 ≤200 字、`answer` 非空 ≤2000 字、`keywords` 逗号分隔、`sortOrder`、`enabled`） |
 | PATCH | `/api/admin/faqs/{id}/enabled` `{enabled}` | 管理员 | FAQ 启停（仅 `enabled=true` 参与检索，保存后 KB/AI 立即生效；非管理员一律 403） |
+| GET | `/api/admin/audit-logs?page=1&size=20&action=` | 管理员 | **审计只读查询**：`page ≥ 1`、`size` 1-100（越界人话报错），按 `created_at` 倒序返回 `PageResponse<AdminAuditLogDto>`；`action` 可选过滤（如 `BOOK_CREATE`）；无删除/修改审计接口 |
 | GET | `/api/kb/search?q=&limit=5` | 公开 | 知识库检索（书目实时查库 + `faq` 表启用行，`BookHit.stock` 返回真实值，null 仍为 null；表为空时返回人话空结果不 500） |
 | POST | `/api/ai/chat` `{message}` | 公开 | RAG 对话，无 Key 或模型异常时返回检索结果兜底 |
 | GET | `/api/images/{filename}` | 公开 | 演示/上传封面 |
@@ -210,6 +215,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] AI 对话接口（检索增强 + 无 Key 兜底，按真实库存报数/缺货/未知，Key 仅读环境变量）
 - [x] 现代 SPA UI：封面墙、毛玻璃悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗、库存状态徽标、后台 FAQ 管理区、个人中心 / 账号设置（资料表单 + 改密表单 + 登录后用户菜单入口）
 - [x] **用户资料修改 + 修改密码（登录态自助）**：`GET/PUT /api/profile` 与 `POST /api/profile/password`，只能改本人（目标取自登录会话，不接收前端 userId）；用户名不可改；改密校验当前密码、沿用 PBKDF2 哈希，改密后其他端会话失效、当前会话保留
+- [x] **后台操作审计日志**：`admin_audit_log` 表覆盖 AdminController 全部写操作，操作者只从登录会话取；`GET /api/admin/audit-logs` 只读分页查询 + 前端「操作审计」区（详见下方「审计取舍」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
@@ -222,10 +228,11 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 8 张表：`book.stock`、`cart_item`、`auth_session`、`faq`）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ） |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 9 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据**） |
 | 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
 | 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 8 张表，`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ；实体映射与索引名在 H2/MySQL 均成立 |
+| 已有库升级（无 `admin_audit_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `created_at` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 9 张表，`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据**）；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
 
@@ -237,13 +244,17 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL`、`answer varchar(2000) NOT NULL`、`keywords varchar(500) NOT NULL`（**英文逗号分隔纯文本**，不依赖 MySQL/H2 JSON 函数）、`sort_order int NOT NULL`、`enabled boolean NOT NULL`、`created_at / updated_at datetime NOT NULL`，附 `(enabled, sort_order)` 索引；仅 `enabled=true` 参与检索，空表时返回人话「没有找到」不 500；后台增删改查/启停即时生效，打分与排序规则保持与原 7 条种子一致。
 
+审计表结构（`admin_audit_log`，第 9 张表）：`id varchar(64) PK`、`admin_username varchar(40) NOT NULL`（**只从登录会话 `AuthContext` 取，绝不接受请求体传入**）、`action varchar(40) NOT NULL`、`target_type varchar(40) NOT NULL`、`target_id varchar(64)` 可空（如封面上传无对象 id）、`summary varchar(500) NOT NULL`（人话摘要，含书名/订单号/FAQ 问题摘要；**绝不写入任何口令、令牌、密钥**）、`created_at datetime NOT NULL`，附 `created_at` 索引（`admin_audit_log_created_at_idx`）；软引用无外键，与 `cart_item` / `auth_session` 一致。动作枚举：`CATEGORY_CREATE` / `BOOK_CREATE` / `BOOK_UPDATE` / `BOOK_DELETE` / `COVER_UPLOAD` / `ORDER_CONFIRM` / `FAQ_CREATE` / `FAQ_UPDATE` / `FAQ_DELETE` / `FAQ_TOGGLE`，覆盖 `AdminController` 现有全部写操作；前端映射为人话中文标签，未知动作原样显示不白屏。审计只读：只有 `GET /api/admin/audit-logs`（类级 `@RequireAdmin` 已覆盖鉴权），不提供任何删除/修改审计的接口。
+
+**审计取舍（故障不拖垮后台）**：`AdminAuditService.record` 在业务操作成功后于控制器调用，用 `REQUIRES_NEW` 的独立 `TransactionTemplate` 写入，且整个写入（含提交）包在 `try/catch (Exception)` 内——审计表故障或写入异常只打 `warn` 日志，**不回滚已成功的业务操作、不让接口 500**；代价是极端情况下单次操作可能缺审计行，换取后台可用性。审计行只追加，不灌演示假数据，H2 空状态是真实空状态。
+
 防超卖策略：`OrderService` 对 `stock != null` 的书执行原子条件更新 `UPDATE book SET stock = stock - qty WHERE id = ? AND stock >= qty`（单条 SQL 依赖数据库行锁串行化，未使用悲观锁），返回 0 行即抛「《书名》库存不足」并使整单事务回滚；`stock = null` 不拦截、不扣减。
 
 ### 旧 JSP 退役路线
 
 1. **当前阶段（并行）**：`BookStore/` 原样保留，CI 仍执行 JDK 8 + GBK 编译与旧测试；新功能只在 `backend/` + `frontend/` 开发。
-2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql` 与 `sql/migration-2026-12-28-session-faq.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列与 `cart_item` / `auth_session` / `faq` 表，无需数据迁移。
-3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、后台鉴权与审计验证通过后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job。
+2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql`、`sql/migration-2026-12-28-session-faq.sql` 与 `sql/migration-2026-12-28-admin-audit.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列与 `cart_item` / `auth_session` / `faq` / `admin_audit_log` 表，无需数据迁移。
+3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、**后台鉴权已落地且后台操作审计日志已落地并验证通过**（`admin_audit_log` + 只读查询 + 审计测试）后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job（其余下线条件不变）。
 4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
 
 ## 构建与验证
@@ -256,7 +267,7 @@ cd backend && mvn -B test
 cd frontend && npm install && npm run build
 ```
 
-测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、完整核心动线 MockMvc 集成测试。
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、完整核心动线 MockMvc 集成测试。
 
 ## 许可证
 

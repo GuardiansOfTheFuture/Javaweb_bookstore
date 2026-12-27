@@ -1,0 +1,123 @@
+package com.bookstore.service;
+
+import com.bookstore.common.BusinessException;
+import com.bookstore.common.PageResponse;
+import com.bookstore.config.AuthContext;
+import com.bookstore.domain.AdminAuditLogEntity;
+import com.bookstore.dto.AdminAuditLogDto;
+import com.bookstore.repository.AdminAuditLogRepository;
+import com.bookstore.security.AuthSession;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 后台操作审计：所有写操作只追加一行，后台可只读分页查询。 */
+@Service
+public class AdminAuditService {
+    private static final Logger log = LoggerFactory.getLogger(AdminAuditService.class);
+    private static final int MAX_SIZE = 100;
+
+    private final AdminAuditLogRepository repository;
+    /** 独立事务，确保审计写入与业务事务彻底隔离（见 record 注释）。 */
+    private final TransactionTemplate transactionTemplate;
+
+    public AdminAuditService(AdminAuditLogRepository repository,
+                             PlatformTransactionManager transactionManager) {
+        this.repository = repository;
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transactionTemplate = template;
+    }
+
+    /**
+     * 记录一次后台写操作。操作者用户名只从登录会话（AuthContext）取，绝不接受请求体传入。
+     *
+     * 取舍（README 亦说明）：审计属于旁路留痕，不能拖垮后台。
+     * 1) 用 REQUIRES_NEW 的独立事务执行写入：即使外部还有业务事务，也不会与业务同事务提交，
+     *    审计失败不会回滚已成功的业务操作；
+     * 2) 整个 TransactionTemplate.execute（含提交）包在 try/catch 内，任何异常只打 warn 日志、
+     *    不向上抛，接口照常返回 200，绝不因审计表故障让后台 500；
+     * 3) 只记录书名/订单号/FAQ 问题摘要等关键信息，绝不写口令、令牌或密钥。
+     */
+    public void record(String action, String targetType, String targetId, String summary) {
+        AuthSession session = AuthContext.current();
+        if (session == null) {
+            log.warn("后台审计跳过：没有登录会话（action={}）", action);
+            return;
+        }
+        try {
+            AdminAuditLogEntity entity = new AdminAuditLogEntity();
+            entity.setId(UUID.randomUUID().toString());
+            entity.setAdminUsername(limit(session.username(), 40));
+            entity.setAction(limit(action, 40));
+            entity.setTargetType(limit(targetType, 40));
+            entity.setTargetId(targetId == null ? null : limit(targetId, 64));
+            entity.setSummary(limit(summary == null ? "" : summary, 500));
+            entity.setCreatedAt(LocalDateTime.now());
+            transactionTemplate.execute(status -> {
+                repository.save(entity);
+                return null;
+            });
+        } catch (Exception e) {
+            log.warn("后台操作审计写入失败（不影响已成功的业务操作）：action={}, targetType={}, "
+                    + "targetId={}, error={}", action, targetType, targetId, e.toString());
+        }
+    }
+
+    /** 只读分页查询：created_at 倒序（同秒按 id 稳定），可按 action 过滤。非法参数给人话报错。 */
+    @Transactional(readOnly = true)
+    public PageResponse<AdminAuditLogDto> query(String pageRaw, String sizeRaw, String action) {
+        int page = parsePage(pageRaw);
+        int size = parseSize(sizeRaw);
+        String filtered = action == null || action.isBlank() ? null : action.trim();
+        if (filtered != null && filtered.length() > 40) {
+            throw BusinessException.badRequest("动作过滤值过长，请检查后重试");
+        }
+        PageRequest pageable = PageRequest.of(page - 1, size);
+        Page<AdminAuditLogEntity> result = filtered == null
+                ? repository.findAllByOrderByCreatedAtDescIdDesc(pageable)
+                : repository.findByActionOrderByCreatedAtDescIdDesc(filtered, pageable);
+        return PageResponse.of(result.getContent().stream().map(AdminAuditLogDto::from).toList(),
+                page, size, result.getTotalElements());
+    }
+
+    private static int parsePage(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("页码必须是大于等于 1 的整数，请检查后重试");
+        }
+    }
+
+    private static int parseSize(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1 || value > MAX_SIZE) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("每页条数必须是 1 到 100 之间的整数，请检查后重试");
+        }
+    }
+
+    /** 按列宽截断，避免摘要/对象 id 超长触发数据库写入异常（进而走 warn 分支）。 */
+    private static String limit(String value, int max) {
+        if (value == null) {
+            return "";
+        }
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+}

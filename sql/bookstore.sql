@@ -10,6 +10,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-stock-cart.sql。
 -- 2026-12-28 新增 auth_session（Bearer 会话落库，仅存令牌 SHA-256 哈希）与 faq（知识库 FAQ 入库）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-session-faq.sql。
+-- 2026-12-28 新增第 9 张表 admin_audit_log（后台操作审计，只追加/只读查询）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-admin-audit.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -111,4 +113,20 @@ create table if not exists faq
     created_at datetime not null,
     updated_at datetime not null,
     key faq_enabled_sort_idx (enabled, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 后台操作审计（第 9 张表）：只追加、后台只读分页查询，不提供删除/修改接口。
+-- target_type / target_id 为软引用（无外键），与 cart_item.book_id、auth_session.user_id 一致，
+-- 后台删除图书/FAQ 不因审计行阻塞，审计行也不影响业务表。
+-- summary 仅含书名/订单号/FAQ 问题摘要等人话关键信息，绝不写口令、令牌或密钥。
+create table if not exists admin_audit_log
+(
+    id varchar(64) not null primary key,
+    admin_username varchar(40) not null,
+    action varchar(40) not null,
+    target_type varchar(40) not null,
+    target_id varchar(64) null,
+    summary varchar(500) not null,
+    created_at datetime not null,
+    key admin_audit_log_created_at_idx (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

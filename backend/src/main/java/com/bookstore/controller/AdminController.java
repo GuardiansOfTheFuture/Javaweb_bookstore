@@ -1,8 +1,10 @@
 package com.bookstore.controller;
 
 import com.bookstore.common.ApiResponse;
+import com.bookstore.common.BusinessException;
 import com.bookstore.common.PageResponse;
 import com.bookstore.config.RequireAdmin;
+import com.bookstore.dto.AdminAuditLogDto;
 import com.bookstore.dto.AdminRequests.BookRequest;
 import com.bookstore.dto.AdminRequests.CategoryRequest;
 import com.bookstore.dto.AdminRequests.FaqEnabledRequest;
@@ -11,6 +13,7 @@ import com.bookstore.dto.BookDto;
 import com.bookstore.dto.CategoryDto;
 import com.bookstore.dto.FaqDto;
 import com.bookstore.dto.OrderDto;
+import com.bookstore.service.AdminAuditService;
 import com.bookstore.service.AdminService;
 import com.bookstore.service.CatalogService;
 import com.bookstore.service.FaqService;
@@ -38,13 +41,16 @@ public class AdminController {
     private final CatalogService catalogService;
     private final OrderService orderService;
     private final FaqService faqService;
+    private final AdminAuditService auditService;
 
     public AdminController(AdminService adminService, CatalogService catalogService,
-                           OrderService orderService, FaqService faqService) {
+                           OrderService orderService, FaqService faqService,
+                           AdminAuditService auditService) {
         this.adminService = adminService;
         this.catalogService = catalogService;
         this.orderService = orderService;
         this.faqService = faqService;
+        this.auditService = auditService;
     }
 
     @GetMapping("/categories")
@@ -54,8 +60,10 @@ public class AdminController {
 
     @PostMapping("/categories")
     public ApiResponse<CategoryDto> createCategory(@Valid @RequestBody CategoryRequest request) {
-        return ApiResponse.ok("分类已添加",
-                catalogService.createCategory(request.name(), request.description()));
+        CategoryDto category = catalogService.createCategory(request.name(), request.description());
+        auditService.record("CATEGORY_CREATE", "CATEGORY", category.id(),
+                "新增分类「" + category.name() + "」");
+        return ApiResponse.ok("分类已添加", category);
     }
 
     @GetMapping("/books")
@@ -67,24 +75,34 @@ public class AdminController {
 
     @PostMapping("/books")
     public ApiResponse<BookDto> createBook(@Valid @RequestBody BookRequest request) {
-        return ApiResponse.ok("图书已添加", adminService.createBook(request));
+        BookDto book = adminService.createBook(request);
+        auditService.record("BOOK_CREATE", "BOOK", book.id(), "新增图书《" + book.name() + "》");
+        return ApiResponse.ok("图书已添加", book);
     }
 
     @PutMapping("/books/{id}")
     public ApiResponse<BookDto> updateBook(@PathVariable String id,
                                            @Valid @RequestBody BookRequest request) {
-        return ApiResponse.ok("图书已更新", adminService.updateBook(id, request));
+        BookDto book = adminService.updateBook(id, request);
+        auditService.record("BOOK_UPDATE", "BOOK", id, "修改图书《" + book.name() + "》");
+        return ApiResponse.ok("图书已更新", book);
     }
 
     @DeleteMapping("/books/{id}")
     public ApiResponse<Void> deleteBook(@PathVariable String id) {
+        String bookName = bookNameOrNull(id);
         adminService.deleteBook(id);
+        auditService.record("BOOK_DELETE", "BOOK", id,
+                bookName == null ? "删除图书 " + id : "删除图书《" + bookName + "》");
         return ApiResponse.ok("图书已删除", null);
     }
 
     @PostMapping("/books/covers")
     public ApiResponse<Map<String, String>> uploadCover(@RequestParam("file") MultipartFile file) {
-        return ApiResponse.ok("封面已上传", Map.of("filename", adminService.uploadCover(file)));
+        String filename = adminService.uploadCover(file);
+        // 封面上传没有对象 id（target_id 留空），只记录文件名。
+        auditService.record("COVER_UPLOAD", "COVER", null, "上传封面文件 " + filename);
+        return ApiResponse.ok("封面已上传", Map.of("filename", filename));
     }
 
     @GetMapping("/orders")
@@ -95,7 +113,10 @@ public class AdminController {
 
     @PostMapping("/orders/{id}/confirm")
     public ApiResponse<OrderDto> confirmOrder(@PathVariable String id) {
-        return ApiResponse.ok("已确认发货", orderService.confirmOrder(id));
+        OrderDto order = orderService.confirmOrder(id);
+        auditService.record("ORDER_CONFIRM", "ORDER", id,
+                "确认发货：订单 " + id + "（用户 " + order.username() + "）");
+        return ApiResponse.ok("已确认发货", order);
     }
 
     @GetMapping("/faqs")
@@ -105,25 +126,52 @@ public class AdminController {
 
     @PostMapping("/faqs")
     public ApiResponse<FaqDto> createFaq(@Valid @RequestBody FaqRequest request) {
-        return ApiResponse.ok("常见问题已添加", faqService.create(request));
+        FaqDto faq = faqService.create(request);
+        auditService.record("FAQ_CREATE", "FAQ", faq.id(), "新增常见问题「" + faq.question() + "」");
+        return ApiResponse.ok("常见问题已添加", faq);
     }
 
     @PutMapping("/faqs/{id}")
     public ApiResponse<FaqDto> updateFaq(@PathVariable String id,
                                          @Valid @RequestBody FaqRequest request) {
-        return ApiResponse.ok("常见问题已更新", faqService.update(id, request));
+        FaqDto faq = faqService.update(id, request);
+        auditService.record("FAQ_UPDATE", "FAQ", id, "修改常见问题「" + faq.question() + "」");
+        return ApiResponse.ok("常见问题已更新", faq);
     }
 
     @DeleteMapping("/faqs/{id}")
     public ApiResponse<Void> deleteFaq(@PathVariable String id) {
+        String question = faqService.questionOf(id);
         faqService.delete(id);
+        auditService.record("FAQ_DELETE", "FAQ", id,
+                question == null ? "删除常见问题 " + id : "删除常见问题「" + question + "」");
         return ApiResponse.ok("常见问题已删除", null);
     }
 
     @PatchMapping("/faqs/{id}/enabled")
     public ApiResponse<FaqDto> setFaqEnabled(@PathVariable String id,
                                              @Valid @RequestBody FaqEnabledRequest request) {
-        return ApiResponse.ok(request.enabled() ? "常见问题已启用" : "常见问题已停用",
-                faqService.setEnabled(id, request.enabled()));
+        FaqDto faq = faqService.setEnabled(id, request.enabled());
+        auditService.record("FAQ_TOGGLE", "FAQ", id,
+                (faq.enabled() ? "启用" : "停用") + "常见问题「" + faq.question() + "」");
+        return ApiResponse.ok(request.enabled() ? "常见问题已启用" : "常见问题已停用", faq);
+    }
+
+    /** 审计只读查询：类级 @RequireAdmin 已覆盖鉴权；分页/动作过滤由 AdminAuditService 校验。 */
+    @GetMapping("/audit-logs")
+    public ApiResponse<PageResponse<AdminAuditLogDto>> listAuditLogs(
+            @RequestParam(defaultValue = "1") String page,
+            @RequestParam(defaultValue = "20") String size,
+            @RequestParam(required = false) String action) {
+        return ApiResponse.ok(auditService.query(page, size, action));
+    }
+
+    /** 读取书名仅供审计摘要；不存在时返回 null，业务错误仍由 deleteBook 抛出，保持原有报错口径。 */
+    private String bookNameOrNull(String id) {
+        try {
+            return catalogService.getBook(id).name();
+        } catch (BusinessException e) {
+            return null;
+        }
     }
 }

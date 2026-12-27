@@ -55,6 +55,12 @@ public class FaqService {
         faqRepository.delete(require(id));
     }
 
+    /** 删除前读取问题摘要用于审计日志；不存在时返回 null，业务错误仍由 delete 抛出，保持原有报错口径。 */
+    @Transactional(readOnly = true)
+    public String questionOf(String id) {
+        return faqRepository.findById(id).map(FaqEntity::getQuestion).orElse(null);
+    }
+
     @Transactional
     public FaqDto setEnabled(String id, boolean enabled) {
         FaqEntity entity = require(id);

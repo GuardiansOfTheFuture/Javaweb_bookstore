@@ -171,3 +171,14 @@ export interface FaqPayload {
   sortOrder?: number
   enabled?: boolean
 }
+
+/** 后台操作审计日志（只读）：targetId 可空，如封面上传无对象 id。 */
+export interface AdminAuditLog {
+  id: string
+  adminUsername: string
+  action: string
+  targetType: string
+  targetId: string | null
+  summary: string
+  createdAt: string
+}
