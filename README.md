@@ -68,7 +68,7 @@ Javaweb_bookstore/
 | Java | 工程 facet 为 Java 1.6（`BookStore/.settings/org.eclipse.wst.common.project.facet.core.xml`、`.classpath` 中 JRE 容器为 JavaSE-1.6） |
 | Servlet / JSP | `web.xml` 为 Servlet 3.0（`javax.servlet` 命名空间）；JSTL facet 1.2.1 |
 | 数据库 | MySQL，库名 `bookstore`（见 `sql/bookstore.sql` 与 c3p0 的 JDBC URL） |
-| MySQL 驱动 | `mysql-connector-java-5.1.26-bin.jar`，驱动类为旧的 `com.mysql.jdbc.Driver` |
+| MySQL 驱动 | `mysql-connector-j-8.0.33.jar`（2026-12-27 由 5.1.26 升级，真跑验证旧驱动连不上 MySQL 8），驱动类 `com.mysql.cj.jdbc.Driver` |
 | 连接池 | c3p0 `c3p0-0.9.5.1.jar` + `mchange-commons-java-0.2.10.jar` |
 | 数据访问 | Commons DBUtils `commons-dbutils-1.6.jar` |
 | 文件上传 | Commons FileUpload `commons-fileupload-1.3.1.jar` + `commons-io-2.4.jar` |
@@ -100,7 +100,7 @@ mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
 编辑 `BookStore/src/c3p0-config.xml`，把其中的 JDBC URL、用户名、口令改成你自己的本地配置（占位示例，不要把真实口令提交到仓库）：
 
 ```xml
-<property name="driverClass">com.mysql.jdbc.Driver</property>
+<property name="driverClass">com.mysql.cj.jdbc.Driver</property>
 <property name="jdbcUrl">jdbc:mysql://localhost:3306/bookstore</property>
 <property name="user">你的MySQL用户名</property>
 <property name="password">你的MySQL口令</property>
@@ -131,7 +131,7 @@ mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
 1. **知识库数据与检索接口（已完成）**：书目事实实时读现有 `book` 表（不复制一份，避免价格/简介漂移），常见问题为代码内种子数据（`ai.KnowledgeBase`，暂无 FAQ 表与后台编辑，后续可迁表、接口不变）。检索入口：
    `GET /client/KnowledgeSearchServlet?q=关键词&limit=5`，返回 JSON `{query, message, books:[{id,name,author,price,stock,description,score}], faqs:[{question,answer,score}]}`；空查询/超长查询返回 400 人话提示，无命中返回空列表加兜底话术，异常只回通用提示不泄露内部信息。注：`book` 表目前没有库存列，`stock` 恒为 `null` 表示未知，AI 不得编造库存；加库存列后在此字段填充。
 2. **对话接口（下一步）**：检索增强 + 大模型生成 + 兜底（没配 Key 或模型不可用时人话提示、回退为检索结果列表，不白屏）。大模型 API Key 只从环境变量读取、绝不写进仓库：`BOOKSTORE_AI_API_KEY`（必填），可选 `BOOKSTORE_AI_BASE_URL`、`BOOKSTORE_AI_MODEL` 指定兼容 OpenAI 接口的服务与模型。
-3. **前端聊天窗 UI（下一步）**：前台页面加聊天入口，流式或整段回复、空状态与报错提示齐全。
+3. **前端聊天窗 UI（已上线检索版）**：前台右下角「AI 荐书助手」聊天窗（`assets/js/bookstore.js`）已接知识库检索接口，能按书名/作者/主题查书与 FAQ 并结构化展示；大模型对话接口（第 2 步）上线后只换 fetch 目标，UI 契约不变。
 
 
 ## 已知局限（如实记录，后续逐步改进）
@@ -139,18 +139,54 @@ mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
 - **用户口令哈希存储**：注册时口令以 PBKDF2-HmacSHA256（随机盐，`utils.PasswordHasher`）存入 `user.password varchar(255)`，登录按哈希校验；旧库的明文行会在用户下次登录成功后自动升级为哈希。已有旧库需先执行 `ALTER TABLE user MODIFY password varchar(255) NOT NULL;`（见 `sql/bookstore.sql` 注释）。
 - **后台无登录鉴权**：`web.xml` 只有编码与 HTML 过滤器，后台页面与 Servlet 没有管理员登录拦截，知道 URL 即可访问。不要直接暴露到公网。
 - **数据库口令硬编码在配置文件中**：`c3p0-config.xml`（含 `WEB-INF/classes/` 下的拷贝）里写死了本地示例账号口令；部署时务必改成自己的，并避免把真实口令提交入库。后续计划改为示例配置 + 本地配置不入库。
-- **驱动与依赖偏旧**：MySQL Connector/J 5.1.26 与旧驱动类名 `com.mysql.jdbc.Driver`、c3p0 0.9.5.1 等均为多年前的版本；连接新版 MySQL 时可能需要升级驱动（8.x 驱动类名为 `com.mysql.cj.jdbc.Driver`）并调整 JDBC URL 参数。
+- **驱动已升级、其余依赖偏旧**：MySQL Connector/J 已于 2026-12-27 升到 8.0.33（`com.mysql.cj.jdbc.Driver`，JDBC URL 带 useSSL/时区/编码参数）；c3p0 0.9.5.1 等仍为多年前的版本，后续换 HikariCP。
 - **无构建工具**：依赖 jar 手工放在 `WEB-INF/lib/`，编译靠 IDE 工程配置；`.class` 编译产物已不再入库（见 `.gitignore`），克隆后需自行编译。
-- **页面为 frameset 布局**：前台/后台首页用 HTML 4.01 frameset 分帧，不适配移动端；后续计划做响应式改版。
+- ~~页面为 frameset 布局~~（2026-12-27 已改版，见下「UI 现代化与技术换代」）。
 - **原开发记录为 GBK 编码**：`BookStore/readme.txt` 在 UTF-8 环境打开会乱码；其中建表 SQL 已抽为 UTF-8 的 `sql/bookstore.sql`，原文件保留备查。
 - 无自动化测试；CI（`.github/workflows/ci.yml`，2026-12-26 新增）用 JDK 8 以 GBK 编码编译全部 Java 源码并校验 `web.xml`/`c3p0-config.xml`，但不启动 Tomcat/MySQL 做运行验证。下单链路已加空购物车与图书不存在的人话提示（`OrderServlet`/`BuyServlet`）。
 
+## UI 现代化与技术换代（2026-12-27 里程碑）
+
+老技术现状：HTML 4.01 frameset 分帧、内联样式、表格排版；Java facet 1.6、
+Servlet 3.0（javax）、MySQL 驱动 5.1.26、c3p0 0.9.5.1、jar 手放 `WEB-INF/lib`、无构建工具。
+本轮已换（小步可验证，不一口吃成胖子）：
+
+- **视图层换代**：去掉 frameset，全部核心页改 HTML5 语义化 + 统一设计系统
+  `BookStore/WebRoot/assets/css/bookstore.css`（CSS 变量、Grid/Flex 卡片布局、
+  响应式断点、`prefers-color-scheme` 深色模式、空状态、现代按钮/表单/表格）；
+  共享导航/页脚片段 `client/_nav.jsp`、`client/_foot.jsp`、`manager/_nav.jsp`，
+  消除每页复制内联样式。覆盖首页/书目、购物车、注册登录、我的订单与明细、
+  后台运营台与分类/图书/订单管理、提示页。
+- **AI 聊天窗**：`assets/js/bookstore.js` 原生 JS（无 jQuery）fetch 知识库检索接口，
+  悬浮入口 + 对话面板，报错人话兜底。
+- **演示封面**：`WebRoot/images/demo-*.svg` 为演示书目生成的 SVG 封面，缺图自动回退占位图。
+
+还剩什么（下一步换代路线，按序小步推进）：
+
+1. Maven 化（`pom.xml` 管依赖）→ 依赖升新版：连接池换 HikariCP、FileUpload/BeanUtils 升新版或移除（MySQL Connector/J 8.0.33 已于 2026-12-27 升级）。
+2. JDK 基线升 17/21（CI 先行），Servlet 容器保持 Tomcat 9（javax）；
+   再评估迁 Jakarta（Tomcat 10+）或 Spring Boot 前后端分离（大步，单独立项）。
+3. c3p0 配置示例化、口令外置环境变量；后台鉴权拦截。
+4. 前端构建化（Vite + 组件化）与大模型对话接口（AI 第 2 步）。
+
+## 演示数据（demo 假数据）
+
+明确标注 demo、与真实数据隔离（所有 id 以 `demo-` 开头），不含真实个人信息/密钥：
+
+```bash
+mysql -u <用户> -p < sql/bookstore.sql      # 建表
+mysql -u <用户> -p bookstore < sql/demo-seed.sql   # 导入演示数据（幂等，可重复执行）
+mysql -u <用户> -p bookstore < sql/demo-cleanup.sql # 一键清理全部 demo 数据
+```
+
+内容：4 个分类、12 本演示书（含 SVG 封面）、演示账号 `demo / demo123456`
+（口令 PBKDF2 哈希存储，仅演示勿用于生产）、2 笔演示订单（一已发货一未发货）。
+
 ## 后续计划
 
-1. c3p0 配置示例化（本地配置不入库）、MySQL 驱动升级到 Connector/J 8.x。
-2. Maven 化：用 `pom.xml` 管理依赖，替代手放 jar。
-3. UI 现代化：frameset 改响应式布局。
-4. 安全补强：后台鉴权拦截（口令哈希存储已完成）。
+1. AI 对话接口（第 2 步）：检索增强 + 大模型生成 + 无 Key 兜底。
+2. Maven 化与依赖换代（见上路线 1–2）。
+3. 安全补强：后台鉴权拦截（口令哈希存储已完成）。
 
 ## 许可证
 

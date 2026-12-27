@@ -3,8 +3,8 @@
 <c3p0-config>
 	
 	<default-config>
-		<property name="driverClass">com.mysql.jdbc.Driver</property>
-		<property name="jdbcUrl">jdbc:mysql://localhost:3306/bookstore</property>
+		<property name="driverClass">com.mysql.cj.jdbc.Driver</property>
+		<property name="jdbcUrl">jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=Asia/Shanghai&amp;characterEncoding=utf8&amp;maxAllowedPacket=67108864</property>
 		<property name="user">root</property>
 		<property name="password">root</property>
 		
@@ -18,8 +18,8 @@
 	</default-config>
 	
 	<named-config name="mysql">
-		<property name="driverClass">com.mysql.jdbc.Driver</property>
-		<property name="jdbcUrl">jdbc:mysql://localhost:3306/bookstore</property>
+		<property name="driverClass">com.mysql.cj.jdbc.Driver</property>
+		<property name="jdbcUrl">jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=Asia/Shanghai&amp;characterEncoding=utf8&amp;maxAllowedPacket=67108864</property>
 		<property name="user">root</property>
 		<property name="password">root</property>
 		

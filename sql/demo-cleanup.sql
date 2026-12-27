@@ -1,0 +1,7 @@
+-- 一键清理全部 demo 演示数据（只删 id 以 demo- 开头的行，不动真实数据）
+USE bookstore;
+DELETE FROM orderitem WHERE id LIKE 'demo-%';
+DELETE FROM orders WHERE id LIKE 'demo-%';
+DELETE FROM book WHERE id LIKE 'demo-%';
+DELETE FROM user WHERE id LIKE 'demo-%';
+DELETE FROM category WHERE id LIKE 'demo-%';

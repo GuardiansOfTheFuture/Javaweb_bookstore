@@ -23,7 +23,15 @@ public class CharactorEncodingFilter implements Filter {
 		
 		request.setCharacterEncoding("UTF-8");
 		response.setCharacterEncoding("UTF-8");
-		response.setContentType("text/html;charset=UTF-8");
+		// Static assets (css/js/images) must keep their own MIME type;
+		// forcing text/html here breaks stylesheet loading in browsers.
+		String uri = request.getRequestURI().toLowerCase();
+		if (!uri.endsWith(".css") && !uri.endsWith(".js") && !uri.endsWith(".svg")
+				&& !uri.endsWith(".png") && !uri.endsWith(".jpg")
+				&& !uri.endsWith(".jpeg") && !uri.endsWith(".gif")
+				&& !uri.endsWith(".ico")) {
+			response.setContentType("text/html;charset=UTF-8");
+		}
 
 		chain.doFilter(new MyRequest(request), response);
 	}
