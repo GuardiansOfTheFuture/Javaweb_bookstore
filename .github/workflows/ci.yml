@@ -42,6 +42,14 @@ jobs:
             -d /tmp/bookstore-classes @/tmp/sources.txt
           echo "Compiled classes: $(find /tmp/bookstore-classes -name '*.class' | wc -l)"
 
+      - name: Run PasswordHasher test
+        run: |
+          mkdir -p /tmp/bookstore-test-classes
+          javac -encoding UTF-8 -cp /tmp/bookstore-classes \
+            -d /tmp/bookstore-test-classes tests/utils/PasswordHasherTest.java
+          java -cp "/tmp/bookstore-classes:/tmp/bookstore-test-classes" \
+            utils.PasswordHasherTest
+
       - name: Validate XML config files
         run: |
           python3 - <<'PY'

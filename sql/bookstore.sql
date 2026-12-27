@@ -3,6 +3,9 @@
 -- 表结构与原文件保持一致，仅统一缩进，并为建库语句补了 IF NOT EXISTS 与 USE。
 -- 用法：mysql -u <用户名> -p < sql/bookstore.sql
 -- 注意：脚本不含任何真实账号口令；数据库连接信息请改 BookStore/src/c3p0-config.xml。
+-- 口令列存 PBKDF2 哈希（utils.PasswordHasher），需 varchar(255)；已有旧库先执行：
+--   ALTER TABLE user MODIFY password varchar(255) NOT NULL;
+-- 旧明文行会在用户下次登录成功后自动升级为哈希，无需手工改数据。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -30,7 +33,7 @@ create table user
 (
     id varchar(40) primary key,
     username varchar(40) not null unique,
-    password varchar(40) not null,
+    password varchar(255) not null,
     phone varchar(40) not null,
     cellphone varchar(40) not null,
     email varchar(40) not null,

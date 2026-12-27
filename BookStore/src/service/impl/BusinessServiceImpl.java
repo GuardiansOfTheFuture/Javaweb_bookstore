@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import utils.DaoFactory;
+import utils.PasswordHasher;
 import utils.WebUtils;
 import dao.BookDao;
 import dao.CategoryDao;
@@ -89,6 +90,11 @@ public class BusinessServiceImpl implements BusinessService {
 	
 	//注册用户
 	public void registerUser(User user) {
+		if(user.getUsername() == null || user.getUsername().trim().length() == 0){
+			throw new IllegalArgumentException("用户名不能为空");
+		}
+		// 只存 PBKDF2 哈希，不存明文（见 utils.PasswordHasher）
+		user.setPassword(PasswordHasher.hash(user.getPassword()));
 		userDao.add(user);
 	}
 	
@@ -97,7 +103,24 @@ public class BusinessServiceImpl implements BusinessService {
 	}
 
 	public User userLogin(String username, String password){
-		return userDao.find(username, password);
+		if(username == null || password == null){
+			return null;
+		}
+		User user = userDao.findByUsername(username);
+		if(user == null || !PasswordHasher.verify(password, user.getPassword())){
+			return null;
+		}
+		if(PasswordHasher.isLegacy(user.getPassword())){
+			// 旧明文行：登录成功后顺手升级为哈希；升级失败（如旧库 password 列
+			// 还是 varchar(40) 未扩容）不阻断本次登录，扩容后下次登录再升级。
+			try{
+				userDao.updatePassword(user.getId(), PasswordHasher.hash(password));
+			}catch(RuntimeException e){
+				System.err.println("legacy password upgrade failed for user " + user.getId() + ": " + e);
+			}
+		}
+		user.setPassword(null);
+		return user;
 	}
 	
 	//生成订单

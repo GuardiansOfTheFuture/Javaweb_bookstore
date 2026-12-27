@@ -119,20 +119,19 @@ mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
 以下以上下文路径 `/BookStore`、Tomcat 默认端口 8080 为例；实际路径以你的部署名为准：
 
 - 前台首页：`http://localhost:8080/BookStore/index.jsp`
-  （`web.xml` 的 welcome-file 写的是 `index.html`，与实际的 `index.jsp` 不一致，请直接访问 `index.jsp`；首页框架会加载 `client/head.jsp` 与 `/client/IndexServlet?method=getAll` 的图书列表。）
+  （`web.xml` 的 welcome-file 已指向 `index.jsp`，直接访问上下文根路径即可；首页框架会加载 `client/head.jsp` 与 `/client/IndexServlet?method=getAll` 的图书列表。）
 - 后台首页：`http://localhost:8080/BookStore/manager.jsp`
 
 首次使用时数据库是空的：先到后台添加分类与图书，前台才能浏览、加购物车；前台下单前需先注册并登录。
 
 ## 已知局限（如实记录，后续逐步改进）
 
-- **用户口令明文存储**：`user` 表 `password varchar(40)` 存明文，登录走明文比对。仅适合课程演示，正式使用必须改哈希存储。
+- **用户口令哈希存储**：注册时口令以 PBKDF2-HmacSHA256（随机盐，`utils.PasswordHasher`）存入 `user.password varchar(255)`，登录按哈希校验；旧库的明文行会在用户下次登录成功后自动升级为哈希。已有旧库需先执行 `ALTER TABLE user MODIFY password varchar(255) NOT NULL;`（见 `sql/bookstore.sql` 注释）。
 - **后台无登录鉴权**：`web.xml` 只有编码与 HTML 过滤器，后台页面与 Servlet 没有管理员登录拦截，知道 URL 即可访问。不要直接暴露到公网。
 - **数据库口令硬编码在配置文件中**：`c3p0-config.xml`（含 `WEB-INF/classes/` 下的拷贝）里写死了本地示例账号口令；部署时务必改成自己的，并避免把真实口令提交入库。后续计划改为示例配置 + 本地配置不入库。
 - **驱动与依赖偏旧**：MySQL Connector/J 5.1.26 与旧驱动类名 `com.mysql.jdbc.Driver`、c3p0 0.9.5.1 等均为多年前的版本；连接新版 MySQL 时可能需要升级驱动（8.x 驱动类名为 `com.mysql.cj.jdbc.Driver`）并调整 JDBC URL 参数。
 - **无构建工具**：依赖 jar 手工放在 `WEB-INF/lib/`，编译靠 IDE 工程配置；`.class` 编译产物已不再入库（见 `.gitignore`），克隆后需自行编译。
 - **页面为 frameset 布局**：前台/后台首页用 HTML 4.01 frameset 分帧，不适配移动端；后续计划做响应式改版。
-- **welcome-file 与实际首页不一致**：`web.xml` 写 `index.html`，仓库里只有 `index.jsp`，直接访问上下文根路径可能 404，请访问 `index.jsp`（见上）。
 - **原开发记录为 GBK 编码**：`BookStore/readme.txt` 在 UTF-8 环境打开会乱码；其中建表 SQL 已抽为 UTF-8 的 `sql/bookstore.sql`，原文件保留备查。
 - 无自动化测试；CI（`.github/workflows/ci.yml`，2026-12-26 新增）用 JDK 8 以 GBK 编码编译全部 Java 源码并校验 `web.xml`/`c3p0-config.xml`，但不启动 Tomcat/MySQL 做运行验证。下单链路已加空购物车与图书不存在的人话提示（`OrderServlet`/`BuyServlet`）。
 
@@ -141,7 +140,7 @@ mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
 1. c3p0 配置示例化（本地配置不入库）、MySQL 驱动升级到 Connector/J 8.x。
 2. Maven 化：用 `pom.xml` 管理依赖，替代手放 jar。
 3. UI 现代化：frameset 改响应式布局。
-4. 安全补强：口令哈希存储、后台鉴权拦截。
+4. 安全补强：后台鉴权拦截（口令哈希存储已完成）。
 
 ## 许可证
 

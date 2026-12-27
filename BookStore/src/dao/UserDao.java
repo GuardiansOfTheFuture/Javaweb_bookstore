@@ -8,6 +8,8 @@ public interface UserDao {
 
 	User find(String id);
 
-	User find(String username, String password);
+	User findByUsername(String username);
+
+	void updatePassword(String id, String hashedPassword);
 
 }

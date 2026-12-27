@@ -30,21 +30,27 @@ public class UserDaoImpl implements UserDao {
 		try{
 			QueryRunner runner = new QueryRunner(JdbcUtils.getDataSource());
 			String sql = "select * from user where id=?";
-			return (User)runner.query(sql, id, new BeanHandler(User.class));
+			return runner.query(sql, new BeanHandler<User>(User.class), id);
 		} catch(Exception e){
 			throw new RuntimeException(e);
 		}
 	}
 	
-	/* (non-Javadoc)
-	 * @see dao.impl.UserDao#find(java.lang.String, java.lang.String)
-	 */
-	public User find(String username, String password){
+	public User findByUsername(String username){
 		try{
 			QueryRunner runner = new QueryRunner(JdbcUtils.getDataSource());
-			String sql = "select * from user where username=? and password=?";
-			Object params[] = {username, password};
-			return (User)runner.query(sql, params, new BeanHandler(User.class));
+			String sql = "select * from user where username=?";
+			return runner.query(sql, new BeanHandler<User>(User.class), username);
+		} catch(Exception e){
+			throw new RuntimeException(e);
+		}
+	}
+
+	public void updatePassword(String id, String hashedPassword){
+		try{
+			QueryRunner runner = new QueryRunner(JdbcUtils.getDataSource());
+			String sql = "update user set password=? where id=?";
+			runner.update(sql, hashedPassword, id);
 		} catch(Exception e){
 			throw new RuntimeException(e);
 		}
