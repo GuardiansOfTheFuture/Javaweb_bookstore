@@ -124,6 +124,16 @@ mysql -u <你的MySQL用户名> -p < sql/bookstore.sql
 
 首次使用时数据库是空的：先到后台添加分类与图书，前台才能浏览、加购物车；前台下单前需先注册并登录。
 
+## AI 对话 + 知识库（进行中）
+
+给书店加 AI 客服/荐书助手：能聊书、查库存、推荐书单，回答先查知识库再生成（RAG 思路），答不上就说不知道、不编造库存价格。分三步推进，每步 CI 验证后合入：
+
+1. **知识库数据与检索接口（已完成）**：书目事实实时读现有 `book` 表（不复制一份，避免价格/简介漂移），常见问题为代码内种子数据（`ai.KnowledgeBase`，暂无 FAQ 表与后台编辑，后续可迁表、接口不变）。检索入口：
+   `GET /client/KnowledgeSearchServlet?q=关键词&limit=5`，返回 JSON `{query, message, books:[{id,name,author,price,stock,description,score}], faqs:[{question,answer,score}]}`；空查询/超长查询返回 400 人话提示，无命中返回空列表加兜底话术，异常只回通用提示不泄露内部信息。注：`book` 表目前没有库存列，`stock` 恒为 `null` 表示未知，AI 不得编造库存；加库存列后在此字段填充。
+2. **对话接口（下一步）**：检索增强 + 大模型生成 + 兜底（没配 Key 或模型不可用时人话提示、回退为检索结果列表，不白屏）。大模型 API Key 只从环境变量读取、绝不写进仓库：`BOOKSTORE_AI_API_KEY`（必填），可选 `BOOKSTORE_AI_BASE_URL`、`BOOKSTORE_AI_MODEL` 指定兼容 OpenAI 接口的服务与模型。
+3. **前端聊天窗 UI（下一步）**：前台页面加聊天入口，流式或整段回复、空状态与报错提示齐全。
+
+
 ## 已知局限（如实记录，后续逐步改进）
 
 - **用户口令哈希存储**：注册时口令以 PBKDF2-HmacSHA256（随机盐，`utils.PasswordHasher`）存入 `user.password varchar(255)`，登录按哈希校验；旧库的明文行会在用户下次登录成功后自动升级为哈希。已有旧库需先执行 `ALTER TABLE user MODIFY password varchar(255) NOT NULL;`（见 `sql/bookstore.sql` 注释）。

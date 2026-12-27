@@ -93,4 +93,27 @@ public class BookDaoImpl implements BookDao {
 			throw new RuntimeException(e);
 		}
 	}
+
+	public List<Book> searchByKeyword(String keyword, int limit){
+		try {
+			QueryRunner runner = new QueryRunner(JdbcUtils.getDataSource());
+			String sql = "select * from book where name like ? escape '\\\\' "
+				+ "or author like ? escape '\\\\' "
+				+ "or description like ? escape '\\\\' limit ?";
+			String pattern = "%" + escapeLike(keyword) + "%";
+			Object params[] = {pattern, pattern, pattern, limit};
+			return (List<Book>)runner.query(sql, new BeanListHandler(Book.class), params);
+		} catch (Exception e) {
+			e.printStackTrace();
+			throw new RuntimeException(e);
+		}
+	}
+
+	/** Escape LIKE wildcards so user input is matched literally. */
+	private String escapeLike(String keyword){
+		if(keyword == null){
+			return "";
+		}
+		return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+	}
 }

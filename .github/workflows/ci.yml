@@ -50,6 +50,14 @@ jobs:
           java -cp "/tmp/bookstore-classes:/tmp/bookstore-test-classes" \
             utils.PasswordHasherTest
 
+      - name: Run knowledge-base search test
+        run: |
+          mkdir -p /tmp/bookstore-test-classes
+          javac -encoding UTF-8 -cp /tmp/bookstore-classes \
+            -d /tmp/bookstore-test-classes tests/ai/KnowledgeSearchServiceTest.java
+          java -cp "/tmp/bookstore-classes:/tmp/bookstore-test-classes" \
+            ai.KnowledgeSearchServiceTest
+
       - name: Validate XML config files
         run: |
           python3 - <<'PY'

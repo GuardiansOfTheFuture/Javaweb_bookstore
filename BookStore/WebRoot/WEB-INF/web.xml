@@ -74,6 +74,10 @@
     <servlet-name>ClientOrderDetailServlet</servlet-name>
     <servlet-class>web.client.ClientOrderDetailServlet</servlet-class>
   </servlet>
+  <servlet>
+    <servlet-name>KnowledgeSearchServlet</servlet-name>
+    <servlet-class>web.client.KnowledgeSearchServlet</servlet-class>
+  </servlet>
 
 
 
@@ -140,5 +144,9 @@
   <servlet-mapping>
     <servlet-name>ClientOrderDetailServlet</servlet-name>
     <url-pattern>/client/ClientOrderDetailServlet</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>KnowledgeSearchServlet</servlet-name>
+    <url-pattern>/client/KnowledgeSearchServlet</url-pattern>
   </servlet-mapping>
 </web-app>
