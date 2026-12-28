@@ -1,4 +1,6 @@
 import type {
+  Address,
+  AddressPayload,
   AiChatResult,
   AdminAuditLog,
   AuthResult,
@@ -127,8 +129,23 @@ export const api = {
   deleteMyReview: (bookId: string) =>
     request<void>(`/books/${encodeURIComponent(bookId)}/reviews/mine`, { method: 'DELETE' }),
 
-  createOrder: (cartToken?: string) =>
-    request<Order>('/orders', { method: 'POST', ...jsonBody({ cartToken }) }),
+  /** 收货地址簿（全部需登录；目标用户只从后端登录会话取，不传 userId）。 */
+  addresses: () => request<Address[]>('/addresses'),
+  createAddress: (payload: AddressPayload) =>
+    request<Address>('/addresses', { method: 'POST', ...jsonBody(payload) }),
+  updateAddress: (id: string, payload: AddressPayload) =>
+    request<Address>(`/addresses/${encodeURIComponent(id)}`, { method: 'PUT', ...jsonBody(payload) }),
+  deleteAddress: (id: string) =>
+    request<void>(`/addresses/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setDefaultAddress: (id: string) =>
+    request<Address>(`/addresses/${encodeURIComponent(id)}/default`, { method: 'POST' }),
+
+  /** 下单可选 addressId：不传时后端用默认地址 / 回退注册地址，旧流程不断。 */
+  createOrder: (cartToken?: string, addressId?: string | null) =>
+    request<Order>('/orders', {
+      method: 'POST',
+      ...jsonBody({ cartToken, addressId: addressId || undefined }),
+    }),
   myOrders: () => request<Order[]>('/orders'),
   order: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),
 

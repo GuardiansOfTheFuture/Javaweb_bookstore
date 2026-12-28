@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, coverUrl, formatPrice } from '@/api/client'
+import type { Address } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -14,7 +15,43 @@ const auth = useAuthStore()
 const toast = useToastStore()
 const submitting = ref(false)
 
-onMounted(() => cart.refresh())
+const addresses = ref<Address[]>([])
+const selectedAddressId = ref<string | null>(null)
+const addressesLoading = ref(false)
+const addressError = ref('')
+
+function addressText(a: Address): string {
+  return [a.province, a.city, a.district, a.detail].filter(Boolean).join(' ')
+}
+
+/** 登录后加载本人地址并默认选中默认地址；未登录时不请求地址接口（仍可加购）。 */
+async function loadAddresses() {
+  if (!auth.isAuthenticated) {
+    addresses.value = []
+    selectedAddressId.value = null
+    return
+  }
+  addressesLoading.value = true
+  addressError.value = ''
+  try {
+    addresses.value = await api.addresses()
+    const def = addresses.value.find(a => a.isDefault)
+    selectedAddressId.value = def ? def.id : (addresses.value[0]?.id ?? null)
+  } catch (e) {
+    addresses.value = []
+    selectedAddressId.value = null
+    addressError.value = e instanceof Error ? e.message : '收货地址加载失败'
+  } finally {
+    addressesLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void cart.refresh()
+  void loadAddresses()
+})
+
+watch(() => auth.isAuthenticated, () => { void loadAddresses() })
 
 async function checkout() {
   if (!auth.isAuthenticated) {
@@ -24,7 +61,7 @@ async function checkout() {
   }
   submitting.value = true
   try {
-    const order = await api.createOrder(cart.cart?.cartToken)
+    const order = await api.createOrder(cart.cart?.cartToken, selectedAddressId.value)
     await cart.refresh()
     toast.show('下单成功')
     router.push(`/orders/${order.id}`)
@@ -98,6 +135,37 @@ async function checkout() {
 
       <aside class="lg:col-span-4 card-surface p-6 sm:p-7 lg:sticky lg:top-32">
         <h2 class="font-display text-lg font-semibold">订单摘要</h2>
+
+        <!-- 结算区收货地址选择：登录后加载本人地址，默认选中默认地址，可切换 -->
+        <div v-if="auth.isAuthenticated" class="mt-5 rounded-xl border border-line bg-canvas/50 p-4">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-medium">收货地址</p>
+            <RouterLink to="/addresses" class="text-[11px] text-accent hover:underline shrink-0">管理地址 →</RouterLink>
+          </div>
+          <p v-if="addressesLoading" class="text-[11px] text-muted mt-2">加载地址中…</p>
+          <div v-else-if="addresses.length" class="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1">
+            <label
+              v-for="a in addresses"
+              :key="a.id"
+              class="flex gap-2.5 items-start rounded-lg px-2.5 py-2 cursor-pointer transition border"
+              :class="selectedAddressId === a.id ? 'bg-accent-soft/70 border-accent/30' : 'border-transparent hover:bg-surface/70'"
+            >
+              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-1 shrink-0 accent-accent" />
+              <span class="min-w-0 text-[11px] leading-relaxed">
+                <span class="font-medium break-words">{{ a.receiver }} · {{ a.phone }}</span>
+                <span v-if="a.label" class="ml-1 text-muted">「{{ a.label }}」</span>
+                <span v-if="a.isDefault" class="ml-1 text-accent">默认</span>
+                <span class="block text-muted break-words mt-0.5">{{ addressText(a) }}</span>
+              </span>
+            </label>
+          </div>
+          <div v-else class="mt-3 text-[11px] text-muted leading-relaxed">
+            <p>还没有收货地址，<RouterLink to="/addresses" class="text-accent hover:underline">去新增收货地址</RouterLink>。</p>
+            <p class="mt-1.5">不选地址也可以按旧流程下单：后端会用账号资料里注册时的地址作为收货信息（收货人用用户名，不记录电话）。</p>
+          </div>
+          <p v-if="addressError" class="text-[11px] text-amber-700 dark:text-amber-400 mt-2">{{ addressError }}</p>
+        </div>
+
         <div class="mt-6 space-y-3 text-sm">
           <div class="flex justify-between text-muted">
             <span>图书数量</span><span>{{ cart.cart.totalQuantity }} 本</span>

@@ -113,6 +113,37 @@ export interface Order {
   userId: string
   username: string
   items: OrderItem[]
+  /** 下单时的收货快照；历史订单为 null，前端显示「历史订单未记录收货信息」，不编造 */
+  receiverName: string | null
+  receiverPhone: string | null
+  shippingAddress: string | null
+}
+
+/** 收货地址簿行：无 userId 字段，归属只由后端登录会话决定。 */
+export interface Address {
+  id: string
+  receiver: string
+  phone: string
+  province: string
+  city: string
+  district: string
+  detail: string
+  label: string | null
+  isDefault: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+/** 新增/修改本人地址：不含 userId，伪造也无效；label 可空，isDefault 可选。 */
+export interface AddressPayload {
+  receiver: string
+  phone: string
+  province: string
+  city: string
+  district: string
+  detail: string
+  label?: string | null
+  isDefault?: boolean
 }
 
 export interface KbBookHit {

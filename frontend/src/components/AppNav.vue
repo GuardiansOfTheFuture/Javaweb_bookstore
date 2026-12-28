@@ -92,6 +92,7 @@ async function handleLogout() {
                 <span class="px-3 py-2 text-[11px] text-muted border-b border-line/70 mb-0.5 truncate">{{ auth.user?.username || '我的账号' }}</span>
                 <RouterLink to="/orders" class="px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition">我的订单</RouterLink>
                 <RouterLink to="/favorites" class="px-3 py-2 rounded-xl text-sm hover:text-accent hover:bg-accent-soft/60 transition" :class="route.path === '/favorites' ? 'text-accent' : 'text-muted'">我的收藏</RouterLink>
+                <RouterLink to="/addresses" class="px-3 py-2 rounded-xl text-sm hover:text-accent hover:bg-accent-soft/60 transition" :class="route.path === '/addresses' ? 'text-accent' : 'text-muted'">收货地址</RouterLink>
                 <RouterLink to="/account" class="px-3 py-2 rounded-xl text-sm hover:text-accent hover:bg-accent-soft/60 transition" :class="route.path === '/account' ? 'text-accent' : 'text-muted'">账号设置</RouterLink>
                 <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition">运营台</RouterLink>
                 <button @click="handleLogout" class="text-left px-3 py-2 rounded-xl text-sm text-muted hover:text-accent hover:bg-accent-soft/60 transition border-t border-line/70 mt-0.5">退出登录</button>
@@ -115,6 +116,7 @@ async function handleLogout() {
           <RouterLink to="/" @click="mobileOpen = false" class="pill">书目</RouterLink>
           <RouterLink to="/orders" @click="mobileOpen = false" class="pill">我的订单</RouterLink>
           <RouterLink v-if="auth.isAuthenticated" to="/favorites" @click="mobileOpen = false" class="pill">我的收藏</RouterLink>
+          <RouterLink v-if="auth.isAuthenticated" to="/addresses" @click="mobileOpen = false" class="pill">收货地址</RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin" @click="mobileOpen = false" class="pill">运营台</RouterLink>
           <RouterLink v-if="auth.isAuthenticated" to="/account" @click="mobileOpen = false" class="pill">账号设置 ({{ auth.user?.username }})</RouterLink>
           <button v-if="auth.isAuthenticated" @click="handleLogout(); mobileOpen = false" class="pill">退出登录</button>

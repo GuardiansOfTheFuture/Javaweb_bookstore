@@ -14,7 +14,7 @@
 ┌──────────────────────────────────────────────────────────────────────┐
 │  Browser (SPA)                                                       │
 │  Vue 3 + Vue Router + Pinia + Tailwind CSS + TS                      │
-│  ├─ 书目/分类/详情/购物车/收藏/评价/登录注册/账号设置/订单/后台/AI 聊天窗│
+│  ├─ 书目/分类/详情/购物车/收藏/评价/收货地址/登录注册/账号设置/订单/后台/AI 聊天窗│
 │  └─ localStorage: Bearer Token + X-Cart-Token（仅消费 JSON API）      │
 └───────────────┬──────────────────────────────────────────────────────┘
                 │  dev: Vite /api 代理 → :8080
@@ -28,6 +28,8 @@
 │  ├─ cart_item 落库购物车（X-Cart-Token，价格/库存实时查库）          │
 │  ├─ user_favorite 登录用户收藏（幂等，失效行读取时过滤清理）          │
 │  ├─ book_review 读者评价/评分（一人一书一条，列表批量汇总卡片徽标）    │
+│  ├─ user_address 收货地址簿（增删改/设默认，同事务至多一个默认）      │
+│  │    + orders 收货快照三列（下单时纯文本拷贝，历史订单 null）          │
 │  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
 │  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
 │  ├─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
@@ -48,14 +50,15 @@ Javaweb_bookstore/
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   ├── bookstore.sql              # MySQL 8 建库建表（12 张表，生产结构基准）
+│   ├── bookstore.sql              # MySQL 8 建库建表（13 张表 + orders 收货快照三列，生产结构基准）
 │   ├── migration-2026-12-28-stock-cart.sql  # 旧库幂等迁移（book.stock + cart_item）
 │   ├── migration-2026-12-28-session-faq.sql # 旧库幂等迁移（auth_session + faq）
 │   ├── migration-2026-12-28-admin-audit.sql # 旧库幂等迁移（admin_audit_log，第 9 张表）
 │   ├── migration-2026-12-28-login-throttle.sql # 旧库幂等迁移（login_attempt，第 10 张表）
 │   ├── migration-2026-12-28-favorites.sql   # 旧库幂等迁移（user_favorite，第 11 张表）
 │   ├── migration-2026-12-28-reviews.sql     # 旧库幂等迁移（book_review，第 12 张表）
-│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ）
+│   ├── migration-2026-12-28-addresses.sql   # 旧库幂等迁移（user_address 第 13 张表 + orders 三列）
+│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ；不含假地址）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
 │   ├── pom.xml
@@ -63,11 +66,11 @@ Javaweb_bookstore/
 │       ├── java/com/bookstore/
 │       │   ├── common/            # ApiResponse / BusinessException / GlobalExceptionHandler / Money
 │       │   ├── config/            # AuthInterceptor / RequireAuth / RequireAdmin / WebConfig / SpaController
-│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql（含 AuthSessionEntity / FaqEntity / AdminAuditLogEntity / LoginAttemptEntity / UserFavoriteEntity / BookReviewEntity）
-│       │   ├── repository/        # Spring Data JPA Repository + Specification
-│       │   ├── dto/               # 请求与响应 DTO（Bean Validation，含 FavoriteDto / BookReviewDto）
+│       │   ├── domain/            # JPA 实体，严格映射 sql/bookstore.sql（含 AuthSessionEntity / FaqEntity / AdminAuditLogEntity / LoginAttemptEntity / UserFavoriteEntity / BookReviewEntity / UserAddressEntity）
+│       │   ├── repository/        # Spring Data JPA Repository + Specification（含 UserAddressRepository）
+│       │   ├── dto/               # 请求与响应 DTO（Bean Validation，含 FavoriteDto / BookReviewDto / AddressDto / ShippingSnapshot）
 │       │   ├── security/          # PasswordHasher / AuthService / AuthSession / LoginThrottleService（令牌仅哈希落库）
-│       │   ├── service/           # Catalog / Cart / Order / Admin / Faq / AdminAudit / Favorite / BookReview / KnowledgeBase / KnowledgeSearch / AiChat
+│       │   ├── service/           # Catalog / Cart / Order / Admin / Faq / AdminAudit / Favorite / BookReview / Address / KnowledgeBase / KnowledgeSearch / AiChat
 │       │   └── controller/        # /api/** REST Controller
 │       └── resources/
 │           ├── application.yml        # MySQL 生产默认配置（环境变量外置）
@@ -80,19 +83,19 @@ Javaweb_bookstore/
 │       ├── stores/                # Pinia: auth / cart / favorites / theme / toast
 │       ├── router/                # Vue Router（history 模式）
 │       ├── components/            # 玻璃导航、封面墙卡片、收藏心形按钮、星级、评价区、骨架屏、空态、AI 聊天窗等
-│       └── views/                 # 首页/分类/详情/购物车/登录/注册/账号设置/我的收藏/订单/明细/后台/404
+│       └── views/                 # 首页/分类/详情/购物车/登录/注册/账号设置/我的收藏/收货地址/订单/明细/后台/404
 └── BookStore/                     # 旧工程（Servlet 3.0 / JSP / GBK，退役中）
 ```
 
 ### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-- 库表共 12 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`），JPA 实体映射 + 动态查询即可，无需维护 Mapper XML；仅列表排序用到一条 `LEFT JOIN` 聚合子查询的原生 SQL（`BookSearchCustomImpl`，见「列表排序与筛选（数据库层）」），目的是让 `ORDER BY` 与分页都在数据库层完成且 H2/MySQL 通用。
+- 库表共 13 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、收货地址簿 `user_address`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`），JPA 实体映射 + 动态查询即可，无需维护 Mapper XML；仅列表排序用到一条 `LEFT JOIN` 聚合子查询的原生 SQL（`BookSearchCustomImpl`，见「列表排序与筛选（数据库层）」），目的是让 `ORDER BY` 与分页都在数据库层完成且 H2/MySQL 通用。
 - 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
 - 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
 ## 快速启动（H2 演示，无需 MySQL，约 1 分钟）
 
-演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表、登录限流表、收藏表与评价表均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行，连续登录失败达阈值后才会产生 `login_attempt` 行，用户登录后点收藏才会产生 `user_favorite` 行，登录后发表评价才会产生 `book_review` 行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
+演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表、登录限流表、收藏表、评价表与收货地址簿均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行，连续登录失败达阈值后才会产生 `login_attempt` 行，用户登录后点收藏才会产生 `user_favorite` 行，登录后发表评价才会产生 `book_review` 行，登录后在「收货地址」页新增才会产生 `user_address` 行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
 
 ```bash
 # 终端 1：后端（JDK 17 + Maven）
@@ -107,7 +110,9 @@ npm run dev
 # 打开：http://127.0.0.1:5173
 ```
 
-演示动线：**首页浏览 → 分类/搜索 → 按评分排序/仅看有货筛选（也可按价格排序、限定价格区间）→ 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）；图书详情页下滑的「读者评价」区可打分写评价、修改或删除本人评价（详见下方「评价体验路径」）；给一本书评价后回首页卡片可见星级徽标。
+演示动线：**首页浏览 → 分类/搜索 → 按评分排序/仅看有货筛选（也可按价格排序、限定价格区间）→ 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）；图书详情页下滑的「读者评价」区可打分写评价、修改或删除本人评价（详见下方「评价体验路径」）；给一本书评价后回首页卡片可见星级徽标。收货地址动线：**收货地址簿增删改/设默认 → 购物车选地址下单 → 订单详情看收货快照**（地址之后改了/删了，历史订单快照不变）。
+
+收货地址与快照体验路径：**用户菜单进入「收货地址」→ 新增两条地址（第二条设默认）→ 列表默认在前且只有一个默认 → 购物车结算区选第一条地址下单 → 订单详情看收货快照 → 回头修改/删除该地址，历史订单快照不变 → 删默认地址后另一条自动升默认**。地址簿最多 10 条，空地址簿是真实空状态；没有地址时仍可按旧流程下单，后端回退用注册时的 `user.address` 字符串快照（收货人用用户名、电话可空），不编造收货信息。忘记录入收货信息的历史订单显示「历史订单未记录收货信息」。
 
 收藏体验路径：**登录 demo → 在首页卡片封面右上角或图书详情页点心形「收藏」→ 用户菜单 / 导航进入「我的收藏」→ 取消收藏或一键加入购物车**（《三体》缺货时按钮禁用并人话提示）；收藏落库，刷新页面或换设备登录后仍在，空收藏是真实空状态（演示数据不含假收藏行）。
 
@@ -136,6 +141,8 @@ mysql -u <用户> -p bookstore < sql/migration-2026-12-28-login-throttle.sql
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-favorites.sql
 # 已有旧库（无 book_review）：执行幂等迁移脚本，可重复执行不报错
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-reviews.sql
+# 已有旧库（无 user_address / orders 收货快照三列）：执行幂等迁移脚本，可重复执行不报错
+mysql -u <用户> -p bookstore < sql/migration-2026-12-28-addresses.sql
 
 # 2. 配置环境变量（切勿写入仓库）
 export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
@@ -199,7 +206,12 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET | `/api/books/{bookId}/reviews` | 公开 | 读者评价列表 + 真实汇总：`{ averageRating, reviewCount, reviews }`；无评价时 `averageRating=null`（不编造 0 分）、`reviewCount=0`；每条含 `id / username / rating / content / createdAt / updatedAt`，按 `updated_at` 倒序；绝不返回 `user_id`；bookId 不存在 404「这本书不存在或已下架」 |
 | POST | `/api/books/{bookId}/reviews` `{rating,content}` | 登录（`@RequireAuth`） | 发表/修改**本人**评价：rating 必须 1~5 整数、content 去空白后 1~1000 字，非法 400 人话提示；已评价过只更新原行（rating/content/updated_at），返回该评价；目标用户只从 `AuthContext` 取，请求体伪造 `userId` / `username` 一律忽略；bookId 不存在 404 人话，未登录 401「请先登录后再操作」 |
 | DELETE | `/api/books/{bookId}/reviews/mine` | 登录（`@RequireAuth`） | 删除**本人**对该书的评价，幂等（没评价过也成功），绝不删他人；返回 message「已删除我的评价」、`data=null` |
-| POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（state=false 待发货，已知库存原子校验并同事务扣减）/ 我的订单 / 明细（仅本人或管理员） |
+| GET | `/api/addresses` | 登录（`@RequireAuth`） | **本人地址列表**：默认地址排第一，其余按 `created_at` 倒序（同一时刻用 id 倒序兜底，稳定可复现）；每项 `AddressDto` 含 `id/receiver/phone/province/city/district/detail/label/isDefault/createdAt/updatedAt`，**不含 userId**；空列表是真实空状态 |
+| POST | `/api/addresses` | 登录（`@RequireAuth`） | **新增地址**：`receiver` 1~50 字、`phone` 5~20 位（数字/+/-/空格）、`province/city/district/detail` 必填（上限 50/50/50/200）、`label` 可空 ≤20 字，非法 400 人话；`isDefault=true` 时同事务清其他默认（至多一个默认），**第一个地址自动设为默认**；本人地址 ≤10 条，超限 400「最多只能保存 10 条收货地址，请先删除旧地址再新增」；目标用户只取登录会话，请求体伪造 `userId` 忽略 |
+| PUT | `/api/addresses/{id}` | 登录（`@RequireAuth`） | **修改本人地址**（同上校验与默认互斥）；他人 / 不存在的 id 一律 404「收货地址不存在或不属于你，请检查后重试」，不泄露他人地址存在性；原本是默认的地址不传 `isDefault` 时仍保持默认，保证「有地址就有默认」 |
+| DELETE | `/api/addresses/{id}` | 登录（`@RequireAuth`） | **删除本人地址**；删掉默认地址后若还有剩余，创建时间最早的一条自动升为默认；他人 / 不存在 404 |
+| POST | `/api/addresses/{id}/default` | 登录（`@RequireAuth`） | **设为默认**（同事务清其他默认，至多一个默认）；他人 / 不存在 404 |
+| POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（state=false 待发货，已知库存原子校验并同事务扣减）/ 我的订单 / 明细（仅本人或管理员）。**下单可选 `addressId`**：传了必须是本人地址（他人/不存在 400 人话且整单不创建），不传用本人默认地址，没有地址簿地址则回退注册 `user.address`；下单时把 `receiver_name` / `receiver_phone` / `shipping_address` 三个文本快照写入订单，`OrderDto` 同步返回；历史订单三字段为 null |
 | GET/POST | `/api/admin/categories` | 管理员 | 分类列表/新增 |
 | GET/POST/PUT/DELETE | `/api/admin/books` | 管理员 | 图书管理与封面上传 `POST /api/admin/books/covers`（`stock` 可空，0=缺货，>0=在售） |
 | GET / POST | `/api/admin/orders` `/api/admin/orders/{id}/confirm` | 管理员 | 按状态查询订单 / 确认发货 |
@@ -247,7 +259,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **图书评价 / 评分**：`book_review` 表（第 12 张）落库读者评价，一人一书一条（可修改/删除本人行）、真实平均分与条数汇总；`GET / POST / DELETE /api/books/{bookId}/reviews` 全链路 + 详情页「读者评价」区与星级 SVG（详见下方「评价表结构与契约」）
 - [x] **图书卡片平均分徽标（列表批量汇总，杜绝 N+1）**：`BookDto` 增 `averageRating` / `reviewCount`，`BookReviewRepository.aggregateByBookIds` 一条 `GROUP BY` 批量查完一整页，由 `CatalogService` 统一回填列表 / 详情 / 收藏 / 后台书目；`BookCard` 用 inline SVG 星形徽标展示真实平均分与条数，无评价弱化占位且固定行高不跳动（详见下方「卡片评分徽标与批量汇总」）
 - [x] **图书列表排序与筛选（价格 / 评分 / 仅看有货）**：`GET /api/books` 增 `sort` / `inStockOnly` / `minPrice` / `maxPrice`，`LEFT JOIN book_review` 聚合子查询在数据库层 `ORDER BY` 后再 `LIMIT/OFFSET` 分页、同条件 `COUNT(*)` 给真实 total；首页与分类页共用 `CatalogToolbar`，状态同步 URL query、切条件回第 1 页（详见下方「列表排序与筛选（数据库层）」）
-- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ）、CI、README
+- [x] **收货地址簿 + 下单选地址快照**：`user_address` 表（第 13 张，软引用无外键 + `user_id` 索引）与 `orders` 三个可空收货快照列；`GET/POST/PUT/DELETE /api/addresses` 与 `POST /api/addresses/{id}/default` 全链路（默认互斥、首个自动默认、删默认升最早、10 条上限、越权 404）；购物车结算区选地址、订单详情显示快照、历史订单人话提示（详见下方「收货地址簿与下单快照契约」）
+- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行**）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
 
@@ -259,14 +272,15 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 12 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据**） |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 13 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`，以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据**） |
 | 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
 | 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `admin_audit_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `created_at` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `login_attempt` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-login-throttle.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `locked_until` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `user_favorite` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-favorites.sql`，`CREATE TABLE IF NOT EXISTS`（唯一约束与 `user_id` 索引都写在建表语句内，无需额外 ALTER），**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `book_review` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-reviews.sql`，`CREATE TABLE IF NOT EXISTS`（唯一约束与 `book_id` 索引都写在建表语句内，无需额外 ALTER），**重复执行不报错**、不改已有数据；新装库无需执行 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 12 张表（含 `user_favorite` 与 `book_review`），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据**）；实体映射与索引名在 H2/MySQL 均成立 |
+| 已有库升级（无 `user_address` 表 / `orders` 快照三列） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-addresses.sql`，`information_schema` 判断加三列 + `CREATE TABLE IF NOT EXISTS`（`user_id` 索引写在建表语句内），**重复执行不报错、不改已有数据**；三列可空，历史订单保持 NULL；新装库无需执行 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 13 张表（含 `user_favorite`、`book_review` 与 `user_address`，`orders` 三列由实体映射生成），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据**）；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
 
@@ -277,6 +291,14 @@ java -jar target/bookstore-backend-1.0.0.jar
 评价表结构（`book_review`，第 12 张表）：`id varchar(40) PK`、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `user_favorite.user_id` / `cart_item.book_id` 一致）、`username varchar(40) NOT NULL`（**展示名快照**，发表时从登录会话 `AuthContext` 取，公开接口只回显它）、`book_id varchar(40) NOT NULL`（同为软引用）、`rating int NOT NULL`（1~5）、`content varchar(1000) NOT NULL`（去首尾空白后落库）、`created_at / updated_at datetime NOT NULL`，唯一约束 `(user_id, book_id)`（`book_review_user_book_UQ`）保证一人一书一条评价，`book_id` 索引（`book_review_book_id_idx`）支撑公开列表。H2 profile 靠实体自动建表；`sql/migration-2026-12-28-reviews.sql` 用 `CREATE TABLE IF NOT EXISTS` 幂等迁移（唯一约束与索引都写在建表语句内，重复执行不报错、不改已有数据）；演示数据不灌任何假评价行，空评价是真实空状态。
 
 **评价接口契约（一人一书 / 汇总口径）**：`GET /api/books/{bookId}/reviews` 公开，其余两个方法级 `@RequireAuth`（控制器类上不能加，否则公开 GET 也要登录）；目标用户只从登录会话 `AuthContext` 取 `userId` 与 `username` 快照，请求体只有 `{rating, content}` 且 `@JsonIgnoreProperties(ignoreUnknown = true)`，伪造 `userId` / `username` 一律忽略。`GET` 先 `requireBook` 再查评价行，bookId 不存在返回 404「这本书不存在或已下架」（含后台已删除图书）；`averageRating` 是库中真实行 `rating` 的算术平均、保留一位小数（`HALF_UP`），`reviewCount` 为真实条数，列表按 `updated_at` 倒序（同一毫秒用 id 兜底）；**无评价时 `averageRating=null`（不编造 0 分）、`reviewCount=0`、`reviews=[]`**。每条只含 `id / username / rating / content / createdAt / updatedAt`，**绝不返回 `user_id` 等内部标识**。`POST` 校验 rating 为 1~5 整数、content 去空白后 1~1000 字，非法 400 人话提示；已评价过只更新原行的 `rating / content / updated_at`（id、展示名快照、创建时间不变），不产生第二行，返回该评价；未登录 401「请先登录后再操作」。`DELETE /api/books/{bookId}/reviews/mine` 幂等且只按 `(userId, bookId)` 定位本人行，绝不删他人，也不查书目（已删图书的残留行同样可清理）。软引用保证图书被后台删除后评价行不阻塞删书，公开接口对已删图书 404 即可。前端判定「我的评价」用展示名快照与当前登录用户名比对（公开响应无 userId），不新增第四个接口；后端校验仍是准绳，前端先做 rating/content 非空校验并人话提示。
+
+**收货地址簿与下单快照契约**：地址簿表结构（`user_address`，第 13 张表）：`id varchar(40) PK`、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `user_favorite.user_id` / `cart_item.book_id` 一致）、`receiver varchar(50)`、`phone varchar(20)`、`province/city/district varchar(50)`、`detail varchar(200)`、`label varchar(20)` 可空、`is_default boolean NOT NULL`、`created_at / updated_at datetime NOT NULL`，附 `user_id` 索引（`user_address_user_id_idx`）。H2 profile 靠实体自动建表；`sql/migration-2026-12-28-addresses.sql` 用 `CREATE TABLE IF NOT EXISTS` + `information_schema` 判断加列做幂等迁移；**演示数据不灌任何假地址行**，地址簿空状态是真实空状态（只由登录用户自行新增产生行），因此「没有地址簿地址 → 回退注册地址」的旧流程可真实演示。
+
+五个接口统一 `ApiResponse`、类级 `@RequireAuth`，目标用户只从登录会话 `AuthContext` 取；`AddressRequest` 没有 `userId` 字段且 `@JsonIgnoreProperties(ignoreUnknown = true)`，请求体伪造 `userId` / `id` 一律忽略；`AddressDto` 也不下传 `userId`。`UserAddressRepository.findByIdAndUserId(id, userId)` 是唯一的按 id 定位方式，他人地址与不存在的 id 得到同一个空结果，服务层统一 404「收货地址不存在或不属于你，请检查后重试」，**不泄露他人地址存在性、绝不改到别人数据**；未登录访问任一接口 401「请先登录后再操作」。
+
+**默认互斥与删默认升默认由同一个 `@Transactional` 事务保证**：`AddressService` 类级事务覆盖全部写操作。`POST`（`isDefault=true`）、`PUT`（`isDefault=true`）、`POST /{id}/default` 都先 `clearDefaults` 把本人其他默认行的 `is_default` 清为 false（只改真正被改的行及其 `updated_at`），再把目标行置 true——清旧默认与设新默认要么一起提交要么一起回滚，绝不会短暂/永久出现两个默认；`POST` 在本人地址数为 0 时无条件把第一条设为默认（无论传不传 `isDefault`）。`DELETE` 先删行，若删的是默认地址则在同一事务里把 `created_at` 最早（同刻用 id 升序兜底）的剩余行升为默认，保证「有地址就有默认」；没有剩余地址时不产生默认，是真实空状态。上限 10 条在 `POST` 入口用 `countByUserId` 判定，超限 400 人话提示先删旧地址。`GET /api/addresses` 的次序为：**默认地址第一，其余按 `created_at` 倒序，同一时刻用 id 倒序兜底**（README 记录该稳定次序，不依赖数据库默认顺序）。
+
+**下单快照与回退逻辑**：`orders` 新增三个可空列 `receiver_name varchar(50)` / `receiver_phone varchar(20)` / `shipping_address varchar(500)`；`shipping_address` 是「省 市 区 详细地址」以单个空格拼好的文本。`OrderController` 在调用 `OrderService.createOrder` **之前**用只读的 `AddressService.snapshotForOrder(userId, addressId)` 解析 `ShippingSnapshot`：传了 `addressId` → 必须 `findByIdAndUserId` 命中本人地址，否则 400「选择的收货地址不存在或不属于你，请重新选择收货地址」且**整单不创建**（购物车、库存都不受影响）；不传 → 本人默认地址；没有地址簿地址（含无默认的异常情况）→ 回退 `user.address` 注册字符串，收货人用用户名、`receiver_phone` 为 null，保持旧流程不断。快照是纯文本拷贝写进订单行，与 `user_address` 行彻底解耦：之后改地址/删地址/设默认都**不影响历史订单**；本功能上线前的历史订单三列为 null，`OrderDto` 原样返回，前端订单详情显示「历史订单未记录收货信息」，不补填、不编造。库存原子校验 / 扣减 / 整单回滚逻辑完全沿用 `OrderService` 原实现（`createOrder` 新增重载接收 snapshot，旧两参入口保持不变）。前端「收货地址」页（`/addresses`，登录守卫）支持卡片列表（默认徽标 / 标签 / 收货人 / 电话 / 完整地址）、新增与编辑表单（前端人话校验 + 后端准绳）、设为默认、删除二次确认、空状态引导；购物车结算区登录后加载本人地址、默认选中默认地址、可切换并把 `addressId` 随下单请求送出；没有地址时提示去新增但**仍可按旧流程下单**，文案如实说明后端回退注册地址。
 
 **卡片评分徽标与批量汇总（无 N+1）**：`BookDto` 新增 `averageRating`（`Double`，真实算术平均保留一位小数；无评价为 null，绝不编造 0 分）与 `reviewCount`（`long`，真实条数，无评价为 0）。`BookReviewRepository.aggregateByBookIds` 是一条 JPQL 聚合查询：
 
@@ -342,7 +364,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 ### 旧 JSP 退役路线
 
 1. **当前阶段（并行）**：`BookStore/` 原样保留，CI 仍执行 JDK 8 + GBK 编译与旧测试；新功能只在 `backend/` + `frontend/` 开发。
-2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql`、`sql/migration-2026-12-28-session-faq.sql`、`sql/migration-2026-12-28-admin-audit.sql`、`sql/migration-2026-12-28-login-throttle.sql`、`sql/migration-2026-12-28-favorites.sql` 与 `sql/migration-2026-12-28-reviews.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列与 `cart_item` / `auth_session` / `faq` / `admin_audit_log` / `login_attempt` / `user_favorite` / `book_review` 表，无需数据迁移。
+2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql`、`sql/migration-2026-12-28-session-faq.sql`、`sql/migration-2026-12-28-admin-audit.sql`、`sql/migration-2026-12-28-login-throttle.sql`、`sql/migration-2026-12-28-favorites.sql`、`sql/migration-2026-12-28-reviews.sql` 与 `sql/migration-2026-12-28-addresses.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列、订单收货快照三列与 `cart_item` / `auth_session` / `faq` / `admin_audit_log` / `login_attempt` / `user_favorite` / `book_review` / `user_address` 表，无需数据迁移。
 3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、**后台鉴权已落地且后台操作审计日志已落地并验证通过**（`admin_audit_log` + 只读查询 + 审计测试）后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job（其余下线条件不变）。
 4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
 
@@ -356,7 +378,7 @@ cd backend && mvn -B test
 cd frontend && npm install && npm run build
 ```
 
-测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、图书评价/评分（发表后公开列表可见且 averageRating/reviewCount 真实、同用户重复发表只更新一行不新增、两用户平均分正确、rating 越界与 content 空白 400、未登录发表/删除 401、评价不存在图书 404、删除我的评价后列表消失且重复删除不报错、删我的不影响他人评价、无评价时 averageRating=null 且 reviewCount=0、公开响应不含 userId）、图书卡片评分徽标批量汇总（列表中已评价图书 5.0/1、其余图书 null/0、两用户 5+4=4.5、详情与评价区口径一致、分类/搜索结果同样带汇总、收藏列表与收藏响应内 BookDto 带汇总、删除评价后列表立即变化；Mockito 单元级证明一页只发 1 条批量聚合查询且空页 0 条，杜绝 N+1）、图书列表排序与筛选（`priceAsc` 首本为全场最低价且严格非递减、`priceDesc` 首本为全场最高价且严格非递增、给一本书打 5 星后 `ratingDesc` 该书排第一并验证高分在前 / 无评价在后、`reviewCountDesc` 真实 3/2/1 条顺序、`inStockOnly` 只剩 `stock>0` 且 total=10、价格区间含 58/68 边界、非法 sort 与 min>max 与负价格 400 人话、`sort`+`categoryId`/`q`/有货/价格区间组合、价格与评分排序下 3 页不重不漏且 total 正确、不传新参数与旧版书名升序一致）、完整核心动线 MockMvc 集成测试。
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、图书评价/评分（发表后公开列表可见且 averageRating/reviewCount 真实、同用户重复发表只更新一行不新增、两用户平均分正确、rating 越界与 content 空白 400、未登录发表/删除 401、评价不存在图书 404、删除我的评价后列表消失且重复删除不报错、删我的不影响他人评价、无评价时 averageRating=null 且 reviewCount=0、公开响应不含 userId）、图书卡片评分徽标批量汇总（列表中已评价图书 5.0/1、其余图书 null/0、两用户 5+4=4.5、详情与评价区口径一致、分类/搜索结果同样带汇总、收藏列表与收藏响应内 BookDto 带汇总、删除评价后列表立即变化；Mockito 单元级证明一页只发 1 条批量聚合查询且空页 0 条，杜绝 N+1）、图书列表排序与筛选（`priceAsc` 首本为全场最低价且严格非递减、`priceDesc` 首本为全场最高价且严格非递增、给一本书打 5 星后 `ratingDesc` 该书排第一并验证高分在前 / 无评价在后、`reviewCountDesc` 真实 3/2/1 条顺序、`inStockOnly` 只剩 `stock>0` 且 total=10、价格区间含 58/68 边界、非法 sort 与 min>max 与负价格 400 人话、`sort`+`categoryId`/`q`/有货/价格区间组合、价格与评分排序下 3 页不重不漏且 total 正确、不传新参数与旧版书名升序一致）、完整核心动线 MockMvc 集成测试；收货地址簿与下单快照（`AddressApiTest`：地址 CRUD 全流程、默认排第一且只有一个默认、新增/修改/设默认接口后的默认互斥、第一个地址无论传不传 `isDefault` 都自动默认、删默认后创建时间最早一条自动升默认（含删到空）、越权改/删/设默认他人地址 404 且他人数据不变、五个接口未登录 401、非法字段 400 人话与合法边界（含 + - 空格电话 / 去空白落库）、超 10 条上限 400、请求体伪造 `userId` 被忽略、H2 演示真跑动线（两条地址→默认在前→选第一条下单→改地址后快照不变→删默认后另一条升默认）、下单带他人 `addressId` 整单失败且订单数/库存/购物车不变、不传 `addressId` 用默认地址、没地址回退注册地址（收货人=用户名、电话 null）、历史订单三快照为 null 且明细照常返回）。
 
 ## 许可证
 

@@ -1,0 +1,306 @@
+<script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { api } from '@/api/client'
+import type { Address, AddressPayload } from '@/api/types'
+import EmptyState from '@/components/EmptyState.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
+
+interface FormState {
+  receiver: string
+  phone: string
+  province: string
+  city: string
+  district: string
+  detail: string
+  label: string
+  isDefault: boolean
+}
+
+const router = useRouter()
+const auth = useAuthStore()
+const toast = useToastStore()
+
+const addresses = ref<Address[]>([])
+const loading = ref(true)
+const loadError = ref('')
+const showForm = ref(false)
+const editingId = ref<string | null>(null)
+const saving = ref(false)
+const formError = ref('')
+/** 二次确认：记录待删除地址 id，在该卡片内展开确认条，不用浏览器弹窗。 */
+const confirmingId = ref<string | null>(null)
+const workingId = ref<string | null>(null)
+
+function emptyForm(): FormState {
+  return { receiver: '', phone: '', province: '', city: '', district: '', detail: '', label: '', isDefault: false }
+}
+const form = ref<FormState>(emptyForm())
+
+function fullAddress(a: Address): string {
+  return [a.province, a.city, a.district, a.detail].filter(Boolean).join(' ')
+}
+
+async function load() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    addresses.value = await api.addresses()
+  } catch (e) {
+    loadError.value = e instanceof Error ? e.message : '收货地址加载失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+function openCreate() {
+  editingId.value = null
+  form.value = emptyForm()
+  formError.value = ''
+  confirmingId.value = null
+  showForm.value = true
+}
+
+function openEdit(a: Address) {
+  editingId.value = a.id
+  form.value = {
+    receiver: a.receiver,
+    phone: a.phone,
+    province: a.province,
+    city: a.city,
+    district: a.district,
+    detail: a.detail,
+    label: a.label ?? '',
+    isDefault: a.isDefault,
+  }
+  formError.value = ''
+  confirmingId.value = null
+  showForm.value = true
+}
+
+function closeForm() {
+  showForm.value = false
+  formError.value = ''
+}
+
+/** 与后端同口径的人话前端校验（后端仍是准绳）。 */
+function validate(): string | null {
+  const f = form.value
+  if (!f.receiver.trim()) return '请填写收货人'
+  if (f.receiver.trim().length > 50) return '收货人不能超过 50 个字'
+  if (!/^[0-9+\- ]{5,20}$/.test(f.phone.trim())) return '联系电话只能是 5-20 位数字、+、- 或空格，请重新输入'
+  if (!f.province.trim()) return '请填写省份'
+  if (f.province.trim().length > 50) return '省份不能超过 50 个字'
+  if (!f.city.trim()) return '请填写城市'
+  if (f.city.trim().length > 50) return '城市不能超过 50 个字'
+  if (!f.district.trim()) return '请填写区/县'
+  if (f.district.trim().length > 50) return '区/县不能超过 50 个字'
+  if (!f.detail.trim()) return '请填写详细地址'
+  if (f.detail.trim().length > 200) return '详细地址不能超过 200 个字'
+  if (f.label.trim().length > 20) return '标签不能超过 20 个字'
+  return null
+}
+
+function payload(): AddressPayload {
+  const f = form.value
+  return {
+    receiver: f.receiver.trim(),
+    phone: f.phone.trim(),
+    province: f.province.trim(),
+    city: f.city.trim(),
+    district: f.district.trim(),
+    detail: f.detail.trim(),
+    label: f.label.trim() || null,
+    isDefault: f.isDefault,
+  }
+}
+
+async function save() {
+  const error = validate()
+  if (error) {
+    formError.value = error
+    return
+  }
+  saving.value = true
+  formError.value = ''
+  try {
+    if (editingId.value) await api.updateAddress(editingId.value, payload())
+    else await api.createAddress(payload())
+    toast.show(editingId.value ? '收货地址已保存' : '收货地址已添加')
+    closeForm()
+    await load()
+  } catch (e) {
+    formError.value = e instanceof Error ? e.message : '保存失败，请稍后重试'
+    toast.show(formError.value, 'error')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function makeDefault(a: Address) {
+  workingId.value = a.id
+  try {
+    await api.setDefaultAddress(a.id)
+    toast.show('已设为默认地址')
+    await load()
+  } catch (e) {
+    toast.show(e instanceof Error ? e.message : '设置默认地址失败', 'error')
+  } finally {
+    workingId.value = null
+  }
+}
+
+async function confirmDelete(a: Address) {
+  workingId.value = a.id
+  try {
+    await api.deleteAddress(a.id)
+    confirmingId.value = null
+    toast.show('收货地址已删除')
+    await load()
+  } catch (e) {
+    toast.show(e instanceof Error ? e.message : '删除失败，请稍后重试', 'error')
+  } finally {
+    workingId.value = null
+  }
+}
+
+onMounted(() => {
+  if (auth.isAuthenticated) void load()
+})
+
+// 会话过期或 401 被清除时回到登录页，并带上返回地址。
+watch(() => auth.token, (token) => {
+  if (!token) router.replace({ name: 'login', query: { redirect: '/addresses' } })
+})
+</script>
+
+<template>
+  <div class="max-w-5xl mx-auto animate-in">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+      <div>
+        <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Address Book</p>
+        <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">收货地址</h1>
+        <p class="text-sm text-muted mt-2 leading-relaxed">
+          维护本人的收货地址簿，下单时选择其中一条；订单会保存当时的收货快照，之后改地址或删地址都不影响已下的订单。
+        </p>
+      </div>
+      <button type="button" @click="showForm ? closeForm() : openCreate()" class="btn-primary shrink-0">
+        {{ showForm ? '收起表单' : '新增地址' }}
+      </button>
+    </div>
+
+    <p class="text-[11px] text-muted mb-6 leading-relaxed">
+      最多保存 10 条地址；第一个地址自动设为默认，默认地址在列表中排第一，删除默认地址后由创建时间最早的一条自动升为默认。
+      本店运费、发货时效与退换货规则以订单页面和店主确认为准，地址簿不承诺任何时效。
+    </p>
+
+    <!-- 新增 / 编辑表单 -->
+    <form v-if="showForm" class="card-surface p-6 sm:p-8 mb-8 space-y-5 animate-in" @submit.prevent="save">
+      <div>
+        <h2 class="font-display text-xl font-semibold">{{ editingId ? '编辑收货地址' : '新增收货地址' }}</h2>
+        <p class="text-xs text-muted mt-1">只修改本人地址，服务端以登录会话为准；带 * 为必填。</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div>
+          <label class="label-text" for="addr-receiver">收货人 *</label>
+          <input id="addr-receiver" v-model="form.receiver" maxlength="50" class="input-field" placeholder="例如 张三" />
+        </div>
+        <div>
+          <label class="label-text" for="addr-phone">联系电话 *</label>
+          <input id="addr-phone" v-model="form.phone" maxlength="20" class="input-field" placeholder="数字、+、- 或空格，5-20 位" />
+        </div>
+        <div>
+          <label class="label-text" for="addr-province">省份 *</label>
+          <input id="addr-province" v-model="form.province" maxlength="50" class="input-field" placeholder="例如 北京市" />
+        </div>
+        <div>
+          <label class="label-text" for="addr-city">城市 *</label>
+          <input id="addr-city" v-model="form.city" maxlength="50" class="input-field" placeholder="例如 北京市" />
+        </div>
+        <div>
+          <label class="label-text" for="addr-district">区/县 *</label>
+          <input id="addr-district" v-model="form.district" maxlength="50" class="input-field" placeholder="例如 海淀区" />
+        </div>
+        <div>
+          <label class="label-text" for="addr-label">标签（可空）</label>
+          <input id="addr-label" v-model="form.label" maxlength="20" class="input-field" placeholder="例如 家 / 学校" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="label-text" for="addr-detail">详细地址 *</label>
+          <input id="addr-detail" v-model="form.detail" maxlength="200" class="input-field" placeholder="街道、门牌号、楼栋等" />
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          @click="form.isDefault = !form.isDefault"
+          :class="form.isDefault ? 'bg-accent' : 'bg-line'"
+          class="relative w-11 h-6 shrink-0 rounded-full transition-colors"
+          :aria-pressed="form.isDefault"
+          aria-label="设为默认地址"
+        >
+          <span :class="form.isDefault ? 'translate-x-5' : 'translate-x-1'" class="absolute top-1 w-4 h-4 rounded-full bg-white transition-transform"></span>
+        </button>
+        <span class="text-xs text-muted">设为默认地址（同账号至多一个默认；第一个地址自动默认）</span>
+      </div>
+
+      <p v-if="formError" class="rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 text-xs">{{ formError }}</p>
+
+      <div class="flex flex-wrap gap-3">
+        <button type="submit" :disabled="saving" class="btn-primary">{{ saving ? '保存中…' : '保存地址' }}</button>
+        <button type="button" @click="closeForm" class="btn-ghost">取消</button>
+      </div>
+    </form>
+
+    <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div v-for="n in 2" :key="n" class="skeleton h-44 rounded-2xl"></div>
+    </div>
+
+    <div v-else-if="loadError" class="card-surface p-8 text-center">
+      <p class="text-sm text-muted">{{ loadError }}</p>
+      <button type="button" @click="load" class="btn-primary mt-5">重新加载</button>
+    </div>
+
+    <EmptyState
+      v-else-if="!addresses.length"
+      title="还没有收货地址"
+      description="地址簿是真实空状态（演示数据不含假地址）。新增一条后即可在购物车结算时选用；不新增也能按旧流程用账号资料里的注册地址下单。"
+      class="mt-2"
+    >
+      <button type="button" @click="openCreate" class="btn-primary">新增收货地址</button>
+    </EmptyState>
+
+    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-in">
+      <div v-for="a in addresses" :key="a.id" class="card-surface p-5 sm:p-6 flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span v-if="a.label" class="rounded-full bg-accent-soft text-accent px-3 py-0.5 text-[11px] font-medium truncate max-w-[8rem]">{{ a.label }}</span>
+            <span v-if="a.isDefault" class="rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2.5 py-0.5 text-[11px] font-medium">默认</span>
+          </div>
+          <span class="text-[11px] text-muted shrink-0">共 {{ addresses.length }} 条 · 至多 10 条</span>
+        </div>
+
+        <div class="min-w-0">
+          <p class="font-display text-base font-semibold break-words">{{ a.receiver }} <span class="text-sm font-sans font-normal text-muted">{{ a.phone }}</span></p>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed break-words">{{ fullAddress(a) }}</p>
+        </div>
+
+        <div v-if="confirmingId === a.id" class="rounded-xl bg-red-500/10 px-4 py-3 flex flex-wrap items-center gap-3 animate-in">
+          <span class="text-xs text-red-600 dark:text-red-400 flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
+          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-white bg-red-500 rounded-full px-3 py-1.5 disabled:opacity-50">确认删除</button>
+          <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent">取消</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 pt-1 border-t border-line/70 text-xs">
+          <button type="button" @click="openEdit(a)" class="text-muted hover:text-accent transition">编辑</button>
+          <button v-if="!a.isDefault" type="button" @click="makeDefault(a)" :disabled="workingId === a.id" class="text-muted hover:text-accent transition disabled:opacity-50">设为默认</button>
+          <button type="button" @click="confirmingId = a.id" class="text-muted hover:text-red-500 transition">删除</button>
+          <RouterLink to="/cart" class="text-muted hover:text-accent transition ml-auto">去购物车结算 →</RouterLink>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

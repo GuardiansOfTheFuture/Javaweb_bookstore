@@ -31,6 +31,16 @@ public class OrderEntity {
     @JoinColumn(name = "user_id")
     private UserEntity user;
 
+    /** 下单时收货快照（纯文本拷贝，可空）：地址簿之后改/删都不影响历史订单；历史订单为 null。 */
+    @Column(name = "receiver_name", length = 50)
+    private String receiverName;
+
+    @Column(name = "receiver_phone", length = 20)
+    private String receiverPhone;
+
+    @Column(name = "shipping_address", length = 500)
+    private String shippingAddress;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public LocalDateTime getOrdertime() { return ordertime; }
@@ -41,5 +51,11 @@ public class OrderEntity {
     public void setState(Boolean state) { this.state = state; }
     public UserEntity getUser() { return user; }
     public void setUser(UserEntity user) { this.user = user; }
+    public String getReceiverName() { return receiverName; }
+    public void setReceiverName(String receiverName) { this.receiverName = receiverName; }
+    public String getReceiverPhone() { return receiverPhone; }
+    public void setReceiverPhone(String receiverPhone) { this.receiverPhone = receiverPhone; }
+    public String getShippingAddress() { return shippingAddress; }
+    public void setShippingAddress(String shippingAddress) { this.shippingAddress = shippingAddress; }
     public String getUserId() { return user == null ? null : user.getId(); }
 }

@@ -18,6 +18,9 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-favorites.sql。
 -- 2026-12-28 新增第 12 张表 book_review（读者评价/评分，一人一书一条 + 真实汇总）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-reviews.sql。
+-- 2026-12-28 新增第 13 张表 user_address（收货地址簿，增删改/设默认，软引用无外键）
+-- 与 orders 的 receiver_name / receiver_phone / shipping_address 三个可空收货快照列；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-addresses.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -74,6 +77,10 @@ create table orders
     price double not null,
     state boolean,
     user_id varchar(40),
+    -- 下单收货快照（纯文本拷贝，可空）：地址簿之后改/删都不影响历史订单；历史订单为 null。
+    receiver_name varchar(50) null,
+    receiver_phone varchar(20) null,
+    shipping_address varchar(500) null,
     constraint user_id_FK foreign key(user_id) references user(id)
 );
 
@@ -183,4 +190,26 @@ create table if not exists book_review
     updated_at datetime not null,
     constraint book_review_user_book_UQ unique(user_id, book_id),
     key book_review_book_id_idx (book_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 收货地址簿（第 13 张表）：user_id 为软引用（无外键），与 user_favorite.user_id /
+-- cart_item.book_id / auth_session.user_id 一致；地址簿行不阻塞删用户，旧库迁移无外键负担。
+-- is_default 由 AddressService 在同一事务内维护「有地址就有且只有一个默认」；
+-- user_id 索引支撑按本人查列表；created_at 用于列表稳定排序与删默认后升默认。
+-- 演示数据不灌任何假地址行：地址簿空状态是真实空状态，只由登录用户自行新增产生行。
+create table if not exists user_address
+(
+    id varchar(40) not null primary key,
+    user_id varchar(40) not null,
+    receiver varchar(50) not null,
+    phone varchar(20) not null,
+    province varchar(50) not null,
+    city varchar(50) not null,
+    district varchar(50) not null,
+    detail varchar(200) not null,
+    label varchar(20) null,
+    is_default boolean not null default false,
+    created_at datetime not null,
+    updated_at datetime not null,
+    key user_address_user_id_idx (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

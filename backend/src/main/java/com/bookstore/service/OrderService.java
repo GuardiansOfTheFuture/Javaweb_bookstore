@@ -8,6 +8,7 @@ import com.bookstore.domain.OrderItemEntity;
 import com.bookstore.domain.UserEntity;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.OrderDto.OrderItemDto;
+import com.bookstore.dto.ShippingSnapshot;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.OrderItemRepository;
 import com.bookstore.repository.OrderRepository;
@@ -38,9 +39,20 @@ public class OrderService {
         this.userRepository = userRepository;
     }
 
-    /** Creates an order in state=false (待发货); prices are recomputed from the book table. */
+    /** 旧下单入口（不指定收货地址）：保持原有调用方与测试不变，snapshot 为 null。 */
     @Transactional
     public OrderDto createOrder(String userId, String cartToken) {
+        return createOrder(userId, cartToken, null);
+    }
+
+    /**
+     * Creates an order in state=false (待发货); prices are recomputed from the book table.
+     * snapshot 是下单前解析好的收货文本快照（由 AddressService 在订单事务之外只读解析，
+     * 非法 addressId 时整单不创建）；为 null 时不写快照列，兼容旧调用方。
+     * 库存原子校验 / 扣减 / 整单回滚逻辑完全沿用原实现。
+     */
+    @Transactional
+    public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot) {
         Map<String, Integer> quantities = cartToken == null ? Map.of() : cartService.snapshot(cartToken);
         if (quantities.isEmpty()) {
             throw BusinessException.badRequest("购物车是空的，请先挑选图书");
@@ -53,6 +65,11 @@ public class OrderService {
         order.setOrdertime(LocalDateTime.now());
         order.setState(false);
         order.setUser(user);
+        if (snapshot != null) {
+            order.setReceiverName(snapshot.receiverName());
+            order.setReceiverPhone(snapshot.receiverPhone());
+            order.setShippingAddress(snapshot.shippingAddress());
+        }
 
         List<OrderItemEntity> items = new ArrayList<>();
         double total = 0.0;
@@ -140,6 +157,6 @@ public class OrderService {
         return new OrderDto(order.getId(), order.getOrdertime(), order.getPrice(),
                 state, state ? "已发货" : "待发货",
                 order.getUserId(), order.getUser() == null ? "" : order.getUser().getUsername(),
-                itemDtos);
+                itemDtos, order.getReceiverName(), order.getReceiverPhone(), order.getShippingAddress());
     }
 }

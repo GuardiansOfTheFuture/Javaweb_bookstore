@@ -5,6 +5,8 @@ import com.bookstore.config.AuthContext;
 import com.bookstore.config.RequireAuth;
 import com.bookstore.dto.CartRequests.CreateOrderRequest;
 import com.bookstore.dto.OrderDto;
+import com.bookstore.dto.ShippingSnapshot;
+import com.bookstore.service.AddressService;
 import com.bookstore.service.OrderService;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,18 +22,25 @@ import org.springframework.web.bind.annotation.RestController;
 @RequireAuth
 public class OrderController {
     private final OrderService orderService;
+    private final AddressService addressService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, AddressService addressService) {
         this.orderService = orderService;
+        this.addressService = addressService;
     }
 
     @PostMapping
     public ApiResponse<OrderDto> create(
             @RequestHeader(value = "X-Cart-Token", required = false) String cartToken,
             @RequestBody(required = false) CreateOrderRequest request) {
+        var session = AuthContext.require();
         String token = request != null && request.cartToken() != null && !request.cartToken().isBlank()
                 ? request.cartToken() : cartToken;
-        return ApiResponse.ok("下单成功", orderService.createOrder(AuthContext.require().userId(), token));
+        // 收货快照在订单创建之前只读解析：addressId 不是本人地址时直接 400，整单不创建，
+        // 购物车与库存都不受影响；不传 addressId 时用默认地址 / 回退注册地址，旧流程不断。
+        ShippingSnapshot snapshot = addressService.snapshotForOrder(session.userId(),
+                request == null ? null : request.addressId());
+        return ApiResponse.ok("下单成功", orderService.createOrder(session.userId(), token, snapshot));
     }
 
     @GetMapping

@@ -56,6 +56,31 @@ watch(() => route.params.id, load)
         </div>
       </div>
 
+      <!-- 下单收货快照：历史订单（本功能上线前）为 null，显示人话提示，不编造 -->
+      <div class="card-surface p-6 sm:p-8">
+        <h2 class="font-display text-lg font-semibold">收货信息</h2>
+        <div v-if="order.shippingAddress || order.receiverName" class="mt-4 space-y-2 text-sm">
+          <div class="flex gap-2">
+            <span class="text-muted w-16 shrink-0">收货人</span>
+            <span class="min-w-0 break-words">{{ order.receiverName || '未记录' }}</span>
+          </div>
+          <div class="flex gap-2">
+            <span class="text-muted w-16 shrink-0">联系电话</span>
+            <span class="min-w-0 break-words">{{ order.receiverPhone || '未记录' }}</span>
+          </div>
+          <div class="flex gap-2">
+            <span class="text-muted w-16 shrink-0">收货地址</span>
+            <span class="min-w-0 break-words">{{ order.shippingAddress || '未记录' }}</span>
+          </div>
+          <p class="text-[11px] text-muted pt-2 leading-relaxed">
+            这是下单当时保存的收货快照；之后修改或删除地址簿地址不影响本订单。运费与发货时效以订单页面和店主确认为准。
+          </p>
+        </div>
+        <p v-else class="text-sm text-muted mt-3 leading-relaxed">
+          历史订单未记录收货信息（下单时还没有收货地址簿功能）；本次不补填、不编造，如需核对收货信息请联系店主。
+        </p>
+      </div>
+
       <div class="card-surface divide-y divide-line">
         <div v-for="item in order.items" :key="item.id" class="p-5 flex gap-4 items-center">
           <div class="w-14 h-[4.6rem] rounded-lg overflow-hidden bg-accent-soft shrink-0">
