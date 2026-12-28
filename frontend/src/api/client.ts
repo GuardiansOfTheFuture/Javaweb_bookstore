@@ -75,6 +75,37 @@ function jsonBody(payload: unknown): RequestInit {
   return { body: JSON.stringify(payload) }
 }
 
+export interface CsvDownload {
+  blob: Blob
+  filename: string
+  truncated: boolean
+}
+
+/** 二进制 CSV 下载：不复用只认 JSON 信封的 request()，但仍带 Bearer token；失败解析后端 JSON message 人话抛出。 */
+async function downloadCsv(path: string): Promise<CsvDownload> {
+  const headers = new Headers()
+  const auth = localStorage.getItem(AUTH_TOKEN_KEY)
+  if (auth) headers.set('Authorization', `Bearer ${auth}`)
+  const res = await fetch(`/api${path}`, { headers })
+  if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new CustomEvent('bookstore:unauthorized'))
+    let message = '导出失败，请稍后重试。'
+    try {
+      const body = (await res.json()) as { message?: string } | null
+      if (body && typeof body.message === 'string' && body.message) message = body.message
+    } catch {
+      // 非 JSON 错误体沿用默认人话提示
+    }
+    throw new ApiError(message, res.status)
+  }
+  const disposition = res.headers.get('Content-Disposition') || ''
+  const match = /filename\s*=\s*"([^"]+)"/i.exec(disposition) || /filename\s*=\s*([^;]+)/i.exec(disposition)
+  const filename = (match?.[1] || '').trim() || 'orders.csv'
+  const truncated = (res.headers.get('X-Export-Truncated') || '').toLowerCase() === 'true'
+  const blob = await res.blob()
+  return { blob, filename, truncated }
+}
+
 export const api = {
   categories: () => request<Category[]>('/categories'),
   books: (params: BookListParams) => {
@@ -232,6 +263,14 @@ export const api = {
     const query = sp.toString()
     return request<Order[]>(`/admin/orders${query ? `?${query}` : ''}`)
   },
+  /** 后台订单 CSV 导出：参数语义与 adminOrders 一致；带 Bearer 拉 Blob，避免裸 <a href> 丢鉴权头。 */
+  exportAdminOrders: (params: { status?: OrderStatus | ''; state?: boolean } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.status) sp.set('status', params.status)
+    if (params.state !== undefined) sp.set('state', String(params.state))
+    const query = sp.toString()
+    return downloadCsv(`/admin/orders/export${query ? `?${query}` : ''}`)
+  },
   confirmOrder: (id: string) =>
     request<Order>(`/admin/orders/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
 
@@ -279,6 +318,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   BOOK_RESTOCK: '图书补货',
   COVER_UPLOAD: '上传封面',
   ORDER_CONFIRM: '确认发货',
+  ORDER_EXPORT: '导出订单 CSV',
   FAQ_CREATE: '新增 FAQ',
   FAQ_UPDATE: '修改 FAQ',
   FAQ_DELETE: '删除 FAQ',

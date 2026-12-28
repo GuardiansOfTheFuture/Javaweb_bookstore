@@ -32,6 +32,7 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedOrigins(origins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("Authorization", "Content-Type", "X-Cart-Token", "Idempotency-Key")
+                .exposedHeaders("Content-Disposition", "X-Export-Truncated")
                 .allowCredentials(true)
                 .maxAge(3600);
     }

@@ -19,10 +19,19 @@ import com.bookstore.service.AdminAuditService;
 import com.bookstore.service.AdminService;
 import com.bookstore.service.CatalogService;
 import com.bookstore.service.FaqService;
+import com.bookstore.service.OrderCsvExporter;
 import com.bookstore.service.OrderService;
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -132,6 +141,38 @@ public class AdminController {
             @RequestParam(required = false) Boolean state,
             @RequestParam(required = false) String status) {
         return ApiResponse.ok(orderService.listAdminOrders(state, status));
+    }
+
+    /**
+     * 后台订单 CSV 导出：与列表接口共用 listAdminOrders(state, status) 数据源与类级 @RequireAdmin 拦截，
+     * 非法 status 同样 400 人话（统一由 GlobalExceptionHandler 输出 JSON 错误，不套成功信封）。
+     * 最多导出前 5000 单，X-Export-Truncated 始终返回 true/false；成功后记 ORDER_EXPORT 审计。
+     */
+    @GetMapping("/orders/export")
+    public ResponseEntity<byte[]> exportOrders(
+            @RequestParam(required = false) Boolean state,
+            @RequestParam(required = false) String status) {
+        List<OrderDto> orders = orderService.listAdminOrders(state, status);
+        boolean truncated = orders.size() > OrderCsvExporter.EXPORT_MAX_ROWS;
+        List<OrderDto> limited = truncated
+                ? orders.stream().limit(OrderCsvExporter.EXPORT_MAX_ROWS).toList()
+                : orders;
+        byte[] body = OrderCsvExporter.toCsvBytes(limited);
+
+        String timestamp = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+                .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"orders-" + timestamp + ".csv\"");
+        headers.set("X-Export-Truncated", String.valueOf(truncated));
+
+        String statusDesc = status == null || status.isBlank() ? "未指定" : status.trim();
+        auditService.record("ORDER_EXPORT", "ORDER", null,
+                "导出订单 CSV " + limited.size() + " 单（state="
+                        + (state == null ? "未指定" : state) + "，status=" + statusDesc + "）"
+                        + (truncated ? "，超过 5000 上限已截断" : ""));
+        return new ResponseEntity<>(body, headers, HttpStatus.OK);
     }
 
     @PostMapping("/orders/{id}/confirm")

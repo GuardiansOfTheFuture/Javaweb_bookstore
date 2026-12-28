@@ -47,6 +47,7 @@ const restockingId = ref<string | null>(null)
 const restockQty = reactive<Record<string, string>>({})
 const lowStockCount = computed(() => stockAlerts.value?.total ?? 0)
 const orderFilter = ref<OrderFilter>('all')
+const exportingOrders = ref(false)
 const editingBookId = ref<string | null>(null)
 const editingFaqId = ref<string | null>(null)
 const saving = ref(false)
@@ -281,6 +282,33 @@ async function confirmOrder(id: string) {
   } catch (e) {
     fail(e, '确认发货失败')
     await loadAll()
+  }
+}
+
+/** 按当前订单筛选导出 CSV：带 Bearer fetch Blob 后触发浏览器下载，防重复点击、失败不白屏。 */
+async function exportOrders() {
+  if (exportingOrders.value) return
+  exportingOrders.value = true
+  try {
+    const current = orderFilter.value
+    const res = await api.exportAdminOrders(current === 'all' ? {} : { status: current })
+    const url = URL.createObjectURL(res.blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = res.filename || 'orders.csv'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    if (res.truncated) {
+      toast.show('仅导出前 5000 单，请缩小筛选范围')
+    } else {
+      toast.show('订单 CSV 导出完成')
+    }
+  } catch (e) {
+    fail(e, '订单导出失败，请稍后重试')
+  } finally {
+    exportingOrders.value = false
   }
 }
 
@@ -545,9 +573,15 @@ const filteredOrders = computed(() => orders.value.filter(o =>
 
       <!-- 订单管理 -->
       <div v-if="tab === 'orders'" class="mt-8">
-        <div class="flex flex-wrap gap-2 mb-5">
-          <button v-for="f in orderTabs" :key="f.key"
-            @click="orderFilter = f.key" class="pill whitespace-nowrap" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div class="flex flex-wrap gap-2">
+            <button v-for="f in orderTabs" :key="f.key"
+              @click="orderFilter = f.key" class="pill whitespace-nowrap" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
+          </div>
+          <button type="button" @click="exportOrders" :disabled="exportingOrders"
+            class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60">
+            {{ exportingOrders ? '导出中…' : '导出 CSV' }}
+          </button>
         </div>
         <div class="space-y-3">
           <div v-for="order in filteredOrders" :key="order.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-center gap-4">
