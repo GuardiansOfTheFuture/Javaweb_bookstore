@@ -394,6 +394,7 @@ const importing = computed(() => importMode.value !== null)
 const importResult = ref<BookImportResult | null>(null)
 const importError = ref('')
 const parseErrors = ref<string[]>([])
+const downloadingImportTemplate = ref(false)
 
 const CSV_HEADERS = ['name', 'author', 'price', 'categoryName', 'stock', 'description', 'image']
 
@@ -612,6 +613,33 @@ async function confirmOrder(id: string) {
   }
 }
 
+/** 触发浏览器保存 Blob（订单导出与导入模板共用），1s 后回收 ObjectURL。 */
+function saveBlobAsFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** 下载 CSV 导入模板：复用 downloadCsv 带鉴权拉 Blob，失败走现有 fail/toast 人话提示。 */
+async function downloadImportTemplate() {
+  if (downloadingImportTemplate.value) return
+  downloadingImportTemplate.value = true
+  try {
+    const res = await api.downloadBookImportTemplate()
+    saveBlobAsFile(res.blob, res.filename || 'book-import-template.csv')
+    toast.show('CSV 模板已下载，请把 categoryName 替换为现有分类名并修改示例后再导入')
+  } catch (e) {
+    fail(e, '模板下载失败，请稍后重试')
+  } finally {
+    downloadingImportTemplate.value = false
+  }
+}
+
 /** 按当前订单筛选导出 CSV：带 Bearer fetch Blob 后触发浏览器下载，防重复点击、失败不白屏。 */
 async function exportOrders() {
   if (exportingOrders.value) return
@@ -619,14 +647,7 @@ async function exportOrders() {
   try {
     const current = orderFilter.value
     const res = await api.exportAdminOrders(current === 'all' ? {} : { status: current })
-    const url = URL.createObjectURL(res.blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = res.filename || 'orders.csv'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    saveBlobAsFile(res.blob, res.filename || 'orders.csv')
     if (res.truncated) {
       toast.show('仅导出前 5000 单，请缩小筛选范围')
     } else {
@@ -1040,7 +1061,9 @@ const filteredOrders = computed(() => orders.value.filter(o =>
                 单次 1~200 行数据；先校验只预检不落库，确认导入时好行入库、坏行跳过并逐行给出原因（每行只报第一个错误）。
               </p>
             </div>
-            <div class="flex flex-wrap gap-2 shrink-0">
+            <div class="flex flex-wrap gap-2 min-w-0 sm:shrink-0">
+              <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-60" :disabled="importing || downloadingImportTemplate"
+                @click="downloadImportTemplate">{{ downloadingImportTemplate ? '下载中…' : '下载 CSV 模板' }}</button>
               <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="importing"
                 @click="fillImportExample">填入示例格式</button>
               <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="importing"
@@ -1057,7 +1080,10 @@ const filteredOrders = computed(() => orders.value.filter(o =>
               <li>字段含英文逗号、双引号或换行时用双引号包裹（字段内双引号写成两个 <span class="font-mono">""</span>）；纯空行自动跳过。</li>
               <li><span class="text-ink">解析失败处理口径</span>：列数不对、引号未闭合或表头缺列时，下方明确列出「CSV 第几行（含表头）」并<span class="text-ink">阻止提交</span>，绝不静默丢行。提交成功后返回结果的「第 N 行」为数据行行号（不含表头，从 1 起）。</li>
             </ul>
-            <p class="text-[11px] break-words">当前现有分类名参考：{{ categories.map(c => c.name).join('、') || '（暂无分类）' }}</p>
+            <p class="text-[11px] break-words">
+              <template v-if="categories.length">现有分类：{{ categories.map(c => c.name).join('、') }}，categoryName 请填其中之一</template>
+              <template v-else>当前还没有现有分类，请先在上方「分类管理」标签中新建分类，再把分类名填入 categoryName</template>
+            </p>
           </div>
 
           <label for="book-import-csv" class="label-text mt-4">粘贴 CSV 文本（示例书名均为占位示例，请替换为真实图书后再导入）</label>

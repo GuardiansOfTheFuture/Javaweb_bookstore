@@ -138,6 +138,30 @@ public class AdminController {
     }
 
     /**
+     * 后台图书批量导入 CSV 模板下载：沿用类级 @RequireAdmin。
+     * 纯静态内容（不查库、不编造分类名、不写审计），带 UTF-8 BOM 与 RFC 4180 双引号示例，示例明确标注非真实图书。
+     */
+    @GetMapping("/books/import-template")
+    public ResponseEntity<byte[]> downloadBookImportTemplate() {
+        String csv = String.join("\r\n",
+                "name,author,price,categoryName,stock,description,image",
+                "示例占位书名A（非真实图书）,示例作者A,39.90,请替换为现有分类名,,这是一行示例简介可留空,",
+                "\"示例占位书名B（含,逗号）\",示例作者B,59.00,请替换为现有分类名,10,\"含英文逗号,的简介需用双引号包裹\",",
+                "");
+        byte[] content = csv.getBytes(StandardCharsets.UTF_8);
+        byte[] bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+        byte[] body = new byte[bom.length + content.length];
+        System.arraycopy(bom, 0, body, 0, bom.length);
+        System.arraycopy(content, 0, body, bom.length, content.length);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"book-import-template.csv\"");
+        return new ResponseEntity<>(body, headers, HttpStatus.OK);
+    }
+
+    /**
      * 后台图书批量导入：沿用类级 @RequireAdmin 与 ApiResponse；不用 @Valid 一把梭，逐行校验、好行入库坏行跳过。
      * 仅 books 缺失 / 空数组 / 超 200 行属于请求级 400；非 dryRun 且 successCount>0 时按惯例记一条 BOOK_IMPORT 审计。
      */

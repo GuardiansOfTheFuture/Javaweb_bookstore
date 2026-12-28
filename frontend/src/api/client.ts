@@ -262,6 +262,9 @@ export const api = {
   /** 后台图书批量导入：dryRun=true 只逐行校验不落库；false 好行入库坏行跳过；请求级 400 由 request 抛 ApiError(message)。 */
   importBooks: (payload: { dryRun?: boolean; books: BookImportRow[] }) =>
     request<BookImportResult>('/admin/books/import', { method: 'POST', ...jsonBody(payload) }),
+  /** 下载批量导入 CSV 模板：复用 downloadCsv 带 Bearer 拉 Blob，文件名取自后端 Content-Disposition。 */
+  downloadBookImportTemplate: () =>
+    downloadCsv('/admin/books/import-template'),
   updateBook: (id: string, payload: BookPayload) =>
     request<Book>(`/admin/books/${encodeURIComponent(id)}`, {
       method: 'PUT',

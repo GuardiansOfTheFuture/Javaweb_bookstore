@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -18,6 +19,7 @@ import com.bookstore.repository.CategoryRepository;
 import com.bookstore.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -428,5 +430,54 @@ class BookImportApiTest {
                 mapper.readTree(nonAdmin.getResponse().getContentAsString()).path("message").asText());
 
         assertTrue(bookRepository.findByName(name).isEmpty(), "未授权请求绝不落库");
+    }
+
+    @Test
+    void adminCanDownloadCsvImportTemplateWithBomHeaderAndPlaceholderExamples() throws Exception {
+        String admin = login("demo", "demo123456");
+
+        MvcResult res = mvc.perform(get("/api/admin/books/import-template")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String contentType = res.getResponse().getContentType();
+        assertNotNull(contentType);
+        assertTrue(contentType.contains("text/csv"), "Content-Type 需为 text/csv：" + contentType);
+        String disposition = res.getResponse().getHeader("Content-Disposition");
+        assertNotNull(disposition);
+        assertTrue(disposition.contains("book-import-template.csv"),
+                "Content-Disposition 需含 book-import-template.csv：" + disposition);
+
+        byte[] body = res.getResponse().getContentAsByteArray();
+        assertTrue(body.length > 3, "模板正文不能为空");
+        assertEquals((byte) 0xEF, body[0]);
+        assertEquals((byte) 0xBB, body[1]);
+        assertEquals((byte) 0xBF, body[2]);
+
+        String text = new String(body, StandardCharsets.UTF_8);
+        assertTrue(text.startsWith("\uFEFF"), "正文必须以 UTF-8 BOM 开头");
+        String[] lines = text.substring(1).split("\\r?\\n");
+        assertTrue(lines.length >= 3, "模板需含一行表头和至少两行示例");
+        assertEquals("name,author,price,categoryName,stock,description,image", lines[0]);
+        assertTrue(text.contains("示例占位书名") && text.contains("非真实图书"),
+                "示例书名必须明确标注占位、非真实图书");
+        assertTrue(text.contains("请替换为现有分类名"), "categoryName 列需提示替换为现有分类名");
+        assertTrue(lines[2].contains("\"示例占位书名B（含,逗号）\"")
+                        && lines[2].contains("\"含英文逗号,的简介需用双引号包裹\""),
+                "含英文逗号字段需按 RFC 4180 用双引号包裹");
+    }
+
+    @Test
+    void templateDownloadRejectsAnonymousWith401AndNonAdminWith403() throws Exception {
+        mvc.perform(get("/api/admin/books/import-template"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("请先登录管理员账号"));
+
+        String userToken = registerNonAdmin();
+        mvc.perform(get("/api/admin/books/import-template")
+                        .header("Authorization", userToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("没有后台管理权限"));
     }
 }
