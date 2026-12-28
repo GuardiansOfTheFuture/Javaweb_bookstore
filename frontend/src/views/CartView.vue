@@ -93,7 +93,7 @@ async function checkout() {
 
 <template>
   <div>
-    <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Your Basket</p>
+    <p class="eyebrow">Your Basket</p>
     <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">购物车</h1>
 
     <div v-if="cart.loading" class="mt-8 space-y-3">
@@ -108,7 +108,7 @@ async function checkout() {
       <div class="lg:col-span-8 space-y-3">
         <div
           v-if="cart.cart.warnings?.length"
-          class="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-3.5 text-xs text-amber-800 dark:text-amber-300 space-y-1"
+          class="rounded-md border border-camel/60 bg-camel/15 px-5 py-3.5 text-xs text-ink space-y-1"
         >
           <p v-for="(w, idx) in cart.cart.warnings" :key="idx">{{ w }}</p>
         </div>
@@ -117,36 +117,36 @@ async function checkout() {
           :key="item.bookId"
           class="card-surface p-4 sm:p-5 flex gap-4 items-center"
         >
-          <div class="w-16 sm:w-20 shrink-0 aspect-[3/4] rounded-lg overflow-hidden bg-accent-soft">
+          <div class="w-16 sm:w-20 shrink-0 aspect-[3/4] rounded-md overflow-hidden bg-canvas">
             <img v-if="coverUrl(item.image)" :src="coverUrl(item.image)" :alt="item.name" class="w-full h-full object-cover" />
-            <div v-else class="w-full h-full flex items-center justify-center font-display text-accent">书</div>
+            <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted">书</div>
           </div>
           <div class="flex-1 min-w-0">
-            <RouterLink :to="`/books/${item.bookId}`" class="font-display font-semibold text-base hover:text-accent transition truncate block">{{ item.name }}</RouterLink>
+            <RouterLink :to="`/books/${item.bookId}`" class="font-display font-semibold text-base hover:text-accent-muted transition truncate block">{{ item.name }}</RouterLink>
             <div class="flex flex-wrap items-center gap-2 mt-1">
               <p class="text-xs text-muted">{{ item.author }} · 单价 ¥{{ formatPrice(item.unitPrice) }}</p>
               <StockBadge :stock="item.stock" />
             </div>
             <div class="flex items-center gap-3 mt-3">
-              <div class="flex items-center rounded-full border border-line bg-canvas/60">
-                <button @click="cart.update(item.bookId, item.quantity - 1)" class="w-8 h-8 text-muted hover:text-accent" aria-label="减少">−</button>
+              <div class="flex items-center rounded-md border border-line bg-canvas/60">
+                <button @click="cart.update(item.bookId, item.quantity - 1)" class="w-8 h-8 text-muted hover:text-accent-muted" aria-label="减少">−</button>
                 <span class="w-7 text-center text-xs">{{ item.quantity }}</span>
                 <button
                   @click="cart.update(item.bookId, item.quantity + 1)"
                   :disabled="item.stock !== null && item.quantity >= item.stock"
-                  class="w-8 h-8 text-muted hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed"
+                  class="w-8 h-8 text-muted hover:text-accent-muted disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label="增加"
                 >+</button>
               </div>
-              <button @click="cart.remove(item.bookId)" class="text-xs text-muted hover:text-red-500 transition">移除</button>
+              <button @click="cart.remove(item.bookId)" class="text-xs text-muted hover:text-accent-muted transition">移除</button>
             </div>
-            <p v-if="item.stock !== null && item.quantity > item.stock" class="text-[11px] text-amber-700 dark:text-amber-400 mt-2">
+            <p v-if="item.stock !== null && item.quantity > item.stock" class="text-[11px] text-accent-muted mt-2">
               《{{ item.name }}》当前库存只有 {{ item.stock }} 本，请调整数量后再下单。
             </p>
           </div>
           <div class="text-right shrink-0">
             <p class="text-[11px] text-muted">小计</p>
-            <p class="font-display text-lg font-semibold text-accent">¥{{ formatPrice(item.subtotal) }}</p>
+            <p class="font-display text-lg font-semibold text-ink">¥{{ formatPrice(item.subtotal) }}</p>
           </div>
         </div>
       </div>
@@ -158,30 +158,30 @@ async function checkout() {
         <div v-if="auth.isAuthenticated" class="mt-5 rounded-xl border border-line bg-canvas/50 p-4">
           <div class="flex items-center justify-between gap-2">
             <p class="text-xs font-medium">收货地址</p>
-            <RouterLink to="/addresses" class="text-[11px] text-accent hover:underline shrink-0">管理地址 →</RouterLink>
+            <RouterLink to="/addresses" class="text-[11px] text-accent-muted hover:underline shrink-0">管理地址 →</RouterLink>
           </div>
           <p v-if="addressesLoading" class="text-[11px] text-muted mt-2">加载地址中…</p>
           <div v-else-if="addresses.length" class="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1">
             <label
               v-for="a in addresses"
               :key="a.id"
-              class="flex gap-2.5 items-start rounded-lg px-2.5 py-2 cursor-pointer transition border"
-              :class="selectedAddressId === a.id ? 'bg-accent-soft/70 border-accent/30' : 'border-transparent hover:bg-surface/70'"
+              class="flex gap-2.5 items-start rounded-md px-2.5 py-2 cursor-pointer transition border"
+              :class="selectedAddressId === a.id ? 'bg-canvas border-accent-muted/40' : 'border-transparent hover:bg-canvas/50'"
             >
-              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-1 shrink-0 accent-accent" />
+              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-1 shrink-0 accent-primary" />
               <span class="min-w-0 text-[11px] leading-relaxed">
                 <span class="font-medium break-words">{{ a.receiver }} · {{ a.phone }}</span>
                 <span v-if="a.label" class="ml-1 text-muted">「{{ a.label }}」</span>
-                <span v-if="a.isDefault" class="ml-1 text-accent">默认</span>
+                <span v-if="a.isDefault" class="ml-1 text-accent-muted">默认</span>
                 <span class="block text-muted break-words mt-0.5">{{ addressText(a) }}</span>
               </span>
             </label>
           </div>
           <div v-else class="mt-3 text-[11px] text-muted leading-relaxed">
-            <p>还没有收货地址，<RouterLink to="/addresses" class="text-accent hover:underline">去新增收货地址</RouterLink>。</p>
+            <p>还没有收货地址，<RouterLink to="/addresses" class="text-accent-muted hover:underline">去新增收货地址</RouterLink>。</p>
             <p class="mt-1.5">不选地址也可以按旧流程下单：后端会用账号资料里注册时的地址作为收货信息（收货人用用户名，不记录电话）。</p>
           </div>
-          <p v-if="addressError" class="text-[11px] text-amber-700 dark:text-amber-400 mt-2">{{ addressError }}</p>
+          <p v-if="addressError" class="text-[11px] text-accent-muted mt-2">{{ addressError }}</p>
         </div>
 
         <div class="mt-6 space-y-3 text-sm">
@@ -193,7 +193,7 @@ async function checkout() {
           </div>
           <div class="border-t border-line pt-4 flex justify-between items-baseline">
             <span class="font-medium">图书合计</span>
-            <span class="font-display text-3xl font-semibold text-accent">¥{{ formatPrice(cart.cart.totalPrice) }}</span>
+            <span class="font-display text-3xl font-semibold text-ink">¥{{ formatPrice(cart.cart.totalPrice) }}</span>
           </div>
         </div>
         <button @click="checkout" :disabled="submitting" class="btn-primary w-full mt-7">

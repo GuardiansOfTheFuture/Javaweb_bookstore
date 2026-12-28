@@ -32,7 +32,7 @@ async function submit() {
 <template>
   <div class="max-w-xl mx-auto animate-in">
     <div class="text-center mb-8">
-      <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Join Us</p>
+      <p class="eyebrow">Join Us</p>
       <h1 class="font-display text-3xl font-semibold mt-2">创建账号</h1>
       <p class="text-sm text-muted mt-2">填写基本信息，开始你的阅读清单</p>
     </div>
@@ -65,12 +65,12 @@ async function submit() {
         </div>
       </div>
 
-      <p v-if="error" class="rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 text-xs">{{ error }}</p>
+      <p v-if="error" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ error }}</p>
 
       <button type="submit" :disabled="auth.loading" class="btn-primary w-full !py-3">
         {{ auth.loading ? '注册中…' : '注册并登录' }}
       </button>
-      <p class="text-center text-xs text-muted">已有账号？<RouterLink to="/login" class="text-accent hover:underline">去登录</RouterLink></p>
+      <p class="text-center text-xs text-muted">已有账号？<RouterLink to="/login" class="text-accent-muted hover:underline">去登录</RouterLink></p>
     </form>
   </div>
 </template>

@@ -70,17 +70,17 @@ function toggle() {
     <Transition name="panel">
       <section
         v-if="open"
-        class="glass-nav rounded-3xl shadow-lift w-[calc(100vw-2.5rem)] sm:w-[400px] h-[min(76vh,600px)] flex flex-col overflow-hidden animate-in"
+        class="glass-nav rounded-lg w-[calc(100vw-2.5rem)] sm:w-[400px] h-[min(76vh,600px)] flex flex-col overflow-hidden animate-in"
       >
         <header class="flex items-center justify-between px-5 py-4 border-b border-line">
           <div class="flex items-center gap-3">
-            <span class="w-9 h-9 rounded-xl bg-accent text-white flex items-center justify-center font-display text-base">AI</span>
+            <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center font-display text-base">AI</span>
             <div>
               <h3 class="font-display font-semibold text-sm leading-tight">纸间荐书助手</h3>
-              <p class="text-[10px] text-muted mt-0.5">知识库检索 · 不编造库存与价格</p>
+              <p class="text-[10px] tracking-wider text-muted mt-0.5">知识库检索 · 不编造库存与价格</p>
             </div>
           </div>
-          <button @click="open = false" class="text-muted hover:text-accent text-lg leading-none px-1" aria-label="关闭">×</button>
+          <button @click="open = false" class="text-muted hover:text-accent-muted text-lg leading-none px-1" aria-label="关闭">×</button>
         </header>
 
         <div ref="body" class="chat-scroll flex-1 overflow-y-auto px-4 py-4 space-y-4">
@@ -91,13 +91,13 @@ function toggle() {
             :class="m.role === 'user' ? 'items-end' : 'items-start'"
           >
             <div
-              class="max-w-[88%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+              class="max-w-[88%] rounded-md px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
               :class="m.role === 'user'
-                ? 'bg-accent text-white rounded-br-sm'
+                ? 'bg-primary text-on-primary rounded-br-sm'
                 : 'bg-surface border border-line text-ink rounded-bl-sm'"
             >
               <span v-if="m.pending" class="inline-flex items-center gap-1.5 text-muted">
-                <span class="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" />
+                <span class="w-1.5 h-1.5 rounded-full bg-accent-muted animate-bounce" />
                 {{ m.text }}
               </span>
               <template v-else>{{ m.text }}</template>
@@ -109,9 +109,9 @@ function toggle() {
                 :key="b.id"
                 :to="`/books/${b.id}`"
                 @click="open = false"
-                class="flex items-center gap-3 rounded-xl border border-line bg-surface/80 p-2.5 hover:border-accent/50 transition"
+                class="flex items-center gap-3 rounded-md border border-line bg-surface/80 p-2.5 hover:border-accent-muted/50 transition"
               >
-                <div class="w-9 h-12 rounded-md bg-accent-soft text-accent flex items-center justify-center font-display text-xs shrink-0">书</div>
+                <div class="w-9 h-12 rounded-sm bg-canvas text-accent-muted flex items-center justify-center font-display text-xs shrink-0">书</div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2">
                     <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
@@ -119,12 +119,12 @@ function toggle() {
                   </div>
                   <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · ¥{{ formatPrice(b.price) }}</p>
                 </div>
-                <span class="text-[10px] text-accent">查看 →</span>
+                <span class="text-[10px] text-accent-muted">查看 →</span>
               </RouterLink>
               <details
                 v-for="(f, idx) in m.faqs || []"
                 :key="idx"
-                class="rounded-xl border border-line bg-surface/80 px-3 py-2 text-xs"
+                class="rounded-md border border-line bg-surface/80 px-3 py-2 text-xs"
               >
                 <summary class="cursor-pointer text-ink font-medium">{{ f.question }}</summary>
                 <p class="text-muted mt-1.5 leading-relaxed">{{ f.answer }}</p>
@@ -144,14 +144,14 @@ function toggle() {
               :key="q"
               @click="ask(q)"
               :disabled="sending"
-              class="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-muted hover:border-accent/50 hover:text-accent transition disabled:opacity-50"
+              class="shrink-0 rounded-full border border-line bg-transparent px-3 py-1 text-[11px] text-muted hover:border-accent-muted/50 hover:text-accent-muted transition disabled:opacity-50"
             >{{ q }}</button>
           </div>
         </div>
 
         <form class="p-3 border-t border-line flex gap-2" @submit.prevent="ask()">
-          <input v-model="input" placeholder="问点什么…" class="flex-1 rounded-full border border-line bg-canvas/70 px-4 py-2 text-sm outline-none focus:border-accent" />
-          <button type="submit" :disabled="sending || !input.trim()" class="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center disabled:opacity-40">
+          <input v-model="input" placeholder="问点什么…" class="flex-1 rounded-md border border-line bg-canvas px-4 py-2 text-sm outline-none focus:border-primary" />
+          <button type="submit" :disabled="sending || !input.trim()" class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center disabled:opacity-40">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m4 12 16-8-6 16-2.5-6.5L4 12Z"/></svg>
           </button>
         </form>
@@ -160,11 +160,11 @@ function toggle() {
 
     <button
       @click="toggle"
-      class="mt-3 flex items-center gap-2.5 rounded-full bg-accent text-white px-5 py-3 shadow-lift hover:opacity-95 active:scale-95 transition"
+      class="mt-3 flex items-center gap-2.5 rounded-md bg-primary text-on-primary border border-accent/35 px-5 py-3 shadow-glass hover:bg-primary-deep active:scale-[0.99] transition"
       :aria-label="open ? '关闭 AI 助手' : '打开 AI 助手'"
     >
-      <span class="font-display text-sm font-semibold">{{ open ? '收起' : 'AI 荐书' }}</span>
-      <span class="w-2 h-2 rounded-full bg-white/80"></span>
+      <span class="font-display text-sm font-semibold tracking-wide">{{ open ? '收起' : 'AI 荐书' }}</span>
+      <span class="w-1.5 h-1.5 rounded-full bg-accent"></span>
     </button>
   </div>
 </template>

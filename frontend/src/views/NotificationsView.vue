@@ -112,11 +112,11 @@ async function markAllRead() {
 
 function iconBadgeClass(type: string): string {
   switch (type) {
-    case 'ORDER_CREATED': return 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-    case 'ORDER_SHIPPED': return 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
-    case 'ORDER_COMPLETED': return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-    case 'ORDER_CANCELLED': return 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-    default: return 'bg-accent-soft text-accent'
+    case 'ORDER_CREATED': return 'bg-camel/20 text-ink'
+    case 'ORDER_SHIPPED': return 'bg-canvas text-accent-muted'
+    case 'ORDER_COMPLETED': return 'bg-primary text-on-primary'
+    case 'ORDER_CANCELLED': return 'bg-transparent text-muted border border-line'
+    default: return 'bg-canvas text-accent-muted'
   }
 }
 
@@ -139,7 +139,7 @@ onMounted(() => {
 
 <template>
   <div>
-    <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Notifications</p>
+    <p class="eyebrow">Notifications</p>
     <div class="flex flex-wrap items-end justify-between gap-3 mt-2">
       <div class="min-w-0">
         <h1 class="font-display text-3xl sm:text-4xl font-semibold">消息通知</h1>
@@ -205,8 +205,8 @@ onMounted(() => {
         <li v-for="n in items" :key="n.id">
           <button
             type="button"
-            class="w-full text-left card-surface p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition hover:border-accent/50 hover:shadow-lift disabled:opacity-70"
-            :class="!n.isRead ? 'border-accent/50 bg-accent-soft/30' : ''"
+            class="w-full text-left card-surface p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition hover:border-accent-muted/50 disabled:opacity-70"
+            :class="!n.isRead ? 'border-accent-muted/50 bg-canvas/50' : ''"
             :disabled="openingId === n.id"
             @click="openNotification(n)"
           >
@@ -224,8 +224,8 @@ onMounted(() => {
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-sm sm:text-base break-words" :class="!n.isRead ? 'font-semibold text-ink' : 'font-medium text-ink/90'">{{ n.title }}</h2>
-                <span v-if="!n.isRead" class="inline-flex items-center gap-1 text-[11px] text-accent font-medium shrink-0">
-                  <span class="w-2 h-2 rounded-full bg-accent"></span>未读
+                <span v-if="!n.isRead" class="inline-flex items-center gap-1 text-[11px] text-accent-muted font-medium shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-accent-muted"></span>未读
                 </span>
               </div>
               <p class="text-xs sm:text-sm text-muted mt-1.5 leading-relaxed break-words">{{ n.content }}</p>
@@ -235,7 +235,7 @@ onMounted(() => {
             </div>
 
             <div class="shrink-0 flex flex-col items-end gap-1 self-center pl-1">
-              <span v-if="n.relatedOrderId" class="text-xs text-accent whitespace-nowrap">查看订单</span>
+              <span v-if="n.relatedOrderId" class="text-xs text-accent-muted whitespace-nowrap">查看订单</span>
               <span class="text-muted text-xs" aria-hidden="true">›</span>
             </div>
           </button>
@@ -250,8 +250,8 @@ onMounted(() => {
             v-for="p in pageNumbers"
             :key="p"
             type="button"
-            class="w-8 h-8 rounded-full text-xs transition"
-            :class="p === page ? 'bg-accent text-white' : 'border border-line text-muted hover:text-accent'"
+            class="w-8 h-8 rounded-md text-xs transition"
+            :class="p === page ? 'bg-primary text-on-primary border border-primary' : 'border border-line text-muted hover:border-accent-muted hover:text-accent-muted'"
             @click="goPage(p)"
           >{{ p }}</button>
           <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="page >= totalPages || loading" @click="goPage(page + 1)">下一页</button>

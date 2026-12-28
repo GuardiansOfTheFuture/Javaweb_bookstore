@@ -12,8 +12,8 @@ const emit = defineEmits<{ change: [page: number] }>()
         v-for="p in totalPages"
         :key="p"
         @click="emit('change', p)"
-        class="w-8 h-8 rounded-full text-xs transition"
-        :class="p === page ? 'bg-accent text-white' : 'border border-line text-muted hover:text-accent'"
+        class="w-8 h-8 rounded-md text-xs transition"
+        :class="p === page ? 'bg-primary text-on-primary border border-primary' : 'border border-line text-muted hover:border-accent-muted hover:text-accent-muted'"
       >{{ p }}</button>
       <button class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="page >= totalPages" @click="emit('change', page + 1)">下一页</button>
     </div>

@@ -82,8 +82,8 @@ function reasonText(reason: RelatedBookReason) {
 }
 
 function reasonClass(reason: RelatedBookReason) {
-  if (reason === 'SAME_AUTHOR') return 'bg-accent-soft text-accent'
-  if (reason === 'SAME_CATEGORY') return 'bg-canvas/90 text-ink/80 border border-line'
+  if (reason === 'SAME_AUTHOR') return 'bg-primary text-on-primary'
+  if (reason === 'SAME_CATEGORY') return 'bg-canvas/90 text-ink border border-line'
   return 'bg-canvas/90 text-muted border border-line'
 }
 
@@ -101,7 +101,7 @@ async function addToCart(goToCart = false) {
 
 <template>
   <div>
-    <RouterLink to="/" class="text-xs text-muted hover:text-accent transition">← 返回书目</RouterLink>
+    <RouterLink to="/" class="text-xs text-muted hover:text-accent-muted transition">← 返回书目</RouterLink>
 
     <div v-if="loading" class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-10 max-w-4xl">
       <div class="skeleton aspect-[3/4] rounded-2xl max-w-sm w-full mx-auto"></div>
@@ -133,8 +133,8 @@ async function addToCart(goToCart = false) {
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
           <span class="text-sm text-muted">定价</span>
-          <span class="text-lg text-accent">¥</span>
-          <span class="font-display text-4xl font-semibold text-accent">{{ formatPrice(book.price) }}</span>
+          <span class="text-lg text-ink">¥</span>
+          <span class="font-display text-4xl font-semibold text-ink">{{ formatPrice(book.price) }}</span>
           <StockBadge :stock="book.stock" class="ml-1" />
         </div>
         <p class="text-xs text-muted mt-2">价格以书目页面和提交订单时显示为准；库存以页面显示为准（未维护时显示「库存未知」），下单前如有需要可联系店主确认。</p>
@@ -145,10 +145,10 @@ async function addToCart(goToCart = false) {
         </div>
 
         <div class="mt-10 flex flex-wrap items-center gap-4">
-          <div class="flex items-center rounded-full border border-line bg-surface">
-            <button @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock" class="w-10 h-11 text-muted hover:text-accent disabled:opacity-40" aria-label="减少数量">−</button>
+          <div class="flex items-center rounded-md border border-line bg-surface">
+            <button @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock" class="w-10 h-11 text-muted hover:text-accent-muted disabled:opacity-40" aria-label="减少数量">−</button>
             <span class="w-8 text-center text-sm font-medium">{{ quantity }}</span>
-            <button @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-10 h-11 text-muted hover:text-accent disabled:opacity-40" aria-label="增加数量">+</button>
+            <button @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-10 h-11 text-muted hover:text-accent-muted disabled:opacity-40" aria-label="增加数量">+</button>
           </div>
           <button @click="addToCart(false)" :disabled="outOfStock" class="btn-ghost">{{ outOfStock ? '暂时缺货' : '加入购物车' }}</button>
           <button @click="addToCart(true)" :disabled="outOfStock" class="btn-primary">{{ outOfStock ? '暂时缺货' : '立即购买' }}</button>
@@ -168,7 +168,7 @@ async function addToCart(goToCart = false) {
           <h2 class="font-display text-2xl font-semibold">相关推荐</h2>
           <p class="text-xs text-muted mt-1.5">同作者优先 · 同分类相邻 · 按真实读者评分口碑排序</p>
         </div>
-        <RouterLink to="/" class="text-xs text-muted hover:text-accent transition">逛逛全部书目 →</RouterLink>
+        <RouterLink to="/" class="text-xs text-muted hover:text-accent-muted transition">逛逛全部书目 →</RouterLink>
       </div>
 
       <div v-if="relatedLoading" class="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -198,16 +198,16 @@ async function addToCart(goToCart = false) {
         <article
           v-for="item in related"
           :key="item.id"
-          class="group card-surface p-3.5 flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
+          class="group card-surface p-3.5 flex flex-col transition-all duration-300 hover:border-accent-muted/40"
         >
-          <RouterLink :to="`/books/${item.id}`" class="relative block overflow-hidden rounded-xl">
+          <RouterLink :to="`/books/${item.id}`" class="relative block overflow-hidden rounded-md">
             <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
-            <span class="absolute top-2.5 left-2.5 rounded-full px-2.5 py-1 text-[10px] font-medium backdrop-blur" :class="reasonClass(item.reason)">
+            <span class="absolute top-2.5 left-2.5 rounded-sm px-2.5 py-1 text-[10px] font-medium tracking-wider backdrop-blur" :class="reasonClass(item.reason)">
               {{ reasonText(item.reason) }}
             </span>
           </RouterLink>
           <div class="flex-1 flex flex-col pt-3">
-            <RouterLink :to="`/books/${item.id}`" class="font-display text-sm font-semibold leading-snug group-hover:text-accent transition-colors line-clamp-2">
+            <RouterLink :to="`/books/${item.id}`" class="font-display text-sm font-semibold leading-snug group-hover:text-accent-muted transition-colors line-clamp-2">
               {{ item.name }}
             </RouterLink>
             <p class="text-xs text-muted mt-1.5 truncate">{{ item.author }}</p>
@@ -216,8 +216,8 @@ async function addToCart(goToCart = false) {
             </div>
             <div class="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span class="text-[11px] text-muted">¥</span>
-                <span class="font-display text-lg font-semibold text-accent">{{ formatPrice(item.price) }}</span>
+                <span class="text-[11px] text-muted mr-0.5">¥</span>
+                <span class="font-display text-lg font-semibold text-ink">{{ formatPrice(item.price) }}</span>
               </div>
               <StockBadge :stock="item.stock" />
             </div>

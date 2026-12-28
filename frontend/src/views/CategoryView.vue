@@ -59,7 +59,7 @@ function changePage(p: number) {
 <template>
   <div>
     <div class="mb-8">
-      <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Browse by Category</p>
+      <p class="eyebrow">Browse by Category</p>
       <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">{{ current()?.name || '分类书目' }}</h1>
       <p class="text-sm text-muted mt-2">{{ current()?.description || '按主题挑选一本适合此刻的书。' }}</p>
     </div>

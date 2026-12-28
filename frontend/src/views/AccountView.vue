@@ -107,7 +107,7 @@ watch(() => auth.token, (token) => {
 <template>
   <div class="max-w-5xl mx-auto animate-in">
     <div class="mb-8">
-      <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Account Settings</p>
+      <p class="eyebrow">Account Settings</p>
       <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">个人中心</h1>
       <p class="text-sm text-muted mt-2">查看并修改本人资料，或在登录后自助修改密码。</p>
     </div>
@@ -149,8 +149,8 @@ watch(() => auth.token, (token) => {
           </div>
         </div>
 
-        <p v-if="profileSuccess" class="rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 text-xs">{{ profileSuccess }}</p>
-        <p v-if="profileError" class="rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 text-xs">{{ profileError }}</p>
+        <p v-if="profileSuccess" class="rounded-md bg-accent-soft text-accent-muted border border-accent-muted/25 px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileSuccess }}</p>
+        <p v-if="profileError" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileError }}</p>
 
         <button type="submit" :disabled="savingProfile" class="btn-primary w-full !py-3">
           {{ savingProfile ? '保存中…' : '保存资料' }}
@@ -177,8 +177,8 @@ watch(() => auth.token, (token) => {
           <input id="confirm-password" v-model="passwordForm.confirmPassword" type="password" required minlength="6" maxlength="100" class="input-field" placeholder="再输入一次新密码" autocomplete="new-password" />
         </div>
 
-        <p v-if="passwordSuccess" class="rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 text-xs">{{ passwordSuccess }}</p>
-        <p v-if="passwordError" class="rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 text-xs">{{ passwordError }}</p>
+        <p v-if="passwordSuccess" class="rounded-md bg-accent-soft text-accent-muted border border-accent-muted/25 px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordSuccess }}</p>
+        <p v-if="passwordError" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordError }}</p>
 
         <button type="submit" :disabled="changingPassword" class="btn-primary w-full !py-3">
           {{ changingPassword ? '修改中…' : '修改密码' }}

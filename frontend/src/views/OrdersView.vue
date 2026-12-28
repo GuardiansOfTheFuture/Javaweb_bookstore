@@ -29,7 +29,7 @@ watch(() => auth.token, load)
 
 <template>
   <div>
-    <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Order History</p>
+    <p class="eyebrow">Order History</p>
     <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">我的订单</h1>
 
     <EmptyState v-if="!auth.isAuthenticated" title="登录后查看订单" description="订单与个人信息仅对本人可见，请先登录。" class="mt-8">
@@ -49,7 +49,7 @@ watch(() => auth.token, load)
         v-for="order in orders"
         :key="order.id"
         :to="`/orders/${order.id}`"
-        class="card-surface p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4 hover:border-accent/50 hover:shadow-lift transition"
+        class="card-surface p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4 hover:border-accent-muted/50 transition"
       >
         <div class="flex-1 min-w-0">
           <div class="flex flex-wrap items-center gap-3">
@@ -64,9 +64,9 @@ watch(() => auth.token, load)
         <div class="flex items-center justify-between sm:justify-end gap-5">
           <div class="text-right">
             <p class="text-[11px] text-muted">订单金额</p>
-            <p class="font-display text-xl font-semibold text-accent">¥{{ formatPrice(order.price) }}</p>
+            <p class="font-display text-xl font-semibold text-ink">¥{{ formatPrice(order.price) }}</p>
           </div>
-          <span class="text-xs text-accent">查看详情 →</span>
+          <span class="text-xs text-accent-muted">查看详情 →</span>
         </div>
       </RouterLink>
     </div>

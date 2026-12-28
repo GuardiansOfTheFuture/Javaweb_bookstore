@@ -15,7 +15,7 @@ watch(() => props.image, () => { failed.value = false })
 const src = computed(() => (!failed.value ? coverUrl(props.image) : ''))
 
 const palettes = [
-  ['#7C4A2D', '#C98A5B'],
+  ['#7C4A2D', '#B6A997'],
   ['#2F4F4F', '#6F9A8D'],
   ['#3D405B', '#8187A8'],
   ['#6B3E4B', '#B97A8A'],
@@ -34,7 +34,7 @@ const isDemo = computed(() => (props.seed || props.image || '').startsWith('demo
 </script>
 
 <template>
-  <div class="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-surface shadow-soft">
+  <div class="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-surface">
     <img
       v-if="src"
       :src="src"

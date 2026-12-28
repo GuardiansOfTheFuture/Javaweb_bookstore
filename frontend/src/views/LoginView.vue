@@ -33,7 +33,7 @@ function fillDemo() {
 <template>
   <div class="max-w-md mx-auto animate-in">
     <div class="text-center mb-8">
-      <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Welcome Back</p>
+      <p class="eyebrow">Welcome Back</p>
       <h1 class="font-display text-3xl font-semibold mt-2">登录纸间</h1>
       <p class="text-sm text-muted mt-2">登录后即可提交订单、查看我的订单与明细</p>
     </div>
@@ -48,15 +48,15 @@ function fillDemo() {
         <input id="password" v-model="password" type="password" required class="input-field" placeholder="请输入密码" autocomplete="current-password" />
       </div>
 
-      <p v-if="error" class="rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 text-xs">{{ error }}</p>
+      <p v-if="error" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ error }}</p>
 
       <button type="submit" :disabled="auth.loading" class="btn-primary w-full !py-3">
         {{ auth.loading ? '登录中…' : '登录' }}
       </button>
 
       <div class="flex items-center justify-between text-xs text-muted pt-1">
-        <button type="button" @click="fillDemo" class="hover:text-accent transition">填入演示账号 (demo)</button>
-        <RouterLink to="/register" class="hover:text-accent transition">还没有账号？注册 →</RouterLink>
+        <button type="button" @click="fillDemo" class="hover:text-accent-muted transition">填入演示账号 (demo)</button>
+        <RouterLink to="/register" class="hover:text-accent-muted transition">还没有账号？注册 →</RouterLink>
       </div>
     </form>
 

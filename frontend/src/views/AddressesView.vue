@@ -179,7 +179,7 @@ watch(() => auth.token, (token) => {
   <div class="max-w-5xl mx-auto animate-in">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
       <div>
-        <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Address Book</p>
+        <p class="eyebrow">Address Book</p>
         <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">收货地址</h1>
         <p class="text-sm text-muted mt-2 leading-relaxed">
           维护本人的收货地址簿，下单时选择其中一条；订单会保存当时的收货快照，之后改地址或删地址都不影响已下的订单。
@@ -237,17 +237,17 @@ watch(() => auth.token, (token) => {
         <button
           type="button"
           @click="form.isDefault = !form.isDefault"
-          :class="form.isDefault ? 'bg-accent' : 'bg-line'"
+          :class="form.isDefault ? 'bg-primary' : 'bg-camel/60'"
           class="relative w-11 h-6 shrink-0 rounded-full transition-colors"
           :aria-pressed="form.isDefault"
           aria-label="设为默认地址"
         >
-          <span :class="form.isDefault ? 'translate-x-5' : 'translate-x-1'" class="absolute top-1 w-4 h-4 rounded-full bg-white transition-transform"></span>
+          <span :class="form.isDefault ? 'translate-x-5' : 'translate-x-1'" class="absolute top-1 w-4 h-4 rounded-full bg-on-primary transition-transform"></span>
         </button>
         <span class="text-xs text-muted">设为默认地址（同账号至多一个默认；第一个地址自动默认）</span>
       </div>
 
-      <p v-if="formError" class="rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 text-xs">{{ formError }}</p>
+      <p v-if="formError" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ formError }}</p>
 
       <div class="flex flex-wrap gap-3">
         <button type="submit" :disabled="saving" class="btn-primary">{{ saving ? '保存中…' : '保存地址' }}</button>
@@ -277,8 +277,8 @@ watch(() => auth.token, (token) => {
       <div v-for="a in addresses" :key="a.id" class="card-surface p-5 sm:p-6 flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2 flex-wrap min-w-0">
-            <span v-if="a.label" class="rounded-full bg-accent-soft text-accent px-3 py-0.5 text-[11px] font-medium truncate max-w-[8rem]">{{ a.label }}</span>
-            <span v-if="a.isDefault" class="rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2.5 py-0.5 text-[11px] font-medium">默认</span>
+            <span v-if="a.label" class="rounded-sm bg-canvas text-accent-muted px-2.5 py-0.5 text-[11px] font-medium tracking-wider truncate max-w-[8rem]">{{ a.label }}</span>
+            <span v-if="a.isDefault" class="rounded-full border border-accent-muted/30 bg-accent-soft text-accent-muted px-2.5 py-0.5 text-[11px] font-medium">默认</span>
           </div>
           <span class="text-[11px] text-muted shrink-0">共 {{ addresses.length }} 条 · 至多 10 条</span>
         </div>
@@ -288,17 +288,17 @@ watch(() => auth.token, (token) => {
           <p class="text-sm text-muted mt-1.5 leading-relaxed break-words">{{ fullAddress(a) }}</p>
         </div>
 
-        <div v-if="confirmingId === a.id" class="rounded-xl bg-red-500/10 px-4 py-3 flex flex-wrap items-center gap-3 animate-in">
-          <span class="text-xs text-red-600 dark:text-red-400 flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
-          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-white bg-red-500 rounded-full px-3 py-1.5 disabled:opacity-50">确认删除</button>
-          <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent">取消</button>
+        <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 border border-accent-muted/20 px-4 py-3 flex flex-wrap items-center gap-3 animate-in">
+          <span class="text-xs text-accent-muted flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
+          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-on-primary bg-primary rounded-md px-3 py-1.5 disabled:opacity-50">确认删除</button>
+          <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent-muted">取消</button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-4 pt-1 border-t border-line/70 text-xs">
-          <button type="button" @click="openEdit(a)" class="text-muted hover:text-accent transition">编辑</button>
-          <button v-if="!a.isDefault" type="button" @click="makeDefault(a)" :disabled="workingId === a.id" class="text-muted hover:text-accent transition disabled:opacity-50">设为默认</button>
-          <button type="button" @click="confirmingId = a.id" class="text-muted hover:text-red-500 transition">删除</button>
-          <RouterLink to="/cart" class="text-muted hover:text-accent transition ml-auto">去购物车结算 →</RouterLink>
+        <div class="flex flex-wrap items-center gap-4 pt-1 border-t border-line text-xs">
+          <button type="button" @click="openEdit(a)" class="text-muted hover:text-accent-muted transition">编辑</button>
+          <button v-if="!a.isDefault" type="button" @click="makeDefault(a)" :disabled="workingId === a.id" class="text-muted hover:text-accent-muted transition disabled:opacity-50">设为默认</button>
+          <button type="button" @click="confirmingId = a.id" class="text-muted hover:text-accent-muted transition">删除</button>
+          <RouterLink to="/cart" class="text-muted hover:text-accent-muted transition ml-auto">去购物车结算 →</RouterLink>
         </div>
       </div>
     </div>

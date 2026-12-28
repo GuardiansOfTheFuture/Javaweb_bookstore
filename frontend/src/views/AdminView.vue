@@ -389,7 +389,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
 
 <template>
   <div>
-    <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Operations</p>
+    <p class="eyebrow">Operations</p>
     <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">后台运营台</h1>
     <p class="text-sm text-muted mt-2">管理书目、分类、订单发货状态与 AI 知识库 FAQ（仅管理员可访问）</p>
 
@@ -405,19 +405,19 @@ const filteredOrders = computed(() => orders.value.filter(o =>
     <template v-else>
       <div class="flex gap-2 mt-8 border-b border-line pb-3 overflow-x-auto">
         <button v-for="t in tabs" :key="t.key" @click="tab = t.key"
-          class="rounded-full px-5 py-2 text-sm transition whitespace-nowrap shrink-0"
-          :class="tab === t.key ? 'bg-accent text-white' : 'text-muted hover:text-accent'">
+          class="rounded-md px-5 py-2 text-sm tracking-wide transition whitespace-nowrap shrink-0"
+          :class="tab === t.key ? 'bg-primary text-on-primary border border-primary' : 'border border-transparent text-muted hover:text-accent-muted'">
           {{ t.label }}
           <span v-if="t.key === 'stock' && lowStockCount > 0"
-            class="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-medium text-white">{{ lowStockCount }}</span>
+            class="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-accent-muted">{{ lowStockCount }}</span>
         </button>
       </div>
 
       <!-- 图书管理 -->
       <div v-if="tab === 'books'" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div v-if="lowStockCount > 0" class="lg:col-span-12 card-surface px-5 py-4 border-l-2 border-amber-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div v-if="lowStockCount > 0" class="lg:col-span-12 card-surface px-5 py-4 border-l-2 border-l-accent-muted flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div class="min-w-0">
-            <p class="font-display font-semibold text-sm text-amber-600 dark:text-amber-400">低库存预警：{{ lowStockCount }} 本图书需要补货</p>
+            <p class="font-display font-semibold text-sm text-accent-muted">低库存预警：{{ lowStockCount }} 本图书需要补货</p>
             <p class="text-xs text-muted mt-1 break-words">
               缺货 {{ stockAlerts?.outOfStockCount ?? 0 }} 本 · 低库存 {{ stockAlerts?.lowStockCount ?? 0 }} 本（阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}）· 另有 {{ stockAlerts?.unknownCount ?? 0 }} 本库存未知不计入预警
             </p>
@@ -458,7 +458,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
           </div>
           <div>
             <label class="label-text">封面文件（可选）</label>
-            <input type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-full file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent" @change="uploadCover" />
+            <input type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
             <p v-if="bookForm.image" class="text-[11px] text-muted mt-1">当前封面：{{ bookForm.image }}</p>
           </div>
           <div class="flex gap-2">
@@ -471,7 +471,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
           <div v-for="book in books" :key="book.id" class="card-surface p-4 flex items-center gap-4">
             <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
               <img v-if="coverUrl(book.image)" :src="coverUrl(book.image)" :alt="book.name" class="w-full h-full object-cover" />
-              <div v-else class="w-full h-full flex items-center justify-center font-display text-accent text-sm">书</div>
+              <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted text-sm">书</div>
             </div>
             <div class="flex-1 min-w-0">
               <p class="font-display font-semibold text-sm truncate">{{ book.name }}</p>
@@ -480,10 +480,10 @@ const filteredOrders = computed(() => orders.value.filter(o =>
                 <StockBadge :stock="book.stock" />
               </div>
             </div>
-            <span class="font-display text-accent font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
+            <span class="font-display text-ink font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
             <div class="flex gap-2">
-              <button @click="editBook(book)" class="text-xs text-muted hover:text-accent">编辑</button>
-              <button @click="removeBook(book.id)" class="text-xs text-muted hover:text-red-500">删除</button>
+              <button @click="editBook(book)" class="text-xs text-muted hover:text-accent-muted">编辑</button>
+              <button @click="removeBook(book.id)" class="text-xs text-muted hover:text-accent-muted">删除</button>
             </div>
           </div>
         </div>
@@ -499,10 +499,10 @@ const filteredOrders = computed(() => orders.value.filter(o =>
             </p>
           </div>
           <div class="flex flex-wrap gap-2 text-xs shrink-0">
-            <span class="rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 px-3 py-1">缺货 {{ stockAlerts?.outOfStockCount ?? 0 }}</span>
-            <span class="rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-3 py-1">低库存 {{ stockAlerts?.lowStockCount ?? 0 }}</span>
-            <span class="rounded-full bg-surface border border-line text-muted px-3 py-1">库存未知 {{ stockAlerts?.unknownCount ?? 0 }}</span>
-            <span class="rounded-full bg-accent-soft text-accent px-3 py-1">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
+            <span class="rounded-full bg-camel/20 text-ink px-3 py-1">缺货 {{ stockAlerts?.outOfStockCount ?? 0 }}</span>
+            <span class="rounded-full bg-accent-muted/10 text-accent-muted px-3 py-1">低库存 {{ stockAlerts?.lowStockCount ?? 0 }}</span>
+            <span class="rounded-full bg-transparent border border-line text-muted px-3 py-1">库存未知 {{ stockAlerts?.unknownCount ?? 0 }}</span>
+            <span class="rounded-full bg-canvas text-accent-muted px-3 py-1">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
           </div>
         </div>
 
@@ -510,13 +510,13 @@ const filteredOrders = computed(() => orders.value.filter(o =>
           <div v-for="book in stockAlerts?.items ?? []" :key="book.id" class="card-surface p-4 flex flex-col sm:flex-row sm:items-center gap-4">
             <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
               <img v-if="coverUrl(book.image)" :src="coverUrl(book.image)" :alt="book.name" class="w-full h-full object-cover" />
-              <div v-else class="w-full h-full flex items-center justify-center font-display text-accent text-sm">书</div>
+              <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted text-sm">书</div>
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <p class="font-display font-semibold text-sm break-words">{{ book.name }}</p>
                 <span class="rounded-full px-2.5 py-0.5 text-[11px] shrink-0"
-                  :class="book.stock === 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'">
+                  :class="book.stock === 0 ? 'bg-camel/25 text-ink' : 'bg-accent-muted/10 text-accent-muted'">
                   {{ book.stock === 0 ? '缺货' : '低库存' }}
                 </span>
               </div>
@@ -587,17 +587,17 @@ const filteredOrders = computed(() => orders.value.filter(o =>
           <div v-for="order in filteredOrders" :key="order.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-center gap-4">
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-3">
-                <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent truncate">{{ order.id }}</RouterLink>
+                <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent-muted truncate">{{ order.id }}</RouterLink>
                 <span class="rounded-full px-2.5 py-0.5 text-[11px] shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">{{ orderStatusLabel(order) }}</span>
               </div>
               <p class="text-xs text-muted mt-2">{{ order.username }} · {{ new Date(order.ordertime).toLocaleString('zh-CN') }} · {{ order.items.length }} 种图书</p>
               <p class="text-xs text-muted mt-1 truncate">{{ order.items.map(i => `《${i.bookName}》×${i.quantity}`).join('、') }}</p>
-              <p v-if="orderEffectiveStatus(order) === 'CANCELLED'" class="text-[11px] text-rose-600 dark:text-rose-400 mt-1.5">
+              <p v-if="orderEffectiveStatus(order) === 'CANCELLED'" class="text-[11px] text-accent-muted mt-1.5">
                 已取消订单（库存已回补），不能再发货<template v-if="order.cancelledAt"> · 取消时间 {{ new Date(order.cancelledAt).toLocaleString('zh-CN') }}</template>
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-4">
-              <span class="font-display text-lg font-semibold text-accent">¥{{ formatPrice(order.price) }}</span>
+              <span class="font-display text-lg font-semibold text-ink">¥{{ formatPrice(order.price) }}</span>
               <button v-if="orderEffectiveStatus(order) === 'PENDING'" @click="confirmOrder(order.id)" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
             </div>
           </div>
@@ -628,7 +628,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
               <input v-model.number="faqForm.sortOrder" type="number" class="input-field" />
             </div>
             <label class="flex items-center gap-2 pb-3 text-sm cursor-pointer">
-              <input v-model="faqForm.enabled" type="checkbox" class="accent-accent h-4 w-4" />
+              <input v-model="faqForm.enabled" type="checkbox" class="accent-primary h-4 w-4" />
               <span>启用参与检索</span>
             </label>
           </div>
@@ -644,7 +644,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <p class="font-display font-semibold text-sm">{{ faq.question }}</p>
-                <span class="rounded-full px-2.5 py-0.5 text-[11px]" :class="faq.enabled ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-surface border border-line text-muted'">{{ faq.enabled ? '启用中' : '已停用' }}</span>
+                <span class="rounded-full px-2.5 py-0.5 text-[11px]" :class="faq.enabled ? 'bg-accent-soft text-accent-muted border border-accent-muted/30' : 'bg-transparent border border-line text-muted'">{{ faq.enabled ? '启用中' : '已停用' }}</span>
                 <span class="text-[10px] text-muted font-mono">#{{ faq.sortOrder }}</span>
               </div>
               <p class="text-xs text-muted mt-2 whitespace-pre-line">{{ faq.answer }}</p>
@@ -653,12 +653,12 @@ const filteredOrders = computed(() => orders.value.filter(o =>
             <div class="flex items-center gap-3 shrink-0">
               <button type="button" @click="toggleFaq(faq)" :aria-label="faq.enabled ? '停用此 FAQ' : '启用此 FAQ'"
                 class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
-                :class="faq.enabled ? 'bg-accent' : 'bg-line'">
-                <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition"
+                :class="faq.enabled ? 'bg-primary' : 'bg-camel/60'">
+                <span class="inline-block h-4 w-4 transform rounded-full bg-on-primary transition"
                   :class="faq.enabled ? 'translate-x-6' : 'translate-x-1'"></span>
               </button>
-              <button @click="editFaq(faq)" class="text-xs text-muted hover:text-accent">编辑</button>
-              <button @click="removeFaq(faq)" class="text-xs text-muted hover:text-red-500">删除</button>
+              <button @click="editFaq(faq)" class="text-xs text-muted hover:text-accent-muted">编辑</button>
+              <button @click="removeFaq(faq)" class="text-xs text-muted hover:text-accent-muted">删除</button>
             </div>
           </div>
           <p v-if="!faqs.length" class="text-sm text-muted text-center py-10">暂无常见问题，可在左侧新增</p>
@@ -696,7 +696,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
                 <td class="px-4 py-3 text-xs text-muted whitespace-nowrap">{{ formatAuditTime(log.createdAt) }}</td>
                 <td class="px-4 py-3 text-xs">{{ log.adminUsername }}</td>
                 <td class="px-4 py-3">
-                  <span class="rounded-full bg-accent-soft text-accent px-2.5 py-0.5 text-[11px]">{{ auditActionLabel(log.action) }}</span>
+                  <span class="rounded-full bg-canvas text-accent-muted px-2.5 py-0.5 text-[11px]">{{ auditActionLabel(log.action) }}</span>
                 </td>
                 <td class="px-4 py-3 text-[11px] text-muted font-mono whitespace-nowrap" :title="log.targetId || ''">{{ auditTargetLabel(log.targetType, log.targetId) }}</td>
                 <td class="px-4 py-3 text-xs text-ink">{{ log.summary }}</td>

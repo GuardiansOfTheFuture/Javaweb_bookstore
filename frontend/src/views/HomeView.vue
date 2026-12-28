@@ -243,21 +243,21 @@ function changePage(p: number) {
     <template v-if="!isFiltering">
       <HeroCarousel :slides="heroSlides" @select-category="goCategory">
         <template #fallback>
-          <section class="relative min-h-[400px] flex items-center overflow-hidden rounded-3xl border border-line/70 bg-surface px-6 py-10 sm:px-12 sm:py-14 shadow-soft">
-            <div class="absolute -right-20 -top-24 w-80 h-80 rounded-full bg-accent-soft/70 blur-3xl"></div>
-            <div class="absolute -left-24 bottom-0 w-64 h-64 rounded-full bg-accent-soft/40 blur-3xl"></div>
+          <section class="relative min-h-[400px] flex items-center overflow-hidden rounded-lg border border-line bg-surface px-6 py-10 sm:px-12 sm:py-14">
+            <div class="absolute -right-20 -top-24 w-80 h-80 rounded-full bg-camel/15 blur-3xl"></div>
+            <div class="absolute -left-24 bottom-0 w-64 h-64 rounded-full bg-camel/10 blur-3xl"></div>
             <div class="relative max-w-2xl">
-              <span class="inline-flex items-center gap-2 rounded-full bg-accent-soft px-3.5 py-1 text-xs font-medium text-accent">
+              <span class="inline-flex items-center gap-2 rounded-full border border-line bg-canvas px-3.5 py-1 text-xs font-medium tracking-widest text-accent-muted">
                 知识库 + AI 荐书
               </span>
               <h1 class="mt-5 font-display text-4xl sm:text-5xl font-semibold tracking-tight leading-tight">
-                把好书，<span class="text-accent">带回家</span>
+                把好书，<span class="text-accent-muted">带回家</span>
               </h1>
               <p class="mt-4 text-sm sm:text-base text-muted leading-relaxed max-w-lg">
                 按分类慢慢逛，或直接搜索书名、作者。右下角的 AI 助手会先查书店知识库再作答，查不到的绝不瞎编。
               </p>
-              <form class="mt-7 flex gap-2 max-w-lg" @submit.prevent="submitSearch">
-                <input v-model="query" type="search" placeholder="试试「算法」「人工智能」「三体」…" class="input-field !rounded-full !py-3 shadow-soft" />
+              <form class="mt-7 flex flex-col sm:flex-row gap-2.5 max-w-lg" @submit.prevent="submitSearch">
+                <input v-model="query" type="search" placeholder="试试「算法」「人工智能」「三体」…" class="input-field flex-1 min-w-0" />
                 <button type="submit" class="btn-primary !px-6 shrink-0">搜索</button>
               </form>
             </div>
@@ -268,7 +268,7 @@ function changePage(p: number) {
       <!-- 轮播在架时的常驻搜索入口（回退静态 Hero 自带搜索框，不重复渲染） -->
       <section v-if="heroSlides.length" class="mt-5 card-surface px-4 py-3.5 sm:px-6 sm:py-4">
         <form class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3" @submit.prevent="submitSearch">
-          <div class="flex items-center gap-2 shrink-0 text-xs font-medium text-muted sm:pr-3 sm:border-r border-line">
+          <div class="flex items-center gap-2 shrink-0 text-xs font-medium tracking-widest text-muted sm:pr-4 sm:border-r border-line">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <line x1="20" y1="20" x2="16.5" y2="16.5" />
@@ -276,7 +276,7 @@ function changePage(p: number) {
             <span>找一本书</span>
           </div>
           <label for="hero-search-input" class="sr-only">搜索书名、作者或关键词</label>
-          <input id="hero-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词，如「算法」「三体」…" class="input-field !rounded-full !py-2.5 flex-1 min-w-0" />
+          <input id="hero-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词，如「算法」「三体」…" class="input-field !py-2.5 flex-1 min-w-0" />
           <button type="submit" class="btn-primary !py-2.5 shrink-0">搜索</button>
         </form>
       </section>
@@ -285,8 +285,8 @@ function changePage(p: number) {
       <section v-if="categories.length" class="mt-12 sm:mt-16">
         <div class="flex items-end justify-between gap-4 mb-5">
           <div>
-            <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Browse by Category</p>
-            <h2 class="font-display text-2xl sm:text-3xl font-semibold mt-1">按分类，慢慢逛</h2>
+            <p class="eyebrow">Browse by Category</p>
+            <h2 class="font-display text-2xl sm:text-3xl font-semibold mt-2">按分类，慢慢逛</h2>
           </div>
           <span class="hidden sm:inline text-xs text-muted">共 {{ categories.length }} 个分类</span>
         </div>
@@ -295,10 +295,10 @@ function changePage(p: number) {
             v-for="(cat, idx) in categories"
             :key="cat.id"
             type="button"
-            class="group card-surface p-4 sm:p-5 flex items-center gap-3.5 text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:border-accent/40"
+            class="group card-surface p-4 sm:p-5 flex items-center gap-3.5 text-left transition-all duration-300 hover:border-accent-muted/50"
             @click="goCategory(cat.id)"
           >
-            <span class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-accent-soft text-accent flex items-center justify-center shrink-0 transition-colors group-hover:bg-accent group-hover:text-white" aria-hidden="true">
+            <span class="w-12 h-12 sm:w-14 sm:h-14 rounded-full border border-line bg-canvas text-accent-muted flex items-center justify-center shrink-0 transition-colors group-hover:bg-primary group-hover:border-primary group-hover:text-on-primary" aria-hidden="true">
               <svg v-if="idx % 4 === 0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
                 <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
@@ -317,7 +317,7 @@ function changePage(p: number) {
               </svg>
             </span>
             <span class="min-w-0">
-              <span class="block font-display font-semibold text-sm sm:text-base truncate group-hover:text-accent transition-colors">{{ cat.name }}</span>
+              <span class="block font-display font-semibold text-sm sm:text-base truncate group-hover:text-accent-muted transition-colors">{{ cat.name }}</span>
               <span v-if="categoryCounts[cat.id] !== undefined" class="block text-xs text-muted mt-0.5">{{ categoryCounts[cat.id] }} 本书</span>
               <span v-else class="block text-xs text-muted mt-0.5">进入分类 →</span>
             </span>
@@ -326,24 +326,24 @@ function changePage(p: number) {
       </section>
 
       <!-- 高评分榜（全无真实评价时自动改为「编辑推荐」口径，不编造分数） -->
-      <section v-if="rankBooks.length" class="mt-12 sm:mt-16 rounded-3xl bg-[#1f3b32] text-[#f6f2ea] p-6 sm:p-10 shadow-soft relative overflow-hidden">
-        <div class="pointer-events-none absolute -right-24 -bottom-24 w-80 h-80 rounded-full border border-white/10"></div>
+      <section v-if="rankBooks.length" class="mt-12 sm:mt-16 rounded-lg bg-primary text-on-primary p-6 sm:p-10 border border-accent/25 relative overflow-hidden">
+        <div class="pointer-events-none absolute -right-24 -bottom-24 w-80 h-80 rounded-full border border-accent/15"></div>
         <div class="relative grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div class="lg:col-span-4 min-w-0">
-            <p class="text-[11px] uppercase tracking-[0.24em] text-[#d7b79a]">
+            <p class="dark-section-eyebrow">
               {{ rankMode === 'rating' ? 'Top Rated Shelf' : 'Editors’ Picks' }}
             </p>
-            <h2 class="mt-3 font-display text-3xl sm:text-4xl font-semibold leading-tight">
+            <h2 class="mt-3 font-display text-3xl sm:text-4xl font-semibold leading-tight text-on-primary">
               {{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}
             </h2>
-            <p class="mt-4 text-xs sm:text-sm text-[#f6f2ea]/70 leading-relaxed max-w-sm">
+            <p class="mt-4 text-xs sm:text-sm text-on-primary/80 leading-relaxed max-w-sm">
               {{ rankMode === 'rating'
                 ? '只收录已有真实读者评价的图书，按后端真实平均分排序展示，分数与评价条数实时来自接口。'
                 : '当前书目还没有读者评价，暂不展示分数；以下为按真实评价热度整理的候选与店内书目。' }}
             </p>
             <button
               type="button"
-              class="mt-6 inline-flex items-center gap-2 rounded-full border border-white/25 px-4 py-2 text-xs text-[#f6f2ea] transition hover:bg-white/10"
+              class="mt-6 inline-flex items-center gap-2 rounded-md border border-accent/40 px-4 py-2 text-xs text-on-primary transition hover:border-accent hover:bg-on-primary/5"
               @click="changeFilters({ sort: rankMode === 'rating' ? 'ratingDesc' : 'reviewCountDesc' })"
             >
               在全部书目中按此排序
@@ -351,28 +351,28 @@ function changePage(p: number) {
             </button>
           </div>
 
-          <ol class="lg:col-span-8 divide-y divide-white/10 min-w-0">
+          <ol class="lg:col-span-8 divide-y divide-accent/15 min-w-0">
             <li v-for="(book, i) in rankBooks" :key="book.id">
               <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3.5 sm:gap-5 py-3.5 first:pt-0 last:pb-0">
-                <span class="font-display text-2xl sm:text-3xl font-semibold text-[#d7b79a]/80 w-9 shrink-0 tabular-nums">
+                <span class="font-display text-2xl sm:text-3xl font-semibold text-accent w-9 shrink-0 tabular-nums">
                   {{ String(i + 1).padStart(2, '0') }}
                 </span>
                 <div class="w-12 sm:w-14 shrink-0">
                   <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
                 </div>
                 <div class="flex-1 min-w-0">
-                  <p class="font-display text-base sm:text-lg font-semibold truncate group-hover:text-[#e8c49a] transition-colors">{{ book.name }}</p>
-                  <p class="text-xs text-[#f6f2ea]/65 mt-0.5 truncate">{{ book.author }}<span v-if="book.categoryName"> · {{ book.categoryName }}</span></p>
+                  <p class="font-display text-base sm:text-lg font-semibold truncate group-hover:text-accent transition-colors">{{ book.name }}</p>
+                  <p class="text-xs text-on-primary/75 mt-0.5 truncate">{{ book.author }}<span v-if="book.categoryName"> · {{ book.categoryName }}</span></p>
                 </div>
                 <div class="text-right shrink-0">
-                  <div v-if="rankMode === 'rating' && book.averageRating !== null" class="inline-flex items-center gap-1 text-xs sm:text-sm text-[#f3d9a4] font-semibold tabular-nums">
+                  <div v-if="rankMode === 'rating' && book.averageRating !== null" class="inline-flex items-center gap-1 text-xs sm:text-sm text-accent font-semibold tabular-nums">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
                     </svg>
                     {{ book.averageRating.toFixed(1) }}
-                    <span class="hidden sm:inline font-normal text-[#f6f2ea]/60 ml-1">（{{ book.reviewCount }} 条）</span>
+                    <span class="hidden sm:inline font-normal text-on-primary/75 ml-1">（{{ book.reviewCount }} 条）</span>
                   </div>
-                  <p class="text-xs sm:text-sm text-[#f6f2ea]/85 mt-0.5 tabular-nums">¥{{ formatPrice(book.price) }}</p>
+                  <p class="text-xs sm:text-sm text-on-primary mt-0.5 tabular-nums">¥{{ formatPrice(book.price) }}</p>
                 </div>
               </RouterLink>
             </li>
@@ -384,7 +384,7 @@ function changePage(p: number) {
       <section v-if="editorBooks.length" class="mt-12 sm:mt-16">
         <div class="flex items-end justify-between gap-4 mb-5">
           <div>
-            <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Handpicked Shelf</p>
+            <p class="eyebrow">Handpicked Shelf</p>
             <h2 class="font-display text-2xl sm:text-3xl font-semibold mt-1">编辑推荐 · 热门书单</h2>
           </div>
           <span class="text-xs text-muted shrink-0">左右滑动浏览 →</span>
@@ -400,14 +400,14 @@ function changePage(p: number) {
       <section v-if="topics.length" class="mt-12 sm:mt-16">
         <div class="flex items-end justify-between gap-4 mb-6">
           <div>
-            <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Category Features</p>
+            <p class="eyebrow">Category Features</p>
             <h2 class="font-display text-2xl sm:text-3xl font-semibold mt-1">主题书架</h2>
           </div>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <article v-for="topic in topics" :key="topic.category.id" class="card-surface p-5 sm:p-6 flex flex-col overflow-hidden">
             <div class="flex items-baseline justify-between gap-2">
-              <p class="text-[11px] uppercase tracking-[0.2em] text-accent">专题分类</p>
+              <p class="eyebrow">专题分类</p>
               <span class="text-[11px] text-muted">共 {{ topic.total }} 本</span>
             </div>
             <h3 class="mt-2 font-display text-xl sm:text-2xl font-semibold">{{ topic.category.name }}</h3>
@@ -434,7 +434,7 @@ function changePage(p: number) {
             <div class="mt-auto pt-5">
               <button
                 type="button"
-                class="w-full rounded-full bg-accent-soft text-accent px-4 py-2.5 text-xs sm:text-sm font-medium transition hover:bg-accent hover:text-white"
+                class="btn-wine-line w-full !py-2.5"
                 @click="goCategory(topic.category.id)"
               >
                 查看全部「{{ topic.category.name }}」 →
@@ -446,8 +446,8 @@ function changePage(p: number) {
 
       <!-- 服务说明条：只陈述当前已上线的真实功能，不写运费/包邮/退换承诺 -->
       <section class="mt-12 sm:mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div v-for="item in serviceItems" :key="item.tag" class="rounded-2xl border border-line/80 bg-surface/70 px-5 py-4">
-          <span class="inline-block rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-medium text-accent">{{ item.tag }}</span>
+        <div v-for="item in serviceItems" :key="item.tag" class="rounded-lg border border-line bg-surface px-5 py-5">
+          <span class="inline-block rounded-sm bg-canvas px-2 py-0.5 text-[10px] font-medium tracking-widest text-accent-muted">{{ item.tag }}</span>
           <h3 class="mt-2.5 font-display text-base font-semibold">{{ item.title }}</h3>
           <p class="mt-1.5 text-xs text-muted leading-relaxed">{{ item.desc }}</p>
         </div>
@@ -458,14 +458,14 @@ function changePage(p: number) {
     <section v-else class="card-surface p-4 sm:p-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
-          <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Search & Filter</p>
-          <h1 class="font-display text-xl sm:text-2xl font-semibold mt-0.5">搜索与分类筛选</h1>
+          <p class="eyebrow">Search & Filter</p>
+          <h1 class="font-display text-xl sm:text-2xl font-semibold mt-1.5">搜索与分类筛选</h1>
         </div>
         <button type="button" class="btn-ghost !py-2 !px-4 text-xs self-start sm:self-auto" @click="clearFilters">返回完整首页</button>
       </div>
       <form class="flex flex-col sm:flex-row gap-2.5" @submit.prevent="submitSearch">
         <label for="filter-search-input" class="sr-only">搜索书名、作者或关键词</label>
-        <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field !rounded-full flex-1 min-w-0" />
+        <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field flex-1 min-w-0" />
         <button type="submit" class="btn-primary shrink-0">搜索</button>
       </form>
     </section>
@@ -473,7 +473,7 @@ function changePage(p: number) {
     <section id="catalog" class="mt-12 sm:mt-16 scroll-mt-24">
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
-          <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Curated Shelf</p>
+          <p class="eyebrow">Curated Shelf</p>
           <h2 class="font-display text-2xl sm:text-3xl font-semibold mt-1">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : '全部书目' }}</h2>
         </div>
         <span v-if="result" class="text-xs text-muted">共 {{ result.totalElements }} 本</span>

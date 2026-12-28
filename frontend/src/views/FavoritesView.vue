@@ -24,7 +24,7 @@ function favoritedAtText(value: string): string {
 
 <template>
   <div>
-    <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Wishlist</p>
+    <p class="eyebrow">Wishlist</p>
     <div class="flex items-end justify-between gap-4 mt-2">
       <h1 class="font-display text-3xl sm:text-4xl font-semibold">我的收藏</h1>
       <span v-if="!favorites.loading" class="text-xs text-muted shrink-0">共 {{ favorites.count }} 本</span>
@@ -53,14 +53,14 @@ function favoritedAtText(value: string): string {
           <span class="text-[11px] text-muted">{{ favoritedAtText(f.favoritedAt) ? `收藏于 ${favoritedAtText(f.favoritedAt)}` : '已收藏' }}</span>
           <button
             type="button"
-            class="text-xs text-muted hover:text-rose-500 transition"
+            class="text-xs text-muted hover:text-accent-muted transition"
             :aria-label="`取消收藏《${f.book.name}》`"
             @click="cancel(f.book)"
           >
             取消收藏
           </button>
         </div>
-        <p v-if="f.book.stock === 0" class="text-[11px] text-amber-700 dark:text-amber-400 px-1 leading-relaxed">
+        <p v-if="f.book.stock === 0" class="text-[11px] text-accent-muted px-1 leading-relaxed">
           《{{ f.book.name }}》暂时缺货，暂时无法加入购物车，等补货后再来。
         </p>
       </div>

@@ -122,14 +122,14 @@ async function removeMine() {
 
 <template>
   <section class="mt-14 sm:mt-16 animate-in" aria-labelledby="reviews-heading">
-    <p class="text-[11px] uppercase tracking-[0.22em] text-accent font-medium">Reader reviews</p>
+    <p class="eyebrow">Reader reviews</p>
     <h2 id="reviews-heading" class="font-display text-2xl sm:text-3xl font-semibold mt-2">读者评价</h2>
     <p class="text-sm text-muted mt-2 leading-relaxed">评分来自登录用户的真实评价，一人一书只保留一条，可随时修改或删除。</p>
 
     <!-- 汇总：平均分大字 + 星级 + 真实条数；无评价时不编造 0 分 -->
     <div class="card-surface mt-6 p-5 sm:p-7 flex flex-wrap items-center gap-x-8 gap-y-5">
       <div class="flex items-baseline gap-1">
-        <span class="font-display text-5xl sm:text-6xl font-semibold text-accent tabular-nums">{{ averageText }}</span>
+        <span class="font-display text-5xl sm:text-6xl font-semibold text-ink tabular-nums">{{ averageText }}</span>
         <span class="text-xs text-muted">/ 5.0</span>
       </div>
       <div class="space-y-2">
@@ -179,7 +179,7 @@ async function removeMine() {
             <button type="button" class="btn-primary" :disabled="busy" @click="submit">
               {{ busy ? '提交中…' : myReview ? '修改评价' : '发表评价' }}
             </button>
-            <button v-if="myReview" type="button" class="text-xs text-muted hover:text-rose-500 transition disabled:opacity-50"
+            <button v-if="myReview" type="button" class="text-xs text-muted hover:text-accent-muted transition disabled:opacity-50"
               :disabled="busy" @click="removeMine">
               删除我的评价
             </button>
@@ -209,7 +209,7 @@ async function removeMine() {
         <li v-for="r in reviews" :key="r.id" class="card-surface p-5 animate-in">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-3">
-              <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-accent-soft text-accent text-xs font-medium">
+              <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-canvas text-accent-muted text-xs font-medium">
                 {{ r.username.slice(0, 1).toUpperCase() }}
               </span>
               <span class="text-sm font-medium">{{ r.username }}</span>

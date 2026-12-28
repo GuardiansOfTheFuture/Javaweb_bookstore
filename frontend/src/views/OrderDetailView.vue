@@ -102,7 +102,7 @@ watch(() => route.params.id, load)
 
 <template>
   <div>
-    <RouterLink to="/orders" class="text-xs text-muted hover:text-accent transition">← 返回我的订单</RouterLink>
+    <RouterLink to="/orders" class="text-xs text-muted hover:text-accent-muted transition">← 返回我的订单</RouterLink>
 
     <div v-if="loading" class="mt-8 space-y-4">
       <div class="skeleton h-24 rounded-2xl"></div>
@@ -116,7 +116,7 @@ watch(() => route.params.id, load)
     <div v-else class="mt-8 space-y-6 animate-in">
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
-          <p class="text-[11px] uppercase tracking-[0.2em] text-accent font-medium">Order Detail</p>
+          <p class="eyebrow">Order Detail</p>
           <h1 class="font-display text-2xl font-semibold mt-2">订单明细</h1>
           <p class="text-xs text-muted mt-2 break-all">订单号 {{ order.id }}</p>
           <p class="text-xs text-muted mt-1">下单时间 {{ formatDateTime(order.ordertime) }} · 账号 {{ order.username }}</p>
@@ -125,14 +125,14 @@ watch(() => route.params.id, load)
           <span class="rounded-full px-3 py-1 text-xs font-medium" :class="orderBadgeClass(currentStatus)">
             {{ orderStatusLabel(order) }}
           </span>
-          <p class="font-display text-3xl font-semibold text-accent mt-3">¥{{ formatPrice(order.price) }}</p>
+          <p class="font-display text-3xl font-semibold text-ink mt-3">¥{{ formatPrice(order.price) }}</p>
           <div class="mt-4 flex flex-wrap sm:justify-end gap-2">
             <button
               v-if="currentStatus === 'PENDING'"
               type="button"
               :disabled="acting"
               @click="cancelCurrentOrder"
-              class="rounded-full border border-rose-500/40 text-rose-600 dark:text-rose-400 px-4 py-2 text-xs font-medium hover:bg-rose-500/10 transition disabled:opacity-50"
+              class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50"
             >{{ acting ? '处理中…' : '取消订单' }}</button>
             <button
               v-if="currentStatus === 'SHIPPED'"
@@ -145,7 +145,7 @@ watch(() => route.params.id, load)
         </div>
       </div>
 
-      <p v-if="actionError" class="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-5 py-3 text-sm text-rose-600 dark:text-rose-400 break-words">
+      <p v-if="actionError" class="rounded-md border border-accent-muted/30 bg-accent-muted/10 px-5 py-3 text-sm text-accent-muted break-words">
         {{ actionError }}
       </p>
 
@@ -153,7 +153,7 @@ watch(() => route.params.id, load)
       <div class="card-surface p-6 sm:p-8">
         <h2 class="font-display text-lg font-semibold">订单进度</h2>
 
-        <div v-if="currentStatus === 'CANCELLED'" class="mt-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 p-5">
+        <div v-if="currentStatus === 'CANCELLED'" class="mt-4 rounded-md bg-camel/15 border border-camel/50 p-5">
           <div class="flex flex-wrap items-center gap-3">
             <span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium" :class="orderBadgeClass('CANCELLED')">已取消</span>
             <span v-if="order.cancelledAt" class="text-xs text-muted">取消时间 {{ formatDateTime(order.cancelledAt) }}</span>
@@ -165,17 +165,15 @@ watch(() => route.params.id, load)
 
         <div v-else class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div v-for="(step, i) in normalSteps" :key="step.key"
-            class="rounded-2xl border p-4 transition"
+            class="rounded-md border p-4 transition"
             :class="i <= activeStepIndex
-              ? 'border-accent/40 bg-accent-soft/50'
+              ? 'border-accent-muted/40 bg-canvas/60'
               : 'border-line bg-transparent opacity-60'">
             <div class="flex items-center gap-2.5">
               <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-                :class="i < activeStepIndex
-                  ? 'bg-emerald-500 text-white'
-                  : i === activeStepIndex
-                    ? 'bg-accent text-white'
-                    : 'bg-line text-muted'">
+                :class="i <= activeStepIndex
+                  ? 'bg-primary text-on-primary'
+                  : 'bg-line text-muted'">
                 {{ i < activeStepIndex ? '✓' : i + 1 }}
               </span>
               <span class="font-display font-semibold text-sm">{{ step.title }}</span>
@@ -214,16 +212,16 @@ watch(() => route.params.id, load)
 
       <div class="card-surface divide-y divide-line">
         <div v-for="item in order.items" :key="item.id" class="p-5 flex gap-4 items-center">
-          <div class="w-14 h-[4.6rem] rounded-lg overflow-hidden bg-accent-soft shrink-0">
+          <div class="w-14 h-[4.6rem] rounded-md overflow-hidden bg-canvas shrink-0">
             <img v-if="coverUrl(item.image)" :src="coverUrl(item.image)" :alt="item.bookName" class="w-full h-full object-cover" />
-            <div v-else class="w-full h-full flex items-center justify-center font-display text-accent">书</div>
+            <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted">书</div>
           </div>
           <div class="flex-1 min-w-0">
-            <RouterLink v-if="item.bookId" :to="`/books/${item.bookId}`" class="font-display font-medium hover:text-accent transition truncate block">{{ item.bookName }}</RouterLink>
+            <RouterLink v-if="item.bookId" :to="`/books/${item.bookId}`" class="font-display font-medium hover:text-accent-muted transition truncate block">{{ item.bookName }}</RouterLink>
             <p v-else class="font-display font-medium truncate">{{ item.bookName }}</p>
             <p class="text-xs text-muted mt-1">{{ item.author }} · ¥{{ formatPrice(item.unitPrice) }} × {{ item.quantity }}</p>
           </div>
-          <p class="font-display font-semibold text-accent shrink-0">¥{{ formatPrice(item.subtotal) }}</p>
+          <p class="font-display font-semibold text-ink shrink-0">¥{{ formatPrice(item.subtotal) }}</p>
         </div>
       </div>
 

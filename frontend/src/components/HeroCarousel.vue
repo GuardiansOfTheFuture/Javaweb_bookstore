@@ -22,8 +22,8 @@ const reducedMotion = ref(false)
 const isPaused = computed(() =>
   isHovered.value || isFocused.value || isTouching.value || reducedMotion.value)
 
-// 低饱和深绿 / 墨色系大色块，浅色与深色主题下都衬浅色文字
-const palettes = ['#1f3b32', '#243c37', '#263842', '#2d4437', '#1e332e']
+// 酒红书房：深酒红梅子 #3D1E2A 与深色段落 #2E1A22 交替，奶油白字与黄铜金细线眉题
+const palettes = ['#3D1E2A', '#2E1A22']
 function paletteAt(index: number) {
   return palettes[index % palettes.length]
 }
@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="slides.length" class="relative">
     <section
-      class="relative rounded-3xl overflow-hidden shadow-soft outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
+      class="relative rounded-lg overflow-hidden border border-primary-deep/20 outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
       role="region"
       aria-roledescription="carousel"
       aria-label="精选图书与分类轮播"
@@ -198,45 +198,45 @@ onBeforeUnmount(() => {
             :aria-hidden="index !== activeIndex"
             @click="onSlideClick(slide, $event)"
           >
-            <!-- 背景装饰圆与细线，营造纸感杂志层次 -->
-            <div class="pointer-events-none absolute -right-20 -top-24 w-80 h-80 rounded-full border border-white/10"></div>
-            <div class="pointer-events-none absolute -right-8 -top-12 w-56 h-56 rounded-full bg-white/[0.04]"></div>
-            <div class="pointer-events-none absolute left-0 top-0 h-1 w-24 bg-[#c98a5b]"></div>
+            <!-- 背景装饰圆与细线：奶油白极浅弧线 + 黄铜金细线 -->
+            <div class="pointer-events-none absolute -right-20 -top-24 w-80 h-80 rounded-full border border-on-primary/10"></div>
+            <div class="pointer-events-none absolute -right-8 -top-12 w-56 h-56 rounded-full bg-on-primary/[0.03]"></div>
+            <div class="pointer-events-none absolute left-0 top-0 h-px w-28 bg-accent"></div>
 
             <!-- 图书主视觉 slide -->
             <div
               v-if="slide.kind === 'book'"
               class="relative h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-8 px-6 sm:px-12 pt-7 pb-16"
             >
-              <div class="min-w-0 text-[#f6f2ea]">
-                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-[#d7b79a]">
-                  <span class="inline-block w-5 h-px bg-[#d7b79a]"></span>
+              <div class="min-w-0 text-on-primary">
+                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent">
+                  <span class="inline-block w-5 h-px bg-accent"></span>
                   {{ slide.book.categoryName || '馆藏精选' }}
                 </span>
                 <h2 class="mt-3 font-display text-2xl sm:text-4xl lg:text-[2.55rem] font-semibold leading-tight line-clamp-2 break-words">
                   {{ slide.book.name }}
                 </h2>
-                <p class="mt-2.5 text-sm text-[#f6f2ea]/75 truncate">{{ slide.book.author }}</p>
+                <p class="mt-2.5 text-sm text-on-primary/80 truncate">{{ slide.book.author }}</p>
                 <!-- 固定高度评分行：averageRating 为 null 时完全不显示评分，绝不编造 -->
                 <div class="h-6 mt-2 flex items-center">
                   <span
                     v-if="hasRating(slide.book)"
-                    class="inline-flex items-center gap-1.5 text-xs text-[#f3d9a4]"
+                    class="inline-flex items-center gap-1.5 text-xs text-accent"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
                     </svg>
                     <span class="font-semibold tabular-nums">{{ slide.book.averageRating?.toFixed(1) }}</span>
-                    <span v-if="slide.book.reviewCount > 0" class="text-[#f6f2ea]/70">（{{ slide.book.reviewCount }} 条评价）</span>
+                    <span v-if="slide.book.reviewCount > 0" class="text-on-primary/75">（{{ slide.book.reviewCount }} 条评价）</span>
                   </span>
                 </div>
-                <p class="mt-2 font-display text-2xl font-semibold text-[#f6f2ea]">
-                  <span class="text-sm font-normal opacity-75 mr-0.5">¥</span>{{ formatPrice(slide.book.price) }}
+                <p class="mt-2 font-display text-2xl font-semibold text-on-primary">
+                  <span class="text-sm font-normal opacity-80 mr-0.5">¥</span>{{ formatPrice(slide.book.price) }}
                 </p>
                 <div class="mt-4 flex flex-wrap items-center gap-3">
                   <RouterLink
                     :to="`/books/${slide.book.id}`"
-                    class="inline-flex items-center gap-2 rounded-full bg-[#f6f2ea] px-5 py-2.5 text-xs sm:text-sm font-medium text-[#1f3b32] transition hover:bg-white"
+                    class="inline-flex items-center gap-2 rounded-md bg-on-primary px-5 py-2.5 text-xs sm:text-sm font-medium tracking-wide text-primary transition hover:bg-white"
                     :tabindex="index === activeIndex ? 0 : -1"
                   >
                     查看这本书
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
                   <button
                     v-if="slide.book.categoryId"
                     type="button"
-                    class="rounded-full border border-white/25 px-4 py-2 text-xs text-[#f6f2ea]/90 transition hover:bg-white/10"
+                    class="rounded-md border border-accent/40 px-4 py-2 text-xs text-on-primary transition hover:border-accent hover:bg-on-primary/5"
                     :tabindex="index === activeIndex ? 0 : -1"
                     @click.stop="emit('selectCategory', slide.book.categoryId!)"
                   >
@@ -256,7 +256,7 @@ onBeforeUnmount(() => {
 
               <div class="relative flex items-center justify-center sm:justify-end h-full min-h-0">
                 <div class="relative w-32 sm:w-44 lg:w-48 max-w-full">
-                  <div class="absolute -inset-3 rounded-2xl border border-white/15 rotate-3 pointer-events-none"></div>
+                  <div class="absolute -inset-3 rounded-md border border-accent/30 rotate-3 pointer-events-none"></div>
                   <RouterLink
                     :to="`/books/${slide.book.id}`"
                     class="block -rotate-3 drop-shadow-2xl transition-transform duration-500 hover:rotate-0"
@@ -279,28 +279,28 @@ onBeforeUnmount(() => {
               v-else
               class="relative h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-8 px-6 sm:px-12 pt-7 pb-16"
             >
-              <div class="min-w-0 text-[#f6f2ea]">
-                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-[#d7b79a]">
-                  <span class="inline-block w-5 h-px bg-[#d7b79a]"></span>
+              <div class="min-w-0 text-on-primary">
+                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent">
+                  <span class="inline-block w-5 h-px bg-accent"></span>
                   分类专题 · 慢慢挑一本
                 </span>
                 <h2 class="mt-3 font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-tight line-clamp-2 break-words">
                   {{ slide.category.name }}
                 </h2>
-                <p class="mt-3 text-xs sm:text-sm text-[#f6f2ea]/75 leading-relaxed line-clamp-2">
+                <p class="mt-3 text-xs sm:text-sm text-on-primary/80 leading-relaxed line-clamp-2">
                   {{ slide.category.description || '从这一分类慢慢逛起，挑一本合心意的书。' }}
                 </p>
                 <div class="mt-6 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    class="inline-flex items-center gap-2 rounded-full bg-[#f6f2ea] px-5 py-2.5 text-xs sm:text-sm font-medium text-[#1f3b32] transition hover:bg-white"
+                    class="inline-flex items-center gap-2 rounded-md bg-on-primary px-5 py-2.5 text-xs sm:text-sm font-medium tracking-wide text-primary transition hover:bg-white"
                     :tabindex="index === activeIndex ? 0 : -1"
                     @click.stop="emit('selectCategory', slide.category.id)"
                   >
                     进入该分类
                     <span aria-hidden="true">→</span>
                   </button>
-                  <span class="text-xs text-[#f6f2ea]/60">点击封面也可直达单本书</span>
+                  <span class="text-xs text-on-primary/70">点击封面也可直达单本书</span>
                 </div>
               </div>
 
@@ -339,7 +339,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             aria-label="上一张"
-            class="w-9 h-9 rounded-full border border-white/25 bg-black/20 backdrop-blur text-[#f6f2ea] flex items-center justify-center transition hover:bg-black/35"
+            class="w-9 h-9 rounded-md border border-accent/35 bg-primary-deep/50 backdrop-blur text-on-primary flex items-center justify-center transition hover:border-accent"
             @click.stop="prev"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -349,7 +349,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             aria-label="下一张"
-            class="w-9 h-9 rounded-full border border-white/25 bg-black/20 backdrop-blur text-[#f6f2ea] flex items-center justify-center transition hover:bg-black/35"
+            class="w-9 h-9 rounded-md border border-accent/35 bg-primary-deep/50 backdrop-blur text-on-primary flex items-center justify-center transition hover:border-accent"
             @click.stop="next"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -358,7 +358,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <div class="flex items-center gap-2 rounded-full bg-black/20 backdrop-blur px-3 py-2" role="group" aria-label="选择轮播图">
+        <div class="flex items-center gap-2 rounded-md bg-primary-deep/60 backdrop-blur px-3 py-2" role="group" aria-label="选择轮播图">
           <button
             v-for="(dotSlide, i) in slides"
             :key="dotSlide.key"
@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
             :aria-current="i === activeIndex ? 'true' : undefined"
             :aria-label="`第 ${i + 1} 张：${slideTitle(dotSlide)}`"
             class="rounded-full transition-all duration-300"
-            :class="i === activeIndex ? 'w-6 h-2 bg-[#f6f2ea]' : 'w-2 h-2 bg-white/45 hover:bg-white/80'"
+            :class="i === activeIndex ? 'w-6 h-1.5 bg-accent' : 'w-2 h-2 bg-camel/60 hover:bg-camel'"
             @click.stop="goTo(i)"
           />
         </div>
