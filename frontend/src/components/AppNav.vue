@@ -327,6 +327,9 @@ async function handleLogout() {
             <p v-else class="px-4 py-5 text-center text-sm text-muted">没有找到相关图书</p>
           </div>
         </form>
+        <div v-if="auth.isAuthenticated" class="px-1 text-xs text-muted">
+          当前账号：<span class="text-ink font-medium">{{ auth.user?.username || '我的账号（正在恢复…）' }}</span>
+        </div>
         <div class="flex flex-wrap gap-2 text-sm">
           <RouterLink to="/" @click="mobileOpen = false" class="pill">书目</RouterLink>
           <RouterLink to="/orders" @click="mobileOpen = false" class="pill">我的订单</RouterLink>
@@ -335,9 +338,10 @@ async function handleLogout() {
             消息通知{{ notifications.unreadCount > 0 ? `（${notifications.badgeText} 未读）` : '' }}
           </RouterLink>
           <RouterLink v-if="auth.isAuthenticated" to="/addresses" @click="mobileOpen = false" class="pill">收货地址</RouterLink>
+          <RouterLink v-if="auth.isAuthenticated" to="/account" @click="mobileOpen = false" class="pill">账号设置</RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin" @click="mobileOpen = false" class="pill">运营台</RouterLink>
-          <RouterLink v-if="auth.isAuthenticated" to="/account" @click="mobileOpen = false" class="pill">账号设置 ({{ auth.user?.username }})</RouterLink>
           <button v-if="auth.isAuthenticated" @click="handleLogout(); mobileOpen = false" class="pill">退出登录</button>
+          <RouterLink v-if="!auth.isAuthenticated" to="/login" @click="mobileOpen = false" class="pill">登录</RouterLink>
         </div>
       </div>
     </div>

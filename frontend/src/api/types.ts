@@ -211,6 +211,8 @@ export interface AiChatResult {
   query: string
   books: KbBookHit[]
   faqs: KbFaqHit[]
+  /** 仅知识库零命中时返回的真实图书推荐（不混入 books 冒充命中）；库里无书时为空数组。 */
+  recommendations?: KbBookHit[]
 }
 
 export interface RegisterPayload {

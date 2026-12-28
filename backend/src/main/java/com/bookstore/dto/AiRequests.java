@@ -18,6 +18,7 @@ public final class AiRequests {
             String mode, // "rag" (model called) | "retrieval-fallback" (no key / model unavailable)
             String query,
             List<KbSearchResponse.BookHit> books,
-            List<KbSearchResponse.FaqHit> faqs
+            List<KbSearchResponse.FaqHit> faqs,
+            List<KbSearchResponse.BookHit> recommendations // 仅知识库零命中时的真实在售图书推荐，绝不混入 books 冒充命中
     ) {}
 }

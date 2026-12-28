@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { api, formatPrice } from '@/api/client'
 import type { KbBookHit, KbFaqHit } from '@/api/types'
 import StockBadge from './StockBadge.vue'
@@ -9,7 +9,9 @@ interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
   books?: KbBookHit[]
+  recommendations?: KbBookHit[]
   faqs?: KbFaqHit[]
+  zeroHit?: boolean
   mode?: 'rag' | 'retrieval-fallback'
   pending?: boolean
 }
@@ -21,14 +23,30 @@ const body = ref<HTMLElement | null>(null)
 let seq = 0
 
 const quickQuestions = ['Java 推荐', '运费怎么算？', '人工智能', '怎么下单？']
+const KB_MODE_LABEL = '知识库模式 · 只查本店书目与常见问题'
+const RAG_MODE_LABEL = 'AI 助手 · 基于本店知识库'
 
 const messages = ref<ChatMessage[]>([
   {
     id: ++seq,
     role: 'assistant',
-    text: '你好，我是纸间 AI 荐书助手。告诉我书名、作者或主题，我先查书店知识库再回答；库存按实际数据报数，未维护时如实说未知，绝不编造。',
+    text: '你好，我是纸间荐书助手。你可以问我书名、作者、价格和库存，也可以问下单、运费等店内常见问题。我只按店里真实的书目和常见问题回答，价格和库存以图书页面为准。',
   },
 ])
+
+const headerSubtitle = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const m = messages.value[i]
+    if (m.role === 'assistant' && !m.pending && m.mode) {
+      return m.mode === 'rag' ? RAG_MODE_LABEL : KB_MODE_LABEL
+    }
+  }
+  return KB_MODE_LABEL
+})
+
+function modeLabel(mode?: ChatMessage['mode']): string {
+  return mode === 'rag' ? RAG_MODE_LABEL : KB_MODE_LABEL
+}
 
 async function scrollBottom() {
   await nextTick()
@@ -40,7 +58,7 @@ async function ask(question?: string) {
   if (!q || sending.value) return
   input.value = ''
   messages.value.push({ id: ++seq, role: 'user', text: q })
-  const pending: ChatMessage = { id: ++seq, role: 'assistant', text: '正在检索书店知识库…', pending: true }
+  const pending: ChatMessage = { id: ++seq, role: 'assistant', text: '正在帮你查店里的书目和常见问题…', pending: true }
   messages.value.push(pending)
   await scrollBottom()
   sending.value = true
@@ -48,10 +66,14 @@ async function ask(question?: string) {
     const result = await api.aiChat(q)
     pending.text = result.answer
     pending.books = result.books
+    pending.recommendations = result.recommendations || []
     pending.faqs = result.faqs
+    pending.zeroHit = !result.books?.length && !result.faqs?.length
     pending.mode = result.mode
   } catch (e) {
-    pending.text = e instanceof Error ? e.message : '知识库暂时联系不上，请稍后再试。'
+    pending.text = e instanceof Error && e.message
+      ? e.message
+      : '助手暂时没能回复，请稍后再试一次，或换个问法重新发送。'
   } finally {
     pending.pending = false
     sending.value = false
@@ -73,11 +95,11 @@ function toggle() {
         class="glass-nav rounded-lg w-[calc(100vw-2.5rem)] sm:w-[400px] h-[min(76vh,600px)] flex flex-col overflow-hidden animate-in"
       >
         <header class="flex items-center justify-between px-5 py-4 border-b border-line">
-          <div class="flex items-center gap-3">
-            <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center font-display text-base">AI</span>
-            <div>
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center font-display text-base shrink-0">AI</span>
+            <div class="min-w-0">
               <h3 class="font-display font-semibold text-sm leading-tight">纸间荐书助手</h3>
-              <p class="text-[10px] tracking-wider text-muted mt-0.5">知识库检索 · 不编造库存与价格</p>
+              <p class="text-[10px] tracking-wide text-muted mt-0.5 truncate">{{ headerSubtitle }}</p>
             </div>
           </div>
           <button @click="open = false" class="text-muted hover:text-accent-muted text-lg leading-none px-1" aria-label="关闭">×</button>
@@ -104,6 +126,7 @@ function toggle() {
             </div>
 
             <div v-if="!m.pending && (m.books?.length || m.faqs?.length)" class="w-full mt-2 space-y-2">
+              <p v-if="m.books?.length" class="text-[11px] text-muted px-0.5">来源书目（点击查看详情）</p>
               <RouterLink
                 v-for="b in m.books || []"
                 :key="b.id"
@@ -131,8 +154,40 @@ function toggle() {
               </details>
             </div>
 
+            <div v-if="!m.pending && m.recommendations?.length" class="w-full mt-2 space-y-2">
+              <p class="text-[11px] text-muted px-0.5">店里正在卖的书</p>
+              <RouterLink
+                v-for="b in m.recommendations || []"
+                :key="b.id"
+                :to="`/books/${b.id}`"
+                @click="open = false"
+                class="flex items-center gap-3 rounded-md border border-line bg-surface/80 p-2.5 hover:border-accent-muted/50 transition"
+              >
+                <div class="w-9 h-12 rounded-sm bg-canvas text-accent-muted flex items-center justify-center font-display text-xs shrink-0">书</div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
+                    <StockBadge :stock="b.stock" />
+                  </div>
+                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · ¥{{ formatPrice(b.price) }}</p>
+                </div>
+                <span class="text-[10px] text-accent-muted">查看 →</span>
+              </RouterLink>
+            </div>
+
+            <div v-if="!m.pending && m.zeroHit" class="w-full mt-2 flex flex-wrap gap-1.5">
+              <button
+                v-for="q in quickQuestions"
+                :key="q"
+                type="button"
+                :disabled="sending"
+                class="rounded-full border border-line bg-transparent px-3 py-1 text-[11px] text-muted hover:border-accent-muted/50 hover:text-accent-muted transition disabled:opacity-50"
+                @click="ask(q)"
+              >{{ q }}</button>
+            </div>
+
             <span v-if="m.mode && !m.pending" class="text-[10px] text-muted mt-1 px-1">
-              {{ m.mode === 'rag' ? 'AI 生成 · 基于知识库' : '知识库检索兜底' }}
+              {{ modeLabel(m.mode) }}
             </span>
           </div>
         </div>
@@ -150,7 +205,7 @@ function toggle() {
         </div>
 
         <form class="p-3 border-t border-line flex gap-2" @submit.prevent="ask()">
-          <input v-model="input" placeholder="问点什么…" class="flex-1 rounded-md border border-line bg-canvas px-4 py-2 text-sm outline-none focus:border-primary" />
+          <input v-model="input" placeholder="问书名、作者、库存或下单问题…" class="flex-1 rounded-md border border-line bg-canvas px-4 py-2 text-sm outline-none focus:border-primary" />
           <button type="submit" :disabled="sending || !input.trim()" class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center disabled:opacity-40">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m4 12 16-8-6 16-2.5-6.5L4 12Z"/></svg>
           </button>

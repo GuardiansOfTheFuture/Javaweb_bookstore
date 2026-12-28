@@ -1,7 +1,9 @@
 package com.bookstore.service;
 
+import com.bookstore.domain.BookEntity;
 import com.bookstore.dto.AiRequests.ChatResponse;
 import com.bookstore.dto.KbSearchResponse;
+import com.bookstore.repository.BookRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
@@ -11,33 +13,40 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * Step-2 AI chat: retrieval-augmented generation with an honest no-key fallback.
- * The API key is read ONLY from BOOKSTORE_AI_API_KEY (via application.yml);
- * when absent or when the model fails, answers are assembled strictly from
- * knowledge-base retrieval results (live book rows + enabled faq rows).
- * No book/price/stock/shipping fact is invented.
+ * AI chat grounded strictly in this bookstore's own knowledge base
+ * (live book rows + enabled faq rows). The model API key is read ONLY from
+ * BOOKSTORE_AI_API_KEY (via application.yml) and defaults to empty:
+ * with no key the service NEVER makes any external model request and answers
+ * directly from knowledge-base retrieval results. On zero hits it says so
+ * honestly and attaches up to 3 real in-store books as separate recommendations
+ * (never mixed into books to impersonate hits). No price/stock/shipping fact is invented.
  */
 @Service
 public class AiChatService {
     private static final Logger log = LoggerFactory.getLogger(AiChatService.class);
+    private static final int RECOMMENDATION_LIMIT = 3;
+    private static final String CLOSING_LINE = "以上来自本店书目与常见问题，价格和库存以图书页面为准。";
     private static final String SYSTEM_PROMPT = """
-            你是「Javaweb_bookstore 网上书店」的客服荐书助手。
-            只能依据用户提供的【知识库检索结果】回答，使用简洁友好的中文。
-            严格禁止：编造书名、作者、价格、库存、运费、发货时效或退换货期限。
+            你是「Javaweb_bookstore 网上书店」的荐书助手，只依据本店知识库回答。
+            只能依据用户提供的【知识库检索结果】（本店真实书目与常见问题）回答，使用简洁友好的中文。
+            严格禁止：编造书名、作者、价格、库存、运费、发货时效或退换货期限；不要提及模型、Key 或技术实现。
             库存来自 book.stock 字段且允许为 NULL：stock > 0 报实际数字「库存 N」，
-            stock = 0 报「缺货」，stock = null 才报「库存未知，请联系店主确认」。
-            必须逐本严格按检索结果中的 stock 字段作答，绝不推断或编造库存。
-            如果检索结果为空，明确说没有找到，并建议换个书名、作者或关键词，不要臆测。
+            stock = 0 报「缺货」，stock 为空才报「库存未知」。必须逐本严格按检索结果中的 stock 字段作答。
+            常见问题答案请按原文意思如实说明，不要自行编造运费或退换期限。
+            如果检索结果为空，明确说没找到，并建议换个书名、作者或关键词，不要臆测。
             """;
 
     private final KnowledgeSearchService searchService;
+    private final BookRepository bookRepository;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final String apiKey;
@@ -47,12 +56,14 @@ public class AiChatService {
 
     public AiChatService(
             KnowledgeSearchService searchService,
+            BookRepository bookRepository,
             ObjectMapper objectMapper,
             @Value("${bookstore.ai.api-key:}") String apiKey,
             @Value("${bookstore.ai.base-url:https://api.openai.com/v1}") String baseUrl,
             @Value("${bookstore.ai.model:gpt-4o-mini}") String model,
             @Value("${bookstore.ai.timeout-seconds:10}") long timeoutSeconds) {
         this.searchService = searchService;
+        this.bookRepository = bookRepository;
         this.objectMapper = objectMapper;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
@@ -63,22 +74,47 @@ public class AiChatService {
 
     public ChatResponse chat(String message) {
         KbSearchResponse hits = searchService.search(message, 5);
-        String fallback = buildFallback(hits);
+        boolean zeroHit = hits.books().isEmpty() && hits.faqs().isEmpty();
+        List<KbSearchResponse.BookHit> recommendations = zeroHit ? loadRecommendations() : List.of();
+        String fallback = buildFallback(hits, recommendations);
         if (apiKey.isEmpty()) {
+            // 无 Key（默认）：绝不发起任何外部模型请求，直接返回本店知识库检索结果。
             return new ChatResponse(fallback, "retrieval-fallback",
-                    hits.query(), hits.books(), hits.faqs());
+                    hits.query(), hits.books(), hits.faqs(), recommendations);
         }
         try {
             String answer = callModel(hits);
             if (answer != null && !answer.isBlank()) {
                 return new ChatResponse(answer.trim(), "rag",
-                        hits.query(), hits.books(), hits.faqs());
+                        hits.query(), hits.books(), hits.faqs(), recommendations);
             }
         } catch (Exception e) {
-            log.warn("AI model call failed, falling back to knowledge-base results: {}", e.getMessage());
+            log.warn("AI model call failed, answering from bookstore knowledge base: {}", e.getMessage());
         }
         return new ChatResponse(fallback, "retrieval-fallback",
-                hits.query(), hits.books(), hits.faqs());
+                hits.query(), hits.books(), hits.faqs(), recommendations);
+    }
+
+    /** 从 book 表取真实行：有库存优先、按 id 升序取至多 3 本；查询异常时降级为空推荐而不拖垮对话。 */
+    private List<KbSearchResponse.BookHit> loadRecommendations() {
+        try {
+            List<KbSearchResponse.BookHit> rows = new ArrayList<>();
+            for (BookEntity book : bookRepository.findChatRecommendCandidates(PageRequest.of(0, RECOMMENDATION_LIMIT))) {
+                rows.add(new KbSearchResponse.BookHit(
+                        book.getId(), book.getName(), book.getAuthor(), book.getPrice(),
+                        book.getStock(), snippet(book.getDescription()), 0));
+            }
+            return rows;
+        } catch (Exception e) {
+            log.warn("Failed to load chat recommendations: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    private String snippet(String description) {
+        if (description == null) return "";
+        String trimmed = description.trim();
+        return trimmed.length() <= 80 ? trimmed : trimmed.substring(0, 80) + "…";
     }
 
     private String callModel(KbSearchResponse hits) throws Exception {
@@ -107,22 +143,24 @@ public class AiChatService {
         return root.path("choices").path(0).path("message").path("content").asText(null);
     }
 
-    /** Human-readable answer built exclusively from retrieval hits. */
-    private String buildFallback(KbSearchResponse hits) {
-        if (hits.books().isEmpty() && hits.faqs().isEmpty()) {
-            return "我没有在书店知识库里找到和「" + hits.query() + "」相关的内容，"
-                    + "不会凭空编造书名、价格或库存。可以换个书名、作者或关键词再试试。";
-        }
+    /** 完全由本店检索结果组装的人话回答：逐本报真实书名/作者/价格/库存，FAQ 原样引用，不含技术词。 */
+    private String buildFallback(KbSearchResponse hits, List<KbSearchResponse.BookHit> recommendations) {
         List<String> lines = new ArrayList<>();
-        lines.add("根据书店知识库检索结果：");
+        if (hits.books().isEmpty() && hits.faqs().isEmpty()) {
+            lines.add("抱歉，这次在店里暂时没找到和「" + hits.query() + "」相关的书或常见问题，不能凭空编书名和价格。");
+            if (!recommendations.isEmpty()) {
+                lines.add("可以换个书名、作者或关键词再问我；也可以先看看下面几本店里正在卖的书：");
+                appendBookLines(lines, recommendations);
+            } else {
+                lines.add("可以换个书名、作者或关键词再试试。");
+            }
+            lines.add(CLOSING_LINE);
+            return String.join("\n", lines);
+        }
+        lines.add("在店里帮你查到这些相关内容：");
         if (!hits.books().isEmpty()) {
             lines.add("相关图书：");
-            for (KbSearchResponse.BookHit b : hits.books()) {
-                lines.add("- 《" + b.name() + "》" + b.author() + " · ¥" + b.price()
-                        + " · " + stockText(b.stock())
-                        + (b.description() == null || b.description().isBlank()
-                                ? "" : " · " + b.description()));
-            }
+            appendBookLines(lines, hits.books());
         }
         if (!hits.faqs().isEmpty()) {
             lines.add("常见问题：");
@@ -130,11 +168,24 @@ public class AiChatService {
                 lines.add("Q：" + f.question() + "\nA：" + f.answer());
             }
         }
-        lines.add("（当前为知识库检索兜底回答，未调用大模型；库存未维护（null）时恒为未知，不编造。）");
+        lines.add(CLOSING_LINE);
         return String.join("\n", lines);
     }
 
-    /** 有库存报实际数字，0 报缺货，只有 null 才报未知。 */
+    private void appendBookLines(List<String> lines, List<KbSearchResponse.BookHit> books) {
+        for (KbSearchResponse.BookHit b : books) {
+            StringBuilder line = new StringBuilder("- 《").append(b.name()).append("》")
+                    .append("作者：").append(b.author())
+                    .append(" · 价格 ¥").append(String.format(Locale.ROOT, "%.2f", b.price()))
+                    .append(" · ").append(stockText(b.stock()));
+            if (b.description() != null && !b.description().isBlank()) {
+                line.append(" · ").append(b.description());
+            }
+            lines.add(line.toString());
+        }
+    }
+
+    /** 有库存报实际数字，0 报缺货，只有库存字段为空才报未知。 */
     private String stockText(Integer stock) {
         if (stock == null) {
             return "库存未知";

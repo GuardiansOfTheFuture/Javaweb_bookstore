@@ -46,6 +46,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 401 是否允许广播全局清会话事件：
+ * 1) 该请求发出时确实带了 Bearer token；2) 响应回来时 localStorage 里仍是同一个 token（未被新登录/换号替换）；
+ * 3) 不是 /auth/login 或 /auth/register 自身的 401（密码错误/注册失败绝不清已有会话）。
+ */
+function shouldDispatchUnauthorized(path: string, sentToken: string | null): boolean {
+  if (!sentToken) return false
+  const cleanPath = path.split('?')[0]
+  if (cleanPath === '/auth/login' || cleanPath === '/auth/register') return false
+  return localStorage.getItem(AUTH_TOKEN_KEY) === sentToken
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -64,7 +76,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError('服务暂时不可用，请稍后重试。', res.status)
   }
   if (!res.ok || !envelope || envelope.code !== 0) {
-    if (res.status === 401) window.dispatchEvent(new CustomEvent('bookstore:unauthorized'))
+    if (res.status === 401 && shouldDispatchUnauthorized(path, auth)) {
+      window.dispatchEvent(new CustomEvent('bookstore:unauthorized'))
+    }
     throw new ApiError(envelope?.message || '请求失败，请稍后重试。', res.status)
   }
   const data = envelope.data
@@ -93,7 +107,9 @@ async function downloadCsv(path: string): Promise<CsvDownload> {
   if (auth) headers.set('Authorization', `Bearer ${auth}`)
   const res = await fetch(`/api${path}`, { headers })
   if (!res.ok) {
-    if (res.status === 401) window.dispatchEvent(new CustomEvent('bookstore:unauthorized'))
+    if (res.status === 401 && shouldDispatchUnauthorized(path, auth)) {
+      window.dispatchEvent(new CustomEvent('bookstore:unauthorized'))
+    }
     let message = '导出失败，请稍后重试。'
     try {
       const body = (await res.json()) as { message?: string } | null

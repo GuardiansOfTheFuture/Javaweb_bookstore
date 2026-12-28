@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -12,13 +12,28 @@ const username = ref('')
 const password = ref('')
 const error = ref('')
 
+/** 仅允许站内相对路径 redirect（防 // 外部跳转），否则回首页。 */
+function redirectTarget(): string {
+  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
+}
+
+// 已登录（含 localStorage 有 token、user 恢复中）访问 /login 直接回 redirect 或首页。
+watch(
+  () => auth.isAuthenticated,
+  (loggedIn) => {
+    if (loggedIn) router.replace(redirectTarget())
+  },
+  { immediate: true },
+)
+
 async function submit() {
+  if (auth.loading) return // 防重复提交；按钮在 loading 期间同步禁用
   error.value = ''
   try {
     await auth.login(username.value.trim(), password.value)
     toast.show('欢迎回来')
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-    router.push(redirect)
+    router.replace(redirectTarget())
   } catch (e) {
     error.value = e instanceof Error ? e.message : '登录失败，请稍后重试'
   }

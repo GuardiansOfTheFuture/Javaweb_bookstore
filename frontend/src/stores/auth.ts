@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api, AUTH_TOKEN_KEY } from '@/api/client'
+import { api, ApiError, AUTH_TOKEN_KEY } from '@/api/client'
 import type { RegisterPayload, User } from '@/api/types'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -76,9 +76,16 @@ export const useAuthStore = defineStore('auth', () => {
           user.value = me
           sessionReady.value = true
         }
-      } catch {
+      } catch (e) {
         if (token.value === requestToken) {
-          clearSession()
+          if (e instanceof ApiError && e.status === 401) {
+            // 只有服务端明确 401（且 token 未换）才判定会话失效并清除。
+            clearSession()
+          } else {
+            // 网络/5xx 等暂时失败：保留 token 登录态、sessionReady 置 true 避免界面卡死；
+            // user 仍为空时下次进入受保护页 ensureSession 会再次重试恢复。
+            sessionReady.value = true
+          }
         }
       }
     })()

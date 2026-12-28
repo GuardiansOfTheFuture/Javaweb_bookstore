@@ -154,7 +154,8 @@ class FaqPersistenceTest {
                         .content(mapper.writeValueAsString(Map.of("message", unique))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.answer")
-                        .value(org.hamcrest.Matchers.containsString("没有在书店知识库里找到")));
+                        .value(org.hamcrest.Matchers.containsString("暂时没找到")))
+                .andExpect(jsonPath("$.data.recommendations").isArray());
 
         // Re-enable and edit: updated answer is immediately visible.
         mvc.perform(patch("/api/admin/faqs/" + id + "/enabled")

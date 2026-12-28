@@ -64,6 +64,10 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
     /** 相关推荐候选池：同分类（排除自身），按书名/id 稳定排序，Pageable 在数据库层限制条数。 */
     List<BookEntity> findByCategory_IdAndIdNotOrderByNameAscIdAsc(String categoryId, String id, Pageable pageable);
 
+    /** AI 聊天知识库零命中推荐候选：真实 book 行，有库存（stock > 0）优先，再按 id 升序，数据库层截断至多 3 本。 */
+    @Query("select b from BookEntity b order by case when b.stock is not null and b.stock > 0 then 0 else 1 end asc, b.id asc")
+    List<BookEntity> findChatRecommendCandidates(Pageable pageable);
+
     /**
      * 搜索联想：仅匹配书名或作者（lower + like，模式参数已用 escapeLike 转义并以 '!' 为转义符），
      * 排序与条数上限都在数据库层完成：书名前缀命中 &gt; 书名包含命中 &gt; 仅作者命中，同档按书名/id 升序。
