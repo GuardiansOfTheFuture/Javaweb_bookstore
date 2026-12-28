@@ -2,10 +2,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, formatPrice } from '@/api/client'
-import type { Book } from '@/api/types'
+import type { Book, RelatedBook, RelatedBookReason } from '@/api/types'
 import BookCover from '@/components/BookCover.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FavoriteButton from '@/components/FavoriteButton.vue'
+import RatingBadge from '@/components/RatingBadge.vue'
 import ReviewSection from '@/components/ReviewSection.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useToastStore } from '@/stores/toast'
@@ -19,6 +20,11 @@ const book = ref<Book | null>(null)
 const loading = ref(true)
 const quantity = ref(1)
 const error = ref('')
+const related = ref<RelatedBook[]>([])
+const relatedLoading = ref(true)
+const relatedError = ref('')
+let detailSeq = 0
+let relatedSeq = 0
 const outOfStock = computed(() => book.value?.stock === 0)
 const maxQuantity = computed(() => {
   const stock = book.value?.stock
@@ -26,21 +32,60 @@ const maxQuantity = computed(() => {
 })
 
 async function load() {
+  const seq = ++detailSeq
   loading.value = true
   error.value = ''
   try {
-    book.value = await api.book(String(route.params.id))
+    const loaded = await api.book(String(route.params.id))
+    if (seq !== detailSeq) return
+    book.value = loaded
     quantity.value = 1
   } catch (e) {
+    if (seq !== detailSeq) return
     error.value = e instanceof Error ? e.message : '图书加载失败'
     book.value = null
   } finally {
-    loading.value = false
+    if (seq === detailSeq) loading.value = false
   }
 }
 
-onMounted(load)
-watch(() => route.params.id, load)
+async function loadRelated() {
+  const seq = ++relatedSeq
+  relatedLoading.value = true
+  relatedError.value = ''
+  related.value = []
+  try {
+    const rows = await api.relatedBooks(String(route.params.id), 6)
+    if (seq !== relatedSeq) return
+    related.value = rows
+  } catch (e) {
+    if (seq !== relatedSeq) return
+    relatedError.value = e instanceof Error && e.message ? e.message : '相关推荐暂时加载不出来，请稍后重试'
+  } finally {
+    if (seq === relatedSeq) relatedLoading.value = false
+  }
+}
+
+function loadPage() {
+  void load()
+  void loadRelated()
+}
+
+// 从推荐卡片跳另一本书时 route.params.id 变化，重新拉取详情、评价（ReviewSection 监听 bookId）与相关推荐。
+onMounted(loadPage)
+watch(() => route.params.id, loadPage)
+
+function reasonText(reason: RelatedBookReason) {
+  if (reason === 'SAME_AUTHOR') return '同作者'
+  if (reason === 'SAME_CATEGORY') return '同分类'
+  return '热门推荐'
+}
+
+function reasonClass(reason: RelatedBookReason) {
+  if (reason === 'SAME_AUTHOR') return 'bg-accent-soft text-accent'
+  if (reason === 'SAME_CATEGORY') return 'bg-canvas/90 text-ink/80 border border-line'
+  return 'bg-canvas/90 text-muted border border-line'
+}
 
 async function addToCart(goToCart = false) {
   if (!book.value || outOfStock.value) return
@@ -115,6 +160,70 @@ async function addToCart(goToCart = false) {
       </div>
     </div>
 
-    <ReviewSection v-if="book" :book-id="book.id" />
+    <ReviewSection v-if="book" :key="book.id" :book-id="book.id" />
+
+    <section v-if="book" class="mt-16 animate-in" aria-label="相关推荐">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl font-semibold">相关推荐</h2>
+          <p class="text-xs text-muted mt-1.5">同作者优先 · 同分类相邻 · 按真实读者评分口碑排序</p>
+        </div>
+        <RouterLink to="/" class="text-xs text-muted hover:text-accent transition">逛逛全部书目 →</RouterLink>
+      </div>
+
+      <div v-if="relatedLoading" class="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div v-for="n in 6" :key="n" class="card-surface p-3.5 space-y-3">
+          <div class="skeleton aspect-[3/4] rounded-xl"></div>
+          <div class="skeleton h-4 w-4/5 rounded"></div>
+          <div class="skeleton h-3 w-2/3 rounded"></div>
+          <div class="skeleton h-5 w-1/2 rounded"></div>
+        </div>
+      </div>
+
+      <div v-else-if="relatedError" class="mt-6 card-surface p-5 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+        <span>相关推荐暂时没加载出来（{{ relatedError }}），不影响继续查看本书。</span>
+        <button type="button" class="btn-ghost text-xs" @click="loadRelated">重新加载推荐</button>
+      </div>
+
+      <EmptyState
+        v-else-if="related.length === 0"
+        title="暂时没有更多相关推荐"
+        description="店里目前可推荐的其他书不多，欢迎回书目看看新上架。"
+        class="mt-6"
+      >
+        <RouterLink to="/" class="btn-primary">浏览全部图书</RouterLink>
+      </EmptyState>
+
+      <div v-else class="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <article
+          v-for="item in related"
+          :key="item.id"
+          class="group card-surface p-3.5 flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
+        >
+          <RouterLink :to="`/books/${item.id}`" class="relative block overflow-hidden rounded-xl">
+            <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
+            <span class="absolute top-2.5 left-2.5 rounded-full px-2.5 py-1 text-[10px] font-medium backdrop-blur" :class="reasonClass(item.reason)">
+              {{ reasonText(item.reason) }}
+            </span>
+          </RouterLink>
+          <div class="flex-1 flex flex-col pt-3">
+            <RouterLink :to="`/books/${item.id}`" class="font-display text-sm font-semibold leading-snug group-hover:text-accent transition-colors line-clamp-2">
+              {{ item.name }}
+            </RouterLink>
+            <p class="text-xs text-muted mt-1.5 truncate">{{ item.author }}</p>
+            <div class="h-6 flex items-center mt-2">
+              <RatingBadge :average-rating="item.averageRating" :review-count="item.reviewCount" />
+            </div>
+            <div class="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-[11px] text-muted">¥</span>
+                <span class="font-display text-lg font-semibold text-accent">{{ formatPrice(item.price) }}</span>
+              </div>
+              <StockBadge :stock="item.stock" />
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
   </div>
 </template>

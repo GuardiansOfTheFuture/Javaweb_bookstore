@@ -21,6 +21,7 @@ import type {
   OrderStatus,
   PageResponse,
   ProfilePayload,
+  RelatedBook,
   RegisterPayload,
   ReviewPayload,
   StockAlert,
@@ -88,6 +89,9 @@ export const api = {
     return request<PageResponse<Book>>(`/books?${sp.toString()}`)
   },
   book: (id: string) => request<Book>(`/books/${encodeURIComponent(id)}`),
+  /** 公开相关推荐：limit 默认 6（后端合法 1~12）；无评价书 averageRating 仍为 null。 */
+  relatedBooks: (id: string, limit = 6) =>
+    request<RelatedBook[]>(`/books/${encodeURIComponent(id)}/related?limit=${encodeURIComponent(String(limit))}`),
 
   login: (username: string, password: string) =>
     request<AuthResult>('/auth/login', { method: 'POST', ...jsonBody({ username, password }) }),

@@ -3,6 +3,7 @@ package com.bookstore.repository;
 import com.bookstore.domain.BookEntity;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -46,4 +47,24 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
 
     /** 库存未知（stock = null）的图书数量：单独统计提示，不计入预警。 */
     long countByStockIsNull();
+
+    /** 相关推荐候选池：同作者（排除自身），按书名/id 稳定排序，Pageable 在数据库层限制条数。 */
+    List<BookEntity> findByAuthorAndIdNotOrderByNameAscIdAsc(String author, String id, Pageable pageable);
+
+    /** 相关推荐候选池：同分类（排除自身），按书名/id 稳定排序，Pageable 在数据库层限制条数。 */
+    List<BookEntity> findByCategory_IdAndIdNotOrderByNameAscIdAsc(String categoryId, String id, Pageable pageable);
+
+    /**
+     * 相关推荐补齐候选池（排除自身）：数据库 LEFT JOIN 聚合后按真实平均分降序（无评价在后）、
+     * 评价数降序、书名/id 升序预排序并分页截断，避免全表拉回内存。不用 NULLS LAST 关键字以兼容 MySQL 8。
+     */
+    @Query(value = """
+            select b.* from book b
+            left join book_review r on r.book_id = b.id
+            where b.id <> :bookId
+            group by b.id, b.name, b.author, b.price, b.image, b.description, b.category_id, b.stock
+            order by case when avg(r.rating) is null then 1 else 0 end asc,
+                     avg(r.rating) desc, count(r.id) desc, b.name asc, b.id asc
+            """, nativeQuery = true)
+    List<BookEntity> findRelatedPopularPool(@Param("bookId") String bookId, Pageable pageable);
 }

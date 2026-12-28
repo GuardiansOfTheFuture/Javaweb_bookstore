@@ -211,6 +211,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | --- | --- | --- | --- |
 | GET | `/api/books?page=1&size=9&categoryId=&q=&sort=&inStockOnly=&minPrice=&maxPrice=` | 公开 | 书目分页/分类/关键词 + **排序与筛选**（详见下方「列表排序与筛选（数据库层）」）：`sort` 可选 `name`（默认，书名升序）/`priceAsc`/`priceDesc`/`ratingDesc`/`reviewCountDesc`，`inStockOnly=true` 只留 `stock>0`（null 未知与 0 缺货都排除），`minPrice`/`maxPrice` 为含边界的价格区间；全部可选，不传时行为与旧版完全一致；**非法 sort、负价格、非有限数字、`minPrice > maxPrice` 均返回 400 人话提示说明可选值/原因**，不静默忽略、不 500。返回 `stock`：null 未知 / 0 缺货 / >0 在售库存；每项另带真实 `averageRating`（一位小数，无评价为 null、不编造 0 分）与 `reviewCount`（无评价为 0），由一次 `GROUP BY` 批量汇总，无 N+1 |
 | GET | `/api/books/{id}` | 公开 | 书目详情（含真实 `stock` 与同口径 `averageRating` / `reviewCount`） |
+| GET | `/api/books/{id}/related?limit=6` | 公开 | **相关推荐**：排除本书自身，候选在数据库层分三池各取上限 50 条（同作者池、同分类池、按真实平均分预排序的补齐热门池）合并去重（≤150 条，绝不全表拉回），排序为**同作者优先 → 同分类其次 → 补齐最后，组内再按真实平均分降序（无评价 `averageRating=null` 排有分之后，绝不编造 0 分）→ 评价数降序 → 书名/id 升序**。每项含 `BookDto` 全部现有字段（`averageRating` 一位小数或 null、`reviewCount`、`stock` 等）外加 `reason`，取值仅 `SAME_AUTHOR`（同作者，含同作者且同分类）/ `SAME_CATEGORY`（非同一作者但同分类）/ `POPULAR`（其他分类补齐项，如实标注不冒充同分类）。`limit` 可选默认 6，合法 1~12 整数；`0`、负数、超 12、非数字/小数/空串均 **400 人话**（提示含 `limit`），不 500；图书不存在 **404**「这本书不存在或已下架」（与详情同口径，无需登录）。评分复用一次 `aggregateByBookIds` `GROUP BY` 批量汇总，无 N+1 |
 | GET | `/api/categories` | 公开 | 分类列表 |
 | POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零），注册不受影响 |
 | GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
@@ -290,6 +291,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **站内通知中心（订单状态变更自动通知 + 未读徽标 + 标记已读）**：`user_notification` 表（第 14 张，软引用无外键 + `(user_id, is_read, created_at)` 联合索引）；服务端在下单成功与订单状态机真正流转时自动发 `ORDER_CREATED` / `ORDER_SHIPPED` / `ORDER_COMPLETED` / `ORDER_CANCELLED` 四类通知，幂等重复调用绝不重复发，通知写入失败只 warn 不拖垮订单；`GET /api/notifications`、`GET /api/notifications/unread-count`、`POST /api/notifications/{id}/read`、`POST /api/notifications/read-all` 全部 `@RequireAuth`、越权 404；前端导航铃铛徽标（0 隐藏、>99 显示 99+）与 `/notifications` 消息通知页（图标/未读圆点高亮/点击已读并跳订单详情/全部已读/未读筛选/分页/空状态）（详见下方「站内通知中心契约」）
 - [x] **下单幂等键防重复提交（Idempotency-Key）**：`orders` 增可空 `idempotency_key varchar(64)` 与 `(user_id, idempotency_key)` 联合唯一约束 `orders_user_idempotency_UQ`（多行 NULL 不冲突，不带键旧流程完全兼容）；同用户同键重放只读返回首单（不新建、不扣库存、不重复发 `ORDER_CREATED`、不清购物车），同键异体 409 人话，首次失败不占键可同键重试，不同用户同键互不影响；并发由数据库唯一约束兜底（后到者整事务回滚后重查首单或 409 可重试，不 500）；前端结算页生成 UUID 幂等键随请求头发送，失败保键重试、成功换新键（详见下方「下单幂等键契约」）
 - [x] **后台低库存预警 + 一键补货**：新增 `GET /api/admin/books/low-stock?threshold=`（只列 `stock` 非 null 且 ≤ 阈值，0 缺货单列、`stock=null` 库存未知只计数不预警、明细按库存升序）与 `POST /api/admin/books/{id}/restock`（1~9999 正整数校验、条件 UPDATE 原子累加、库存未知 409 拒绝、图书不存在 404），后端写 `BOOK_RESTOCK` 审计；运营台新增「库存预警」标签（预警数徽标、缺货/低库存/库存未知/阈值统计、逐本数量输入 + 一键补货二次确认、图书管理页预警横幅），不改表结构无需新迁移（详见下方「后台低库存预警与一键补货契约」）
+- [x] **图书详情「相关推荐」（同分类优先 + 同作者加权 + 真实评分排序）**：公开 `GET /api/books/{id}/related?limit=`（默认 6，1~12 整数，非法 400 人话，不存在 404）；同作者/同分类/热门补齐三池在数据库层各限 50 条后合并去重，复用 `CatalogService.toDtos` 一次 `GROUP BY` 批量回填真实 `averageRating`/`reviewCount`（无评价 `averageRating=null` 排有分之后，不编造、无 N+1）；按同作者 > 同分类 > `POPULAR` 补齐排序，每项带 `SAME_AUTHOR`/`SAME_CATEGORY`/`POPULAR` 标签（同作者且同分类归 `SAME_AUTHOR`）；详情页底部新增「相关推荐」卡片网格（同作者/同分类/热门推荐人话标签，复用封面/`RatingBadge`/`StockBadge`，路由参数变化重拉详情+评价+推荐，骨架屏/单书空态/失败提示不白屏），不改表结构无需新迁移（详见下方「相关推荐契约」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行**）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
@@ -459,6 +461,26 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 **前端配合（`CartView.vue` + `api/client.ts`）**：`api.createOrder(cartToken, addressId, idempotencyKey?)` 在传入键时带 `Idempotency-Key` 请求头。结算页（购物车页）组件实例创建时生成 UUID v4 键（优先 `crypto.randomUUID()`，非安全上下文回退 RFC4122 v4 随机模板，保证在 `http://` 局域网访问等非 HTTPS 场景也能生成合法 UUID）；提交按钮原有 `submitting` 禁用保留并加函数入口防重入；**下单成功后立即生成新键**再跳订单详情，下一次结算必用新键；**下单失败保留同一键**（失败 toast 展示后端人话 message），用户重试继续带同键——若首次是库存不足失败则服务端未占键可重新成交，若首次其实已在网络超时前提交成功则服务端幂等返回首单而不重复建单。
 
+### 相关推荐契约（排序 / reason / 评分真实性）
+
+**接口与参数**：`GET /api/books/{id}/related?limit=` 公开（`CatalogController` 无 `@RequireAuth`，与 `GET /api/books/{id}` 同口径）。`limit` 在 `CatalogService` 用 `String` 接参校验：不传（`null`）默认 6；传入值去空白后必须全为数字且解析为 1~12 的整数，`0`、负数、大于 12、`abc`、`1.5`、超长溢出数字、空串一律 `BusinessException.badRequest` 返回 **400**「limit 必须是 1–12 之间的整数（不传默认 6），请检查后重试」，不依赖 Spring 类型转换报错、绝不 500。先 `requireBook(id)` 定位目标书，不存在返回 **404**「这本书不存在或已下架」。
+
+**数据库层候选池（不拉全表）**：三个来源各以 `PageRequest.of(0, 50)` 在数据库层 `setMaxResults` 限流：
+1. **同作者池**：`findByAuthorAndIdNotOrderByNameAscIdAsc`（`author = 本书作者 AND id <> 本书id`，按 `name, id` 稳定排序）；
+2. **同分类池**：`findByCategory_IdAndIdNotOrderByNameAscIdAsc`（目标 `categoryId` 非 null 时查询，排除自身，按 `name, id` 稳定排序）；
+3. **热门补齐池**：原生 SQL `book LEFT JOIN book_review` 按 `book_id` 聚合，排除自身后 `ORDER BY case when avg(r.rating) is null then 1 else 0 end asc, avg(r.rating) desc, count(r.id) desc, b.name asc, b.id asc`（不用 `NULLS LAST` 关键字以兼容 MySQL 8 与 H2），由数据库先取口碑最好的前 50 本再参与合并。
+
+三池用 `LinkedHashMap` 按 id 合并去重并再次剔除自身（候选总量 ≤150 本，外加同作者/同分类池内的高分同分类书不会因只取热门补齐池而漏掉同分类候选）。
+
+**排序与 `reason` 枚举口径**：
+- 先按推荐理由档位排序：`SAME_AUTHOR`（目标与候选 `author` 相同，**无论分类是否相同**；同作者且同分类也归此档）> `SAME_CATEGORY`（非同作者但 `categoryId` 相同且非空）> `POPULAR`（其余补齐项）。档位与 `reason` 一一对应，因此同分类候选绝不会排到 `POPULAR` 补齐项之后，补齐项也绝不冒充同分类。
+- 同档位内排序：`averageRating` 降序（`Comparator.nullsLast`，无评价 `null` 严格排在所有有分书之后）→ `reviewCount` 降序 → `name` 升序 → `id` 升序，保证结果可复现。
+- 返回项 `RelatedBookDto` 扁平包含 `BookDto` 全部现有字段（`id/name/author/price/image/description/categoryId/categoryName/stock/averageRating/reviewCount`）加 `reason`，不改动 `BookDto` 原 record（避免列表/详情/收藏等旧接口多出 `reason` 字段）。
+
+**评分与库存真实性、无 N+1**：候选合并去重后整批交给现有 `CatalogService.toDtos` 一次调用 `BookReviewRepository.aggregateByBookIds`（`GROUP BY book_id` 的 `AVG`/`COUNT`）回填，再按 `BookRatings.roundOneDecimal` 保留一位小数（HALF_UP）；**无评价图书 `averageRating=null`、`reviewCount=0`**，绝不拿 0 分或默认 5 分参与展示。库存直接取 `book.stock` 三态（null 未知 / 0 缺货 / >0 在售），不缓存、不编造；不改表结构，无需数据库迁移。
+
+**前端与测试**：详情页 `BookDetailView.vue` 底部新增「相关推荐」区，复用现有 `card-surface` / `BookCover` / `RatingBadge` / `StockBadge` 与 `formatPrice`，卡片左上角与封面同层显示人话小标签（`SAME_AUTHOR`→「同作者」、`SAME_CATEGORY`→「同分类」、`POPULAR`→「热门推荐」）。点击卡片跳 `/books/{id}`，`watch(() => route.params.id)` 同时触发详情与相关推荐重新拉取，`<ReviewSection :key="book.id" :book-id="book.id">` 随新 `book.id` 重新挂载并拉取评价，并用请求序号忽略过期响应防快切竞态；有骨架屏加载态、`related=[]` 友好空状态（全店仅一本书时）、失败内联人话提示 + 重试按钮（不白屏、不影响当前书详情）。`api/types.ts` 增 `RelatedBookReason`/`RelatedBook`，`api/client.ts` 增 `api.relatedBooks(id, limit = 6)`。测试 `BookRelatedApiTest`（真实 H2 + MockMvc，6 个用例，自建 UUID 分类/作者/图书/评价行并 `@AfterEach` 清理，不碰 demo 数据）覆盖：同分类在前且排除自身、`POPULAR` 如实标注不冒充同分类、同作者跨分类无评价也加权排五星同分类之前且同作者同分类归 `SAME_AUTHOR`、无评价 `averageRating=null` 排在有分之后且组内按真实平均分排序、默认 limit=6 与 1/4/12 生效、非法 limit（含 0/-1/13/非数字/小数/空串/溢出）全 400 人话、图书不存在 404 人话、未带令牌公开 200。
+
 ### 旧 JSP 退役路线
 
 1. **当前阶段（并行）**：`BookStore/` 原样保留，CI 仍执行 JDK 8 + GBK 编译与旧测试；新功能只在 `backend/` + `frontend/` 开发。
@@ -481,6 +503,8 @@ cd frontend && npm install && npm run build
 站内通知中心测试（`NotificationApiTest` + `NotificationFailureIsolationTest` + `SpaRoutingTest` 扩展）：下单恰好产生 1 条 `ORDER_CREATED` 且接收人为订单所属用户（其他用户不受影响、新用户空列表/未读 0 为真实空状态）、正文含订单号短码与状态说明且不含退款/到账/运费/退换字样；H2 完整演示动线（下单→未读 +1→后台发货→出现已发货通知→标记已读并查订单详情→确认收货→出现已完成通知→全部已读返回本次标记条数且未读归 0→重复全读返回 0）；重复取消（连调 3 次）/重复确认收货/重复发货均只产生 1 条对应通知、已发货后取消 409 不发取消通知；标记已读幂等且重复标记 `read_at` 不变；他人通知标记已读与不存在 id 返回同一句 404 且原通知 `is_read`/`read_at` 不变、他人 `read-all` 不影响本人；4 个接口未登录全部 401；`created_at` 倒序分页跨页不重不漏与 `unreadOnly=true` 筛选及非法分页 400；纯 Mockito 单测证明通知仓储抛异常或 `NotificationService` 抛异常时 `sendOrderNotification`、`createOrder`、`cancelOrder`（含库存回补）照常成功不抛错；`/notifications` SPA 路由刷新转发 `index.html`。
 
 下单幂等键测试（`OrderIdempotencyApiTest`，真实 H2 + MockMvc）：H2 完整演示动线（登录 demo 带 `Idempotency-Key` 下单 → 同键连发两次均返回同一订单号，订单列表只多一单、库存只扣一次、未读通知只 +1 且 `ORDER_CREATED` 仅 1 条 → 重新加购相同商品后重放仍返回首单且不清购物车 → 换新键下单是新订单并再扣一次库存）；同用户同键重放返回首单、同键异收货地址与同键异非空购物车内容均返回 409 且原单/库存/购物车不变；不带键两次下单各自建新单且两行 `idempotency_key` 均为 NULL（多 NULL 不冲突）；不同用户相同键互不影响（各自成单、各自只查到自己的订单）；首次库存不足 400 后订单/库存/购物车/通知均回滚不变且键未被占用、补货后用同一键重试成功（非法 `addressId` 400 失败同样不占键）；超长 65 位、内部空格、中文、引号、纯空白、换行符等非法键全部 400 人话且不落库，64 位合法边界键可正常下单；带幂等键未登录 401 且不建单；绕过服务直接 `saveAndFlush` 验证数据库层唯一约束拒绝同 `(user_id, idempotency_key)` 重复行但允许多行 NULL 共存（测试结束自动恢复库存并清理测试订单/通知/地址/会话/用户数据，不污染既有 130 个测试）。
+
+相关推荐测试（`BookRelatedApiTest`，真实 H2 + MockMvc，6 个用例，全部不带登录令牌）：同分类排前且排除自身与去重、同分类不足时其他分类以 `reason=POPULAR` 如实补齐不冒充同分类；同作者跨分类无评价也排在 5 星同分类之前、同作者且同分类归 `SAME_AUTHOR`；无评价书 `averageRating=null`、`reviewCount=0` 排在有真实分（4.5/3.0）的书之后且同组内按平均分降序、书名/id 稳定排序；默认 `limit=6` 与 `1/4/12` 生效；`0/-1/-5/13/99/abc/1.5/超长数字/空串` 全返回 400 且 message 为含 `limit` 的人话不 500；不存在图书返回 404「这本书不存在或已下架」。测试自建带随机 UUID 后缀的分类/书名/作者与软引用评价行并在 `@AfterEach` 按 id 删除清理，不污染 demo 书目与既有测试。
 
 低库存预警与一键补货测试（`LowStockAlertApiTest`，真实 H2 + MockMvc）：默认阈值 5 只返回 `stock` 非 null 且 ≤ 5 的图书（含自建 0/2 库存书，排除 9 库存书与 `stock=null` 的《穷查理宝典》），明细库存非递减、`total = outOfStockCount + lowStockCount = items.size()`、`unknownCount ≥ 1`；`threshold=3` 只留 ≤3、`threshold=0` 只留缺货（`lowStockCount=0`）；`abc` / `-1` / `101` / `1.5` 全部 400 且提示含「阈值」；补货 +5、+3 原子累加到 7、10，库中库存同步、高于阈值后从预警列表消失，并生成两条 `BOOK_RESTOCK` 审计（操作者 `demo`、targetType `BOOK`、摘要含数量与当前库存），可按 `action=BOOK_RESTOCK` 查到；对 `stock=null` 的《穷查理宝典》补货 409「库存未知」且库存仍为 null、不写补货审计；补货不存在图书 404「图书不存在」；`quantity` 为 0/-1/10000/缺失均 400 且库存不变；低库存列表与补货接口未登录 401、非管理员 403 且库存不变。测试结束清理自建图书/审计/用户/会话并恢复演示库存，不污染既有测试。
 

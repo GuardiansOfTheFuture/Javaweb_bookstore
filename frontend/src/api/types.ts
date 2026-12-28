@@ -28,6 +28,14 @@ export interface Book {
   reviewCount: number
 }
 
+/** 相关推荐理由：同作者 / 同分类 / 热门补齐（补齐项如实标注，不冒充同分类）。 */
+export type RelatedBookReason = 'SAME_AUTHOR' | 'SAME_CATEGORY' | 'POPULAR'
+
+/** GET /api/books/{id}/related 单项：Book 现有字段 + reason。 */
+export interface RelatedBook extends Book {
+  reason: RelatedBookReason
+}
+
 export interface PageResponse<T> {
   items: T[]
   page: number

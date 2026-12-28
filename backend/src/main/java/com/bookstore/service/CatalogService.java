@@ -7,11 +7,15 @@ import com.bookstore.domain.BookEntity;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookQuery;
 import com.bookstore.dto.CategoryDto;
+import com.bookstore.dto.RelatedBookDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookReviewRepository;
 import com.bookstore.repository.CategoryRepository;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -58,6 +62,92 @@ public class CatalogService {
     public BookEntity requireBook(String id) {
         return bookRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("这本书不存在或已下架"));
+    }
+
+    private static final int RELATED_DEFAULT_LIMIT = 6;
+    private static final int RELATED_MAX_LIMIT = 12;
+    /** 每个候选来源在数据库层最多取 50 条；三个池合并去重后最多 150 个候选，绝不全表拉回。 */
+    private static final int RELATED_POOL_SIZE = 50;
+
+    /**
+     * 相关推荐（公开）：
+     * 1) 数据库层分别取同作者池、同分类池、按真实评分预排序的其他热门池（各 ≤50 条）；
+     * 2) 合并去重（排除自身），复用 toDtos 一次 GROUP BY 批量回填真实评分，无 N+1；
+     * 3) 同作者（SAME_AUTHOR）> 同分类（SAME_CATEGORY）> 补齐（POPULAR），组内按真实平均分降序
+     *    （无评价 averageRating=null 排在有分之后）、评价数降序、书名/id 稳定排序，截断到 limit。
+     */
+    public List<RelatedBookDto> listRelatedBooks(String id, String limitParam) {
+        int limit = parseRelatedLimit(limitParam);
+        BookEntity book = requireBook(id);
+
+        PageRequest poolPage = PageRequest.of(0, RELATED_POOL_SIZE);
+        Map<String, BookEntity> pool = new LinkedHashMap<>();
+        for (BookEntity candidate : bookRepository.findByAuthorAndIdNotOrderByNameAscIdAsc(
+                book.getAuthor(), book.getId(), poolPage)) {
+            pool.putIfAbsent(candidate.getId(), candidate);
+        }
+        if (book.getCategoryId() != null) {
+            for (BookEntity candidate : bookRepository.findByCategory_IdAndIdNotOrderByNameAscIdAsc(
+                    book.getCategoryId(), book.getId(), poolPage)) {
+                pool.putIfAbsent(candidate.getId(), candidate);
+            }
+        }
+        for (BookEntity candidate : bookRepository.findRelatedPopularPool(book.getId(), poolPage)) {
+            pool.putIfAbsent(candidate.getId(), candidate);
+        }
+        pool.remove(book.getId());
+        if (pool.isEmpty()) return List.of();
+
+        List<RelatedBookDto> ranked = toDtos(new ArrayList<>(pool.values())).stream()
+                .map(dto -> RelatedBookDto.of(dto, relatedReason(book, dto)))
+                .sorted(Comparator
+                        .comparingInt((RelatedBookDto r) -> relatedReasonRank(r.reason()))
+                        .thenComparing(RelatedBookDto::averageRating,
+                                Comparator.nullsLast(Comparator.<Double>reverseOrder()))
+                        .thenComparing(Comparator.comparingLong(RelatedBookDto::reviewCount).reversed())
+                        .thenComparing(RelatedBookDto::name,
+                                Comparator.nullsLast(Comparator.<String>naturalOrder()))
+                        .thenComparing(RelatedBookDto::id))
+                .limit(limit)
+                .toList();
+        return ranked;
+    }
+
+    private int parseRelatedLimit(String limitParam) {
+        if (limitParam == null) return RELATED_DEFAULT_LIMIT;
+        String trimmed = limitParam.trim();
+        if (!trimmed.matches("[0-9]+")) {
+            throw invalidRelatedLimit();
+        }
+        try {
+            int value = Integer.parseInt(trimmed);
+            if (value < 1 || value > RELATED_MAX_LIMIT) throw invalidRelatedLimit();
+            return value;
+        } catch (NumberFormatException e) {
+            throw invalidRelatedLimit();
+        }
+    }
+
+    private BusinessException invalidRelatedLimit() {
+        return BusinessException.badRequest("limit 必须是 1–12 之间的整数（不传默认 6），请检查后重试");
+    }
+
+    private String relatedReason(BookEntity source, BookDto candidate) {
+        if (source.getAuthor() != null && source.getAuthor().equals(candidate.author())) {
+            return RelatedBookDto.SAME_AUTHOR;
+        }
+        if (source.getCategoryId() != null && source.getCategoryId().equals(candidate.categoryId())) {
+            return RelatedBookDto.SAME_CATEGORY;
+        }
+        return RelatedBookDto.POPULAR;
+    }
+
+    private int relatedReasonRank(String reason) {
+        return switch (reason) {
+            case RelatedBookDto.SAME_AUTHOR -> 0;
+            case RelatedBookDto.SAME_CATEGORY -> 1;
+            default -> 2;
+        };
     }
 
     /**
