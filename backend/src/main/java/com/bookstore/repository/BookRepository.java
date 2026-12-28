@@ -1,6 +1,7 @@
 package com.bookstore.repository;
 
 import com.bookstore.domain.BookEntity;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +14,9 @@ import org.springframework.data.repository.query.Param;
 public interface BookRepository extends JpaRepository<BookEntity, String>,
         JpaSpecificationExecutor<BookEntity>, BookSearchCustom {
     Optional<BookEntity> findByName(String name);
+
+    /** 批量导入预查重：一次查出候选书名中库中已存在的行，避免逐行 N 次查询。 */
+    List<BookEntity> findByNameIn(Collection<String> names);
 
     /**
      * 原子条件扣减（并发防超卖）：仅当 stock >= qty 时扣减并返回 1，否则返回 0。

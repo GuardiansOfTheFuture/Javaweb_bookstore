@@ -6,12 +6,14 @@ import com.bookstore.common.PageResponse;
 import com.bookstore.config.RequireAdmin;
 import com.bookstore.dto.AdminAuditLogDto;
 import com.bookstore.dto.AdminOverviewDto;
+import com.bookstore.dto.AdminRequests.BookImportRequest;
 import com.bookstore.dto.AdminRequests.BookRequest;
 import com.bookstore.dto.AdminRequests.CategoryRequest;
 import com.bookstore.dto.AdminRequests.FaqEnabledRequest;
 import com.bookstore.dto.AdminRequests.FaqRequest;
 import com.bookstore.dto.AdminRequests.RestockRequest;
 import com.bookstore.dto.BookDto;
+import com.bookstore.dto.BookImportDto;
 import com.bookstore.dto.CategoryDto;
 import com.bookstore.dto.FaqDto;
 import com.bookstore.dto.OrderDto;
@@ -19,6 +21,7 @@ import com.bookstore.dto.StockAlertDto;
 import com.bookstore.service.AdminAuditService;
 import com.bookstore.service.AdminOverviewService;
 import com.bookstore.service.AdminService;
+import com.bookstore.service.BookImportService;
 import com.bookstore.service.CatalogService;
 import com.bookstore.service.FaqService;
 import com.bookstore.service.OrderCsvExporter;
@@ -56,17 +59,20 @@ public class AdminController {
     private final FaqService faqService;
     private final AdminAuditService auditService;
     private final AdminOverviewService adminOverviewService;
+    private final BookImportService bookImportService;
 
     public AdminController(AdminService adminService, CatalogService catalogService,
                            OrderService orderService, FaqService faqService,
                            AdminAuditService auditService,
-                           AdminOverviewService adminOverviewService) {
+                           AdminOverviewService adminOverviewService,
+                           BookImportService bookImportService) {
         this.adminService = adminService;
         this.catalogService = catalogService;
         this.orderService = orderService;
         this.faqService = faqService;
         this.auditService = auditService;
         this.adminOverviewService = adminOverviewService;
+        this.bookImportService = bookImportService;
     }
 
     /** 后台数据概览（只读真实聚合）：类级 @RequireAdmin 鉴权，未登录 401 / 非管理员 403 与其它 admin 接口一致。 */
@@ -100,6 +106,22 @@ public class AdminController {
         BookDto book = adminService.createBook(request);
         auditService.record("BOOK_CREATE", "BOOK", book.id(), "新增图书《" + book.name() + "》");
         return ApiResponse.ok("图书已添加", book);
+    }
+
+    /**
+     * 后台图书批量导入：沿用类级 @RequireAdmin 与 ApiResponse；不用 @Valid 一把梭，逐行校验、好行入库坏行跳过。
+     * 仅 books 缺失 / 空数组 / 超 200 行属于请求级 400；非 dryRun 且 successCount>0 时按惯例记一条 BOOK_IMPORT 审计。
+     */
+    @PostMapping("/books/import")
+    public ApiResponse<BookImportDto> importBooks(
+            @RequestBody(required = false) BookImportRequest request) {
+        BookImportDto result = bookImportService.importBooks(request);
+        if (!result.dryRun() && result.successCount() > 0) {
+            auditService.record("BOOK_IMPORT", "BOOK", null,
+                    "批量导入图书：共 " + result.total() + " 行，成功 " + result.successCount()
+                            + " 本，跳过 " + result.failureCount() + " 本");
+        }
+        return ApiResponse.ok(result.dryRun() ? "批量预检完成（未导入）" : "批量导入完成", result);
     }
 
     @PutMapping("/books/{id}")

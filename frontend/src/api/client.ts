@@ -6,6 +6,8 @@ import type {
   AdminOverview,
   AuthResult,
   Book,
+  BookImportResult,
+  BookImportRow,
   BookListParams,
   BookPayload,
   BookReview,
@@ -231,6 +233,9 @@ export const api = {
     request<Category>('/admin/categories', { method: 'POST', ...jsonBody({ name, description }) }),
   createBook: (payload: BookPayload) =>
     request<Book>('/admin/books', { method: 'POST', ...jsonBody(payload) }),
+  /** 后台图书批量导入：dryRun=true 只逐行校验不落库；false 好行入库坏行跳过；请求级 400 由 request 抛 ApiError(message)。 */
+  importBooks: (payload: { dryRun?: boolean; books: BookImportRow[] }) =>
+    request<BookImportResult>('/admin/books/import', { method: 'POST', ...jsonBody(payload) }),
   updateBook: (id: string, payload: BookPayload) =>
     request<Book>(`/admin/books/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -329,6 +334,7 @@ export function formatCurrency(value: number | null | undefined): string {
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CATEGORY_CREATE: '新增分类',
   BOOK_CREATE: '新增图书',
+  BOOK_IMPORT: '批量导入图书',
   BOOK_UPDATE: '修改图书',
   BOOK_DELETE: '删除图书',
   BOOK_RESTOCK: '图书补货',

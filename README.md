@@ -241,6 +241,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | POST | `/api/notifications/read-all` | 登录（`@RequireAuth`） | **全部标记已读**：只把本人当前未读行批量置为已读（写 `read_at`），返回 `data = { marked }` 为**本次真正标记的条数**（不含此前已读行，重复调用返回 0） |
 | GET/POST | `/api/admin/categories` | 管理员 | 分类列表/新增 |
 | GET/POST/PUT/DELETE | `/api/admin/books` | 管理员 | 图书管理与封面上传 `POST /api/admin/books/covers`（`stock` 可空，0=缺货，>0=在售） |
+| POST | `/api/admin/books/import` | 管理员（类级 `@RequireAdmin`） | **后台图书批量导入（逐行校验 / dry-run 预检 / 部分成功）**：请求 `{ dryRun?: boolean（默认 false）, books: [...] }`，每行含 `name/author/price/categoryId/categoryName/stock/description/image`（`categoryId` 优先，否则 `categoryName` 精确匹配分类名，重名多条或找不到均算行错，绝不自动新建分类）；`books` 缺失/null、空数组或超 **200** 行整批 **400 人话**；其余逐行手工校验（不用 `@Valid` 整批拦截），**好行入库、坏行跳过**，每行只报第一个含行号的人话错误，绝不因一行坏数据整批 400。`dryRun=true` 只校验不落库、成功行 `bookId=null` 且 message 含「校验通过（未导入）」；返回 `{ dryRun, total, successCount, failureCount, results:[{ index, name, success, bookId, message }] }`，results 顺序与输入一致；非 dryRun 且 `successCount>0` 写一条 `BOOK_IMPORT` 审计。详见下方「后台图书批量导入契约」 |
 | GET | `/api/admin/books/low-stock?threshold=` | 管理员 | **低库存预警**：只返回 `stock` 非 null 且 `≤` 阈值的图书（`threshold` 可选 0~100，默认取 `BOOKSTORE_LOW_STOCK_THRESHOLD`=5，空视为默认；非整数/负数/超 100 **400 人话**），返回 `{ threshold, total, outOfStockCount, lowStockCount, unknownCount, items }`：`items` 复用完整 `BookDto`（含真实 `stock` 与评分汇总），按 `stock` 升序、同库存按书名/id 升序；`outOfStockCount` 为 `stock=0` 缺货数、`lowStockCount` 为 `0<stock≤阈值` 数、`total` 为两者之和；`stock=null` **库存未知只统计 `unknownCount`、绝不混入预警也不编造为 0** |
 | POST | `/api/admin/books/{id}/restock` `{quantity}` | 管理员 | **一键补货**：`quantity` 必填且为 1~9999 整数（非法 400 人话）；用单条条件 UPDATE `stock = stock + quantity WHERE id=? AND stock IS NOT NULL` **原子累加**（并发不丢更新、不先读后写）；`book` 不存在 **404「图书不存在」**；`stock=null` 库存未知 **409 人话拒绝**（绝不当成 0 再加）；成功返回更新后的 `BookDto`（当前库存），并写 `BOOK_RESTOCK` 审计（操作者取登录会话、摘要含书名/补货数量/补货后库存） |
 | GET / POST | `/api/admin/orders` `/api/admin/orders/{id}/confirm` | 管理员 | 后台订单筛选与确认发货：`GET /api/admin/orders` 新增可选 `status`（`PENDING`/`SHIPPED`/`COMPLETED`/`CANCELLED` 四值之一，非法值 **400 人话**列出可选值）；旧 `state` 参数保留兼容但语义修正——`state=false` **只返回 PENDING**（不混入已取消），`state=true` 返回 **SHIPPED + COMPLETED**；同时传 `status` 时 `status` 优先。`confirm` **仅 PENDING→SHIPPED**（写 `shipped_at`、`state=true`），已 `SHIPPED` 幂等返回不改时间，`CANCELLED`/`COMPLETED` **409 人话**（已取消订单绝不能发货），原有 `ORDER_CONFIRM` 审计动作保留 |
@@ -303,6 +304,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **全站视觉升级「墨石冷灰编辑风」冷色配色（不改业务逻辑/接口/文案）**：以 CSS 变量 RGB 三元组 + `tailwind.config.js` 语义令牌统一落地冷灰画布 `#EEF0F1`、冷白卡片 `#F8F9F9`、墨黑主色/深色段 `#151618`、炭灰次色与按钮 hover `#3C4449`、次级字 `#62676B`、冷银灰 `#8D9295`、冷银 `#A8B0B4`、雾灰 `#CED3D6` 细线与标签底；按钮墨黑实底冷白字（hover `#3C4449`），标签 `#CED3D6` 底 + `#3C4449` 字，链接/选中 `#62676B`（hover `#151618` + 冷银下划线），价格墨黑衬线加粗，星级冷银；库存/订单四态/通知/审计徽标、骨架屏、toast、无封面占位色板与深色模式（`#151618` 画布 + `#1E2124` 面板 + `#A8B0B4` 次级字 + `#3C4449` 细线 + 冷白底墨黑字主按钮）全部去暖色，让书封成为唯一彩色（详见下方「视觉设计系统（「墨石冷灰编辑风」）」）
 - [x] **全站时间时区统一（Asia/Shanghai 契约）**：后端统一注入 `TimeConfig` 的 `Clock`（`bookstore.time-zone` / `BOOKSTORE_TIME_ZONE`，默认 `Asia/Shanghai`，非法时区启动即报错），业务 `LocalDateTime` 落库与 JSON 裸时间一律为上海墙钟（DTO 类型与表结构不变，无存量迁移）；前端集中在 `api/client.ts` 用 `parseBookstoreDate` / `formatDateTime` / `formatDate` 按上海时区解析与显示，通知相对时间基于解析后的绝对时刻计算，不受服务器或浏览器所在时区影响（详见下方「全站时间时区契约」）
 - [x] **后台数据概览（真实聚合）**：新增只读 `GET /api/admin/overview`（沿用类级 `@RequireAdmin` 与 `ApiResponse`，不改表结构、不加依赖）与运营台顶部「数据概览」区（今日/累计订单与营收、图书数、用户数 6 张指标卡，四态状态计数与占比条，纯 CSS 近 7 日订单/营收切换柱状图，热销 Top5 点击书名直达图书详情，缺货/低库存/库存未知三卡点击跳库存预警）。全部数字来自真实 `orders` / `orderitem` / `book` / `user` 聚合，空数据如实显示 0 与「暂无订单数据」，概览接口失败只在概览区提示不拖垮后台（详见下方「后台数据概览契约（真实聚合）」）
+- [x] **后台图书批量导入（逐行校验 / dry-run 预检）**：`POST /api/admin/books/import` 一次提交 1~200 行图书，service 逐行手工校验（name/author 非空 ≤100 字、price >0 有限数、description ≤255、image ≤100、stock 可空或 ≥0 整数、`categoryId` 优先于精确匹配的 `categoryName`、库中已有书名跳过、同批后行重名注明与第几行重复），`books` 缺失/空/超 200 行才整批 400；好行在各自 `REQUIRES_NEW` 独立事务内入库（部分成功不回滚），`dryRun=true` 只校验不落库；运营台「图书管理」新增批量导入 CSV 区（表头 `name,author,price,categoryName,stock,description,image`、双引号含逗号字段解析、解析错误明确报行号并阻止提交、先校验/确认导入双按钮、结果报告与自动刷新图书/概览），不改表结构无需新迁移（详见下方「后台图书批量导入契约（逐行校验 / dry-run）」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行**）、CI、README
 
 ### 首页轮播与板块数据口径
@@ -357,6 +359,27 @@ java -jar target/bookstore-backend-1.0.0.jar
 - **聚合实现（无 N+1、无浮点尾巴）**：`AdminOverviewService` 用 `orderRepository.findAll()` 一次取订单 + `orderItemRepository.findAllWithOrderAndBook()`（一条 JPQL `join fetch oi.order join fetch oi.book`）批量取明细与图书 + 几条 `count` 查询，在内存聚合（不逐单调用 `findByOrderId...`）。所有金额经 `BigDecimal.valueOf(...).setScale(2, RoundingMode.HALF_UP)` 累加，避免 `0.30000000004` 浮点尾差。
 - **前端与降级**：`types.ts` 定义 `AdminOverview` 等类型，`client.ts` 提供 `api.getAdminOverview()` 及集中格式化函数 `formatCount`（千分位整数）与 `formatCurrency`（`¥` + 千分位 + 两位小数）。`AdminView` 的 `loadAll()` 并行触发 `loadOverview()`（内部自捕获异常），概览失败仅在该区显示人话提示与「重试」按钮；补货/保存图书/发货后随 `loadAll` 自动刷新概览。纯 CSS/div 柱状图支持「订单数 / 营收」切换并按所选指标最大值归一化，全 0（或全 0 营收）时展示「暂无订单数据」空状态而不做除法；Top5 书名经 `/books/{id}` 直达图书详情，库存三卡点击切到现有「库存预警」标签并滚动到管理区。
 - **测试**：`AdminOverviewServiceTest`（Mockito + 固定 `Clock`）覆盖跨日订单、已取消口径分离、`status=null` 老行按 `state` 推导、7 日补零与升序及边界秒、UTC `Clock` 下的上海「今天」、Top5 排序与已取消/空图书排除、库存三计数与空店真实 0。
+
+### 后台图书批量导入契约（逐行校验 / dry-run）
+
+- **接口与鉴权**：`POST /api/admin/books/import` 位于 `AdminController`，复用类级 `@RequireAdmin`（未登录 401「请先登录管理员账号」、非管理员 403「没有后台管理权限」，与其它 admin 接口完全一致）并套统一 `ApiResponse` 信封；不改表结构、不加第三方依赖、不写库自动建分类。
+- **请求体**：`{ "dryRun": boolean（可空，默认 false）, "books": [ 行 ] }`；每行字段：`name`、`author`、`price`、`categoryId`（可空）、`categoryName`（可空）、`stock`（可空）、`description`（可空）、`image`（可空）。
+- **请求级 400（整批拒绝、一行都不入库）**：仅当请求体缺失、`books` 缺失或为 `null`、`books` 为空数组或 `books` 行数 **> 200** 时抛 `BusinessException.badRequest` → HTTP 400 人话（非 500）。刻意**不对请求体用 `@Valid` 整包校验**：单行字段非法（含把 `price` 写成 `"abc"`、`stock` 写成小数等非数字/非整数类型）都在 service 逐行判错，绝不整批 400。
+- **逐行校验口径（与 `BookRequest` 对齐，每行只报第一个错误）**：
+  1. `name` 非空白且 ≤100 字（trim 后入库）；`author` 非空白且 ≤100 字；
+  2. `price` 必须是数值类型、`> 0` 且为有限数（`NaN`/`Infinity`/负数/0/非数字均该行失败）；
+  3. `description` ≤255 字、`image` ≤100 字（可空）；
+  4. `stock` 可空（null = 库存未知，保持 null 绝不编造为 0）或为 `0 ~ Integer.MAX_VALUE` 的整数（0 = 缺货）；
+  5. **分类**：`categoryId` trim 后非空时**优先**按 id 查找（不存在即该行失败，即使 `categoryName` 有效也不静默回退）；`categoryId` 为空时用 `categoryName` trim 后按名称**精确匹配**，找不到或匹配到多条同名分类均算该行失败，**绝不自动新建分类**；两者都空也报该行错；
+  6. **重名**：同一批次内按 trim 后书名判重，**后出现的行失败**并在 message 注明「与本批第 X 行重复」；与库中已有图书（`book.name` unique 列）重名的行报「书名《X》已存在，已跳过」。批内重名检查在 dryRun 与正式导入一致。
+  失败 `message` 统一形如 `第 N 行：<原因>，已跳过`（N 为 1 起 `books` 数组行号），`results` 数组顺序与输入严格一致。
+- **部分成功与事务边界（不毒化整批）**：`BookImportService.importBooks` 外层**不加 `@Transactional`**；`dryRun=false` 时每个通过校验的行在独立 `TransactionTemplate`（`PROPAGATION_REQUIRES_NEW`）内构建 `BookEntity`（`UUID` id、trim 字段、`stock` 原样映射、`category` 引用）并 `saveAndFlush` 后提交：好行即时落库，后续坏行失败不会回滚已提交的好行；若并发下仍触发数据库唯一约束/完整性冲突（`DataIntegrityViolationException`），仅回滚该行自己的独立事务并记为该行失败，不会把外层共享事务标成 rollback-only。`dryRun=true` 完全不进入写库分支，成功行 `bookId=null`、message 含「校验通过（未导入）」。
+- **响应与审计**：返回 `BookImportDto { dryRun, total, successCount, failureCount, results: [{ index（1 起）, name（回显原值，可空）, success, bookId（仅非 dryRun 且成功时非 null）, message }] }`。非 dryRun 且 `successCount > 0` 时由控制器调用现有 `auditService.record("BOOK_IMPORT", "BOOK", null, summary)` 写一条审计（summary 含总行数、成功本数、跳过本数；沿用 `REQUIRES_NEW` 与失败只 warn 不拖垮响应的审计取舍），前端审计动作标签已映射 `BOOK_IMPORT → 批量导入图书`。
+- **前端 CSV 口径（运营台「图书管理」底部「批量导入图书（CSV）」区）**：
+  - 标准表头：`name,author,price,categoryName,stock,description,image`（**大小写不敏感**、忽略首列 UTF-8 BOM 与表头首尾空格；可选支持 `categoryId` 列）。`stock/description/image` 可留空。
+  - 词法解析为纯前端无依赖实现：支持双引号包裹含英文逗号/换行的字段、字段内 `""` 转义双引号、CRLF/LF 换行，**纯空白空行自动跳过**；`price`/`stock` 空串转 `null`，能解析为有限数转数字，非法字符串（如 `abc`）原样传给后端判为该行失败（不在前端静默改成 0）。
+  - **解析失败处理口径（选定「明确提示并阻止提交」）**：数据行列数与表头不一致、双引号未闭合、表头缺少必需列（`name`/`author`/`price` 与 `categoryName`/`categoryId`），或解析后数据行为 0 行、超过 200 行时，在导入区列出错误明细（标注「CSV 第 N 行（含表头）」）并**阻止提交、不发出请求**，绝不静默丢行。提交后结果区标注「结果行号不含 CSV 表头，从 1 起」，与后端 `index` 口径一致。
+  - 两个操作按钮：「先校验（不导入）」传 `dryRun=true`、「确认导入」传 `dryRun=false`；请求期间两个按钮同时禁用防重复提交。结果区顶部显示成功/失败汇总与「预检报告（未落库）/正式导入报告」标识，下方逐行展示行号、成功/跳过徽标、回显书名与 message；正式导入 `successCount > 0` 后复用 `loadAll()` 自动刷新图书列表、低库存与后台数据概览。示例 CSV 中的书名均为明确标注的占位示例（非真实图书），分类名占位需店主替换为现有分类名后才可导入。
 
 ### 尚未迁移 / 已知限制（按优先级）
 

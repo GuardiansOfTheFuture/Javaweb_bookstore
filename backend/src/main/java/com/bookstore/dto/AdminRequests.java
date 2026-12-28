@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 
 public final class AdminRequests {
     private AdminRequests() {}
@@ -36,6 +37,27 @@ public final class AdminRequests {
             /** 可空：留空表示库存未知；0 表示缺货；>0 表示在售库存。 */
             @Min(value = 0, message = "库存不能为负数")
             Integer stock
+    ) {}
+
+    /** 后台图书批量导入请求：dryRun 可空默认 false；books 逐行手工校验，刻意不加 @Valid 以免一行坏整批 400。 */
+    public record BookImportRequest(
+            Boolean dryRun,
+            List<BookImportRow> books
+    ) {}
+
+    /**
+     * 批量导入单行：price / stock 用 Object 接收，避免某一行写成非数字字符串时 Jackson 解析整包失败导致整批 400；
+     * 由 service 逐行校验 price 为 &gt;0 有限数、stock 为 &gt;=0 整数或 null（未知）。
+     */
+    public record BookImportRow(
+            String name,
+            String author,
+            Object price,
+            String categoryId,
+            String categoryName,
+            Object stock,
+            String description,
+            String image
     ) {}
 
     public record FaqRequest(

@@ -15,7 +15,7 @@ import {
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, AdminOverview, Book, Category, Faq, Order, OrderStatus, StockAlert } from '@/api/types'
+import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, Faq, Order, OrderStatus, StockAlert } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -351,6 +351,208 @@ async function uploadCover(event: Event) {
     toast.show('封面已上传，保存图书后生效')
   } catch (e) {
     fail(e, '封面上传失败')
+  }
+}
+
+// ---- 后台图书批量导入（逐行校验 + dry-run 预检 + 部分成功报告） ----
+const importCsv = ref('')
+const importMode = ref<'dryRun' | 'import' | null>(null)
+const importing = computed(() => importMode.value !== null)
+const importResult = ref<BookImportResult | null>(null)
+const importError = ref('')
+const parseErrors = ref<string[]>([])
+
+const CSV_HEADERS = ['name', 'author', 'price', 'categoryName', 'stock', 'description', 'image']
+
+/** 占位示例：明确标注为示例而非真实上架数据，分类名需店主替换为现有分类名后才可导入。 */
+const EXAMPLE_CSV = [
+  CSV_HEADERS.join(','),
+  '示例占位书名A（非真实图书）,示例作者A,39.90,请替换为现有分类名,,这是一行示例简介可留空,',
+  '"示例占位书名B（含,逗号）",示例作者B,59.00,请替换为现有分类名,10,"含英文逗号,的简介需用双引号包裹",',
+].join('\n')
+
+function fillImportExample() {
+  importCsv.value = EXAMPLE_CSV
+  importResult.value = null
+  parseErrors.value = []
+  importError.value = ''
+}
+
+function clearImportForm() {
+  importCsv.value = ''
+  importResult.value = null
+  parseErrors.value = []
+  importError.value = ''
+}
+
+interface CsvRecord {
+  fields: string[]
+  startLine: number
+  raw: string
+}
+
+/**
+ * CSV 词法解析（RFC 4180 子集）：
+ * - 支持双引号包裹字段内含英文逗号、换行与 "" 转义双引号；
+ * - 引号外空行（含纯空白行）自动跳过；
+ * - 未闭合双引号记为解析错误（不静默截断）。
+ */
+function tokenizeCsv(text: string): { records: CsvRecord[]; errors: string[] } {
+  const records: CsvRecord[] = []
+  const errors: string[] = []
+  let fields: string[] = []
+  let field = ''
+  let raw = ''
+  let inQuotes = false
+  let line = 1
+  let recordStartLine = 1
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charAt(i)
+    if (inQuotes) {
+      raw += ch
+      if (ch === '"') {
+        if (text.charAt(i + 1) === '"') {
+          field += '"'
+          raw += '"'
+          i++
+        } else {
+          inQuotes = false
+        }
+      } else {
+        field += ch
+        if (ch === '\n') line++
+        else if (ch === '\r' && text.charAt(i + 1) !== '\n') line++
+      }
+      continue
+    }
+
+    if (ch === '"' && field.trim() === '') {
+      inQuotes = true
+      field = ''
+      raw += ch
+    } else if (ch === ',') {
+      fields.push(field)
+      field = ''
+      raw += ch
+    } else if (ch === '\r' || ch === '\n') {
+      fields.push(field)
+      if (raw.trim() !== '') records.push({ fields, startLine: recordStartLine, raw })
+      if (ch === '\r' && text.charAt(i + 1) === '\n') i++
+      fields = []
+      field = ''
+      raw = ''
+      line++
+      recordStartLine = line
+    } else {
+      field += ch
+      raw += ch
+    }
+  }
+
+  if (inQuotes) {
+    errors.push(`CSV 第 ${recordStartLine} 行（含表头）起存在未闭合的双引号，请检查引号配对`)
+  }
+  fields.push(field)
+  if (raw.trim() !== '') records.push({ fields, startLine: recordStartLine, raw })
+  return { records, errors }
+}
+
+/** 可解析为有限数字则转 number（空串转 null），否则保留原始字符串交后端按行报错，避免 JSON NaN/Infinity 歧义。 */
+function csvCellNumber(raw: string): number | string | null {
+  const t = raw.trim()
+  if (!t) return null
+  const n = Number(t)
+  return Number.isFinite(n) ? n : t
+}
+
+/**
+ * 解析口径：表头大小写不敏感（去 BOM 与首尾空格）；数据行列数与表头不一致、引号未闭合或表头缺必需列
+ * 都会列入 errors 并阻止提交（明确提示哪行解析失败，绝不静默丢行）。也可选带 categoryId 列。
+ */
+function parseBookImportCsv(text: string): { rows: BookImportRow[]; errors: string[] } {
+  const { records, errors } = tokenizeCsv(text)
+  const [headerRecord, ...dataRecords] = records
+  if (!headerRecord) {
+    return { rows: [], errors: ['CSV 内容为空，请粘贴包含表头的 CSV 文本'] }
+  }
+  const headers = headerRecord.fields.map((h, idx) => {
+    // 0xfeff 为 UTF-8 BOM 首字符编码：显式判断去除，兼容带 BOM 的 Excel/编辑器粘贴文本
+    const clean = idx === 0 && h.charCodeAt(0) === 0xfeff ? h.slice(1) : h
+    return clean.trim().toLowerCase()
+  })
+  const colIndex = (key: string) => headers.indexOf(key)
+  const missingRequired = ['name', 'author', 'price'].filter(k => colIndex(k) < 0)
+  if (colIndex('categoryname') < 0 && colIndex('categoryid') < 0) missingRequired.push('categoryName')
+  if (missingRequired.length) {
+    errors.push(`表头缺少必需列：${missingRequired.join('、')}（标准表头：${CSV_HEADERS.join(',')}，大小写不敏感）`)
+    return { rows: [], errors }
+  }
+
+  const expectedCols = headers.length
+  const rows: BookImportRow[] = []
+  for (const rec of dataRecords) {
+    if (rec.fields.length !== expectedCols) {
+      errors.push(`CSV 第 ${rec.startLine} 行（含表头）列数不对：期望 ${expectedCols} 列，实际 ${rec.fields.length} 列；若字段含英文逗号请用双引号包裹`)
+      continue
+    }
+    const cell = (key: string): string => {
+      const idx = colIndex(key)
+      return idx >= 0 ? (rec.fields[idx] ?? '') : ''
+    }
+    rows.push({
+      name: cell('name').trim(),
+      author: cell('author').trim(),
+      price: csvCellNumber(cell('price')),
+      categoryName: cell('categoryname').trim() || null,
+      categoryId: cell('categoryid').trim() || null,
+      stock: csvCellNumber(cell('stock')),
+      description: cell('description').trim() || null,
+      image: cell('image').trim() || null,
+    })
+  }
+  return { rows, errors }
+}
+
+async function runImport(dryRun: boolean) {
+  if (importing.value) return
+  importError.value = ''
+  parseErrors.value = []
+  importResult.value = null
+
+  const parsed = parseBookImportCsv(importCsv.value)
+  if (parsed.errors.length) {
+    parseErrors.value = parsed.errors
+    toast.show('CSV 解析未通过，请按提示修正后重试（本次未提交）', 'error')
+    return
+  }
+  if (!parsed.rows.length) {
+    parseErrors.value = ['未解析到有效数据行（空行已跳过），请至少粘贴 1 行数据（单次 1~200 行）']
+    toast.show('CSV 中没有可提交的数据行', 'error')
+    return
+  }
+  if (parsed.rows.length > 200) {
+    parseErrors.value = [`单次最多提交 200 行数据（当前解析出 ${parsed.rows.length} 行），请分批粘贴提交`]
+    toast.show('超过单次 200 行上限，请分批提交', 'error')
+    return
+  }
+
+  importMode.value = dryRun ? 'dryRun' : 'import'
+  try {
+    const res = await api.importBooks({ dryRun, books: parsed.rows })
+    importResult.value = res
+    toast.show(dryRun
+      ? `预检完成：通过 ${res.successCount} 行、未通过 ${res.failureCount} 行（未落库）`
+      : `导入完成：成功 ${res.successCount} 行、跳过 ${res.failureCount} 行`)
+    if (!dryRun && res.successCount > 0) {
+      // 复用现有 loadAll：同步刷新图书列表、概览、低库存与分类等。
+      await loadAll()
+    }
+  } catch (e) {
+    importError.value = e instanceof Error ? e.message : '批量导入请求失败，请稍后重试'
+    fail(e, '批量导入请求失败，请稍后重试')
+  } finally {
+    importMode.value = null
   }
 }
 
@@ -734,6 +936,97 @@ const filteredOrders = computed(() => orders.value.filter(o =>
             </div>
           </div>
         </div>
+
+        <!-- 图书批量导入（CSV 逐行校验 + dry-run + 部分成功）：沿用墨石冷灰卡片/按钮变量，移动端不横向溢出 -->
+        <section class="lg:col-span-12 card-surface p-5 sm:p-6 min-w-0" aria-label="图书批量导入">
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="font-display text-lg font-semibold">批量导入图书（CSV）</h2>
+              <p class="text-xs text-muted mt-1.5 break-words">
+                单次 1~200 行数据；先校验只预检不落库，确认导入时好行入库、坏行跳过并逐行给出原因（每行只报第一个错误）。
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="importing"
+                @click="fillImportExample">填入示例格式</button>
+              <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="importing"
+                @click="clearImportForm">清空</button>
+            </div>
+          </div>
+
+          <div class="mt-4 rounded-lg border border-line bg-canvas/60 p-3.5 space-y-2 text-xs text-muted">
+            <p class="text-ink font-medium">表头（大小写不敏感，可复制第一行）：</p>
+            <p class="font-mono text-[11px] text-ink break-all select-all">{{ CSV_HEADERS.join(',') }}</p>
+            <ul class="list-disc pl-4 space-y-1 break-words">
+              <li><span class="text-ink">categoryName</span> 填下方现有分类名（精确匹配，不会自动新建分类；找不到或重名多条算该行失败）。接口也支持 categoryId 列且 categoryId 优先。</li>
+              <li><span class="text-ink">stock</span> 可留空（= 库存未知 null，0 = 缺货，须为非负整数）；<span class="text-ink">description（≤255 字）、image（≤100 字）可留空</span>；name/author 非空且 ≤100 字、price 须为 &gt;0 数字。</li>
+              <li>字段含英文逗号、双引号或换行时用双引号包裹（字段内双引号写成两个 <span class="font-mono">""</span>）；纯空行自动跳过。</li>
+              <li><span class="text-ink">解析失败处理口径</span>：列数不对、引号未闭合或表头缺列时，下方明确列出「CSV 第几行（含表头）」并<span class="text-ink">阻止提交</span>，绝不静默丢行。提交成功后返回结果的「第 N 行」为数据行行号（不含表头，从 1 起）。</li>
+            </ul>
+            <p class="text-[11px] break-words">当前现有分类名参考：{{ categories.map(c => c.name).join('、') || '（暂无分类）' }}</p>
+          </div>
+
+          <label for="book-import-csv" class="label-text mt-4">粘贴 CSV 文本（示例书名均为占位示例，请替换为真实图书后再导入）</label>
+          <textarea id="book-import-csv" v-model="importCsv" rows="8" class="input-field w-full font-mono text-xs resize-y mt-1"
+            :disabled="importing" placeholder="name,author,price,categoryName,stock,description,image" />
+
+          <div class="mt-4 flex flex-wrap items-center gap-3">
+            <button type="button" class="btn-ghost !px-4 !py-2 text-xs disabled:opacity-60" :disabled="importing"
+              @click="runImport(true)">
+              {{ importMode === 'dryRun' ? '校验中…' : '先校验（不导入）' }}
+            </button>
+            <button type="button" class="btn-primary !px-4 !py-2 text-xs disabled:opacity-60" :disabled="importing"
+              @click="runImport(false)">
+              {{ importMode === 'import' ? '导入中…' : '确认导入' }}
+            </button>
+          </div>
+
+          <!-- 本地 CSV 解析错误：明确提示哪行失败并阻止提交 -->
+          <div v-if="parseErrors.length" class="mt-4 rounded-lg border border-line border-l-2 border-l-accent-muted p-4">
+            <p class="text-xs font-semibold text-ink">CSV 解析未通过，本次未提交（请修正后重新点击按钮）</p>
+            <ul class="mt-2 list-disc pl-5 space-y-1 text-xs text-muted">
+              <li v-for="(err, idx) in parseErrors" :key="idx" class="break-words">{{ err }}</li>
+            </ul>
+          </div>
+
+          <!-- 请求级错误（如后端 400：books 空/超 200 等） -->
+          <div v-if="importError" class="mt-4 rounded-lg border border-line border-l-2 border-l-accent-muted p-4">
+            <p class="text-xs font-semibold text-ink">批量导入请求未执行：{{ importError }}</p>
+          </div>
+
+          <!-- 后端逐行结果报告 -->
+          <div v-if="importResult" class="mt-5 pt-5 border-t border-line min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full px-2.5 py-0.5 text-[11px]"
+                  :class="importResult.dryRun ? 'bg-mist text-secondary' : 'bg-primary text-on-primary'">
+                  {{ importResult.dryRun ? '预检报告（未落库）' : '正式导入报告' }}
+                </span>
+                <span class="text-xs text-ink font-medium">
+                  共 {{ importResult.total }} 行 · 成功 {{ importResult.successCount }} 行 · 失败/跳过 {{ importResult.failureCount }} 行
+                </span>
+              </div>
+              <p class="text-[11px] text-muted">行号不含 CSV 表头，从 1 起</p>
+            </div>
+
+            <ul class="mt-4 space-y-2">
+              <li v-for="item in importResult.results" :key="item.index"
+                class="rounded-lg border border-line px-4 py-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 min-w-0">
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs font-mono text-muted">第 {{ item.index }} 行</span>
+                  <span class="rounded-full px-2.5 py-0.5 text-[11px]"
+                    :class="item.success ? 'bg-primary text-on-primary' : 'bg-mist text-secondary'">
+                    {{ item.success ? (importResult.dryRun ? '通过' : '已导入') : '跳过' }}
+                  </span>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-medium text-ink break-words">{{ item.name || '（未填写书名）' }}</p>
+                  <p class="text-xs text-muted mt-1 break-words">{{ item.message }}</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </section>
       </div>
 
       <!-- 库存预警：只列 stock 非 null 且 <= 阈值；stock=null 单独计数不计入预警 -->

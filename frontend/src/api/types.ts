@@ -240,6 +240,38 @@ export interface BookPayload {
   stock?: number | null
 }
 
+/** 后台图书批量导入单行（对应后端 BookImportRow）：price/stock 允许传字符串以便后端按行报错而不整批 400。 */
+export interface BookImportRow {
+  name: string | null
+  author: string | null
+  price: number | string | null
+  categoryId?: string | null
+  categoryName?: string | null
+  /** 可空（库存未知）；0=缺货，>=0 整数 */
+  stock?: number | string | null
+  description?: string | null
+  image?: string | null
+}
+
+export interface BookImportResultItem {
+  /** 1 起数据行行号（对应 books 数组下标 + 1，顺序与输入一致） */
+  index: number
+  name: string | null
+  success: boolean
+  /** 成功且非 dryRun 时有值 */
+  bookId: string | null
+  message: string
+}
+
+/** POST /api/admin/books/import 响应 data：部分成功允许，好行入库、坏行跳过并给出人话原因。 */
+export interface BookImportResult {
+  dryRun: boolean
+  total: number
+  successCount: number
+  failureCount: number
+  results: BookImportResultItem[]
+}
+
 export interface Faq {
   id: string
   question: string
