@@ -31,6 +31,7 @@ import type {
   ReviewPayload,
   StockAlert,
   User,
+  ZeroResultKeyword,
 } from './types'
 
 export const AUTH_TOKEN_KEY = 'bookstore_auth_token'
@@ -230,6 +231,11 @@ export const api = {
 
   /** 后台数据概览：真实聚合，订单数含已取消、营收/热销只算未取消，今天按 Asia/Shanghai。 */
   getAdminOverview: () => request<AdminOverview>('/admin/overview'),
+  /** 后台零结果搜索词报表：只统计 result_count=0 的行；days 默认 30（后端钳制 1~90），limit 用后端默认 20。 */
+  adminSearchZeroResults: (days?: number) =>
+    request<ZeroResultKeyword[]>(days === undefined
+      ? '/admin/search-zero-results'
+      : `/admin/search-zero-results?days=${encodeURIComponent(String(days))}`),
   adminBooks: (page = 1, size = 20) =>
     request<PageResponse<Book>>(`/admin/books?page=${page}&size=${size}`),
   adminCategories: () => request<Category[]>('/admin/categories'),

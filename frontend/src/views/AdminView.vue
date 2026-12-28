@@ -15,7 +15,7 @@ import {
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, Faq, Order, OrderStatus, StockAlert } from '@/api/types'
+import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, Faq, Order, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -107,6 +107,37 @@ async function loadOverview() {
   }
 }
 
+// 零结果搜索词报表：独立 loading / error / 空态，接口失败只在本区提示，绝不影响概览与下方管理功能。
+const zeroResultDays = ref<7 | 30 | 90>(30)
+const zeroResultDaysOptions: (7 | 30 | 90)[] = [7, 30, 90]
+const zeroResultItems = ref<ZeroResultKeyword[]>([])
+const zeroResultLoading = ref(false)
+const zeroResultError = ref('')
+let zeroResultSeq = 0
+
+async function loadZeroResultKeywords() {
+  const seq = ++zeroResultSeq
+  zeroResultLoading.value = true
+  zeroResultError.value = ''
+  try {
+    const list = await api.adminSearchZeroResults(zeroResultDays.value)
+    if (seq !== zeroResultSeq) return
+    zeroResultItems.value = Array.isArray(list) ? list : []
+  } catch (e) {
+    if (seq !== zeroResultSeq) return
+    zeroResultItems.value = []
+    zeroResultError.value = e instanceof Error ? e.message : '零结果搜索词暂时加载失败，请稍后重试'
+  } finally {
+    if (seq === zeroResultSeq) zeroResultLoading.value = false
+  }
+}
+
+function selectZeroResultDays(days: 7 | 30 | 90) {
+  if (zeroResultDays.value === days && !zeroResultError.value && !zeroResultLoading.value) return
+  zeroResultDays.value = days
+  loadZeroResultKeywords()
+}
+
 async function goToStockSection() {
   tab.value = 'stock'
   await nextTick()
@@ -151,8 +182,9 @@ function fail(e: unknown, fallback: string) {
 }
 
 async function loadAll() {
-  // 并行拉概览；loadOverview 内部已自行 catch，不会 reject 拖垮下面的主数据 Promise.all。
+  // 并行拉概览与零结果词报表；两者内部均已自行 catch，不会 reject 拖垮下面的主数据 Promise.all。
   const overviewPromise = loadOverview()
+  const zeroResultPromise = loadZeroResultKeywords()
   try {
     const [b, c, o, f, s] = await Promise.all([
       api.adminBooks(1, 100),
@@ -174,6 +206,7 @@ async function loadAll() {
     fail(e, '后台数据加载失败')
   }
   await overviewPromise
+  await zeroResultPromise
 }
 
 // 初始批量数据每个组件实例只自动加载一次，防 watch / ensureSession 重复触发重复请求。
@@ -850,6 +883,67 @@ const filteredOrders = computed(() => orders.value.filter(o =>
             </div>
           </div>
         </template>
+      </section>
+
+      <!-- 零结果搜索词：只聚合 result_count=0 的真实日志，独立加载/错误/空态，不影响其它管理区 -->
+      <section class="mt-8 space-y-4" aria-label="零结果搜索词">
+        <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="font-display text-xl font-semibold">零结果搜索词</h2>
+            <p class="text-xs text-muted mt-1 break-words">
+              近 {{ zeroResultDays }} 天有人搜却没搜到的词（只统计结果数为 0 的搜索，同词有搜到书的次数不计入），可作补货参考。
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="d in zeroResultDaysOptions"
+                :key="d"
+                type="button"
+                class="pill !px-3 !py-1 text-xs"
+                :class="zeroResultDays === d ? 'pill-active' : ''"
+                :aria-pressed="zeroResultDays === d"
+                @click="selectZeroResultDays(d)"
+              >近 {{ d }} 天</button>
+            </div>
+            <button
+              type="button"
+              class="btn-ghost !px-3.5 !py-1.5 text-xs"
+              :disabled="zeroResultLoading"
+              @click="loadZeroResultKeywords"
+            >{{ zeroResultLoading ? '刷新中…' : '刷新' }}</button>
+          </div>
+        </div>
+
+        <div class="card-surface min-w-0 overflow-hidden">
+          <div v-if="zeroResultLoading" class="px-6 py-10 text-center text-sm text-muted" aria-busy="true">
+            正在汇总真实零结果搜索日志…
+          </div>
+          <div v-else-if="zeroResultError" class="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-2 border-l-accent-muted">
+            <p class="text-sm text-ink break-words">零结果搜索词加载失败：{{ zeroResultError }}（不影响其它管理功能）</p>
+            <button type="button" class="btn-primary !px-4 !py-2 text-xs shrink-0 self-start sm:self-auto"
+              @click="loadZeroResultKeywords">重试</button>
+          </div>
+          <div v-else-if="zeroResultItems.length" class="overflow-x-auto">
+            <table class="w-full min-w-[480px] text-left text-sm">
+              <thead>
+                <tr class="border-b border-line text-xs text-muted">
+                  <th scope="col" class="px-5 py-3 font-medium">关键词</th>
+                  <th scope="col" class="px-5 py-3 font-medium w-28">搜索次数</th>
+                  <th scope="col" class="px-5 py-3 font-medium w-48">最近一次</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line/60">
+                <tr v-for="row in zeroResultItems" :key="row.keyword">
+                  <td class="px-5 py-3 font-medium text-ink break-words max-w-xs">{{ row.keyword }}</td>
+                  <td class="px-5 py-3 text-ink tabular-nums">{{ formatCount(row.count) }}</td>
+                  <td class="px-5 py-3 text-muted text-xs whitespace-nowrap">{{ formatDateTime(row.lastSearchedAt) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-else class="px-6 py-10 text-center text-sm text-muted">这段时间没有零结果搜索</p>
+        </div>
       </section>
 
       <div id="admin-tabs-bar" class="flex gap-2 mt-8 border-b border-line pb-3 overflow-x-auto">

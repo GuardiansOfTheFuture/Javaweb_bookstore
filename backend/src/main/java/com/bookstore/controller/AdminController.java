@@ -18,6 +18,7 @@ import com.bookstore.dto.CategoryDto;
 import com.bookstore.dto.FaqDto;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.StockAlertDto;
+import com.bookstore.dto.ZeroResultKeywordDto;
 import com.bookstore.service.AdminAuditService;
 import com.bookstore.service.AdminOverviewService;
 import com.bookstore.service.AdminService;
@@ -26,6 +27,7 @@ import com.bookstore.service.CatalogService;
 import com.bookstore.service.FaqService;
 import com.bookstore.service.OrderCsvExporter;
 import com.bookstore.service.OrderService;
+import com.bookstore.service.SearchLogService;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
@@ -33,6 +35,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -60,12 +63,25 @@ public class AdminController {
     private final AdminAuditService auditService;
     private final AdminOverviewService adminOverviewService;
     private final BookImportService bookImportService;
+    private final SearchLogService searchLogService;
 
+    /** 保留 7 参构造兼容既有直接 new 调用的单测；Spring 容器注入走下方 8 参 @Autowired 构造器。 */
     public AdminController(AdminService adminService, CatalogService catalogService,
                            OrderService orderService, FaqService faqService,
                            AdminAuditService auditService,
                            AdminOverviewService adminOverviewService,
                            BookImportService bookImportService) {
+        this(adminService, catalogService, orderService, faqService, auditService,
+                adminOverviewService, bookImportService, null);
+    }
+
+    @Autowired
+    public AdminController(AdminService adminService, CatalogService catalogService,
+                           OrderService orderService, FaqService faqService,
+                           AdminAuditService auditService,
+                           AdminOverviewService adminOverviewService,
+                           BookImportService bookImportService,
+                           SearchLogService searchLogService) {
         this.adminService = adminService;
         this.catalogService = catalogService;
         this.orderService = orderService;
@@ -73,12 +89,25 @@ public class AdminController {
         this.auditService = auditService;
         this.adminOverviewService = adminOverviewService;
         this.bookImportService = bookImportService;
+        this.searchLogService = searchLogService;
     }
 
     /** 后台数据概览（只读真实聚合）：类级 @RequireAdmin 鉴权，未登录 401 / 非管理员 403 与其它 admin 接口一致。 */
     @GetMapping("/overview")
     public ApiResponse<AdminOverviewDto> overview() {
         return ApiResponse.ok(adminOverviewService.getOverview());
+    }
+
+    /**
+     * 后台零结果搜索词报表（只读真实聚合）：只聚合 search_log 中 result_count=0 的行。
+     * days 默认 30、数值越界钳制 1~90、非整数/空白回退 30；limit 默认 20、数值越界钳制 1~50、非整数/空白回退 20。
+     * 返回 [{ keyword, count, lastSearchedAt }]，无数据返回空数组 []；未登录 401 / 非管理员 403 沿用类级 @RequireAdmin。
+     */
+    @GetMapping("/search-zero-results")
+    public ApiResponse<List<ZeroResultKeywordDto>> searchZeroResults(
+            @RequestParam(required = false) String days,
+            @RequestParam(required = false) String limit) {
+        return ApiResponse.ok(searchLogService.zeroResultKeywords(days, limit));
     }
 
     @GetMapping("/categories")

@@ -158,6 +158,34 @@ async function loadDiscovery() {
   }
 }
 
+// 带 URL q 搜索零结果时的兜底推荐（真实评分排序图书；失败或无书静默隐藏）。
+const zeroResultBooks = ref<Book[]>([])
+let zeroResultFallbackSeq = 0
+
+/** URL q（trim 后）非空且当前搜索结果为 0 时返回该关键词；分类为空（无 q）或有结果时为空串。 */
+const emptySearchQuery = computed(() => {
+  if (loading.value || !result.value || result.value.items.length !== 0) return ''
+  return typeof route.query.q === 'string' ? route.query.q.trim() : ''
+})
+
+async function loadZeroResultFallback() {
+  const seq = ++zeroResultFallbackSeq
+  const q = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  if (!q) {
+    zeroResultBooks.value = []
+    return
+  }
+  try {
+    // 复用现有 api.books → GET /api/books：不带 q / categoryId，按真实评分降序取前 4 本。
+    const pageData = await api.books({ page: 1, size: 4, sort: 'ratingDesc' })
+    if (seq !== zeroResultFallbackSeq) return
+    zeroResultBooks.value = Array.isArray(pageData?.items) ? pageData.items.slice(0, 4) : []
+  } catch {
+    // 推荐区加载失败整区静默隐藏，不弹 toast、不编造书名
+    if (seq === zeroResultFallbackSeq) zeroResultBooks.value = []
+  }
+}
+
 async function load() {
   loading.value = true
   try {
@@ -173,7 +201,17 @@ async function load() {
     ])
     categories.value = cats
     result.value = data
+    // 仅当 URL q 非空且本次真实结果为 0 时才拉兜底推荐；其它情况清空并作废在途推荐请求。
+    const urlQ = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+    if (urlQ && data.items.length === 0) {
+      loadZeroResultFallback()
+    } else {
+      zeroResultFallbackSeq++
+      zeroResultBooks.value = []
+    }
   } catch (e) {
+    zeroResultFallbackSeq++
+    zeroResultBooks.value = []
     toast.show(e instanceof Error ? e.message : '书目加载失败', 'error')
   } finally {
     loading.value = false
@@ -489,14 +527,30 @@ function changePage(p: number) {
       <div v-if="loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-6">
         <SkeletonCard v-for="n in 6" :key="n" />
       </div>
-      <EmptyState
-        v-else-if="!result || result.items.length === 0"
-        title="这个书架还是空的"
-        description="换个分类、关键词、排序或价格区间试试，也可以清除筛选浏览全部书目。"
-        class="mt-6"
-      >
-        <button class="btn-primary" @click="clearFilters">清除筛选</button>
-      </EmptyState>
+      <template v-else-if="!result || result.items.length === 0">
+        <!-- 区分「搜索零结果（URL q 非空）」与「分类/筛选为空」；q 用 Vue 插值天然转义，不用 v-html -->
+        <EmptyState
+          :title="emptySearchQuery ? `没找到「${emptySearchQuery}」相关的书` : '这个书架还是空的'"
+          :description="emptySearchQuery
+            ? '换个关键词或清除筛选再试试，也可以看看下面评分靠前的书。'
+            : '换个分类、关键词、排序或价格区间试试，也可以清除筛选浏览全部书目。'"
+          class="mt-6"
+        >
+          <button class="btn-primary" @click="clearFilters">清除筛选</button>
+        </EmptyState>
+
+        <!-- 搜索零结果兜底推荐：全部来自现有 GET /api/books?sort=ratingDesc 真实图书，失败或无书整区隐藏 -->
+        <section v-if="emptySearchQuery && zeroResultBooks.length" class="mt-8 sm:mt-10" aria-label="评分靠前的书">
+          <div class="mb-5">
+            <p class="eyebrow">Top Rated Picks</p>
+            <h3 class="font-display text-xl sm:text-2xl font-semibold mt-1.5">评分靠前的书</h3>
+            <p class="text-xs text-muted mt-1.5">来自店内真实书目的评分排序结果，或许有你想读的那本。</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
+            <BookCard v-for="book in zeroResultBooks" :key="book.id" :book="book" />
+          </div>
+        </section>
+      </template>
       <template v-else>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-6">
           <BookCard v-for="book in result.items" :key="book.id" :book="book" />

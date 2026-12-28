@@ -399,3 +399,13 @@ export interface AdminOverview {
     unknownStockCount: number
   }
 }
+
+/**
+ * GET /api/admin/search-zero-results 单项：只聚合 search_log 中 result_count=0 的行。
+ * count 为窗口内零结果次数（同词混合 >0 结果时只数 0 的那几次），lastSearchedAt 为上海墙钟裸 LocalDateTime 字符串。
+ */
+export interface ZeroResultKeyword {
+  keyword: string
+  count: number
+  lastSearchedAt: string
+}

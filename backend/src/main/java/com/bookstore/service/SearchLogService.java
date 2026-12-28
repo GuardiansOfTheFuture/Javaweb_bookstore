@@ -2,6 +2,7 @@ package com.bookstore.service;
 
 import com.bookstore.domain.SearchLogEntity;
 import com.bookstore.dto.HotKeywordDto;
+import com.bookstore.dto.ZeroResultKeywordDto;
 import com.bookstore.repository.SearchLogRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -32,6 +33,11 @@ public class SearchLogService {
     public static final int MAX_KEYWORD_LENGTH = 50;
     public static final int DEFAULT_HOT_LIMIT = 8;
     public static final int MAX_HOT_LIMIT = 20;
+    public static final int DEFAULT_ZERO_RESULT_DAYS = 30;
+    public static final int MIN_ZERO_RESULT_DAYS = 1;
+    public static final int MAX_ZERO_RESULT_DAYS = 90;
+    public static final int DEFAULT_ZERO_RESULT_LIMIT = 20;
+    public static final int MAX_ZERO_RESULT_LIMIT = 50;
     private static final long DEDUP_WINDOW_SECONDS = 60;
     private static final long HOT_WINDOW_DAYS = 7;
 
@@ -107,6 +113,33 @@ public class SearchLogService {
             return Math.min(MAX_HOT_LIMIT, Math.max(1, parsed));
         } catch (NumberFormatException e) {
             return DEFAULT_HOT_LIMIT;
+        }
+    }
+
+    /**
+     * 后台零结果搜索词（近 days 天）：只聚合 result_count=0 的行，created_at >= LocalDateTime.now(clock)-days 天。
+     * days 与 limit 采用与热门词一致的「钳制 + 默认回退（不 400）」口径：
+     * - days：不传/空白/非整数 → 默认 30；整数越界钳制到 1~90（如 0/-3→1，120→90）。
+     * - limit：不传/空白/非整数 → 默认 20；整数越界钳制到 1~50（如 0/-5→1，99→50）。
+     * 排序 count 降序 → lastSearchedAt 降序 → keyword 升序由数据库完成；无数据返回空列表 []，绝不塞演示词。
+     */
+    public List<ZeroResultKeywordDto> zeroResultKeywords(String daysParam, String limitParam) {
+        int days = clampInt(daysParam, DEFAULT_ZERO_RESULT_DAYS, MIN_ZERO_RESULT_DAYS, MAX_ZERO_RESULT_DAYS);
+        int limit = clampInt(limitParam, DEFAULT_ZERO_RESULT_LIMIT, 1, MAX_ZERO_RESULT_LIMIT);
+        LocalDateTime since = LocalDateTime.now(clock).minusDays(days);
+        return repository.findZeroResultKeywords(since, PageRequest.of(0, limit)).stream()
+                .map(row -> new ZeroResultKeywordDto(
+                        (String) row[0], ((Number) row[1]).longValue(), (LocalDateTime) row[2]))
+                .toList();
+    }
+
+    private int clampInt(String param, int defaultValue, int min, int max) {
+        if (param == null || param.isBlank()) return defaultValue;
+        try {
+            int parsed = Integer.parseInt(param.trim());
+            return Math.min(max, Math.max(min, parsed));
+        } catch (NumberFormatException e) {
+            return defaultValue;
         }
     }
 }

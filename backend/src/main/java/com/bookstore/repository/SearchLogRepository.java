@@ -20,4 +20,16 @@ public interface SearchLogRepository extends JpaRepository<SearchLogEntity, Stri
             + "where s.createdAt >= :since group by s.keyword "
             + "order by count(s) desc, max(s.createdAt) desc, s.keyword asc")
     List<Object[]> findHotKeywords(@Param("since") LocalDateTime since, Pageable pageable);
+
+    /**
+     * 零结果搜索词聚合：只统计 result_count = 0 的行（result_count &gt; 0 绝不进报表；
+     * 同一词既有 0 又有 &gt;0 结果时只数 0 的那几次），窗口 s.createdAt &gt;= :since，
+     * 按 keyword 分组。排序与 Top N 都在数据库层完成：
+     * count 降序 → 最近一次零结果搜索时间降序 → keyword 升序；
+     * 返回行 [keyword(String), count(Long), lastSearchedAt(LocalDateTime)]。
+     */
+    @Query("select s.keyword, count(s), max(s.createdAt) from SearchLogEntity s "
+            + "where s.resultCount = 0 and s.createdAt >= :since group by s.keyword "
+            + "order by count(s) desc, max(s.createdAt) desc, s.keyword asc")
+    List<Object[]> findZeroResultKeywords(@Param("since") LocalDateTime since, Pageable pageable);
 }
