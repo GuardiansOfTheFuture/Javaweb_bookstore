@@ -5,6 +5,7 @@ import com.bookstore.common.BusinessException;
 import com.bookstore.common.PageResponse;
 import com.bookstore.config.RequireAdmin;
 import com.bookstore.dto.AdminAuditLogDto;
+import com.bookstore.dto.AdminOverviewDto;
 import com.bookstore.dto.AdminRequests.BookRequest;
 import com.bookstore.dto.AdminRequests.CategoryRequest;
 import com.bookstore.dto.AdminRequests.FaqEnabledRequest;
@@ -16,6 +17,7 @@ import com.bookstore.dto.FaqDto;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.StockAlertDto;
 import com.bookstore.service.AdminAuditService;
+import com.bookstore.service.AdminOverviewService;
 import com.bookstore.service.AdminService;
 import com.bookstore.service.CatalogService;
 import com.bookstore.service.FaqService;
@@ -53,15 +55,24 @@ public class AdminController {
     private final OrderService orderService;
     private final FaqService faqService;
     private final AdminAuditService auditService;
+    private final AdminOverviewService adminOverviewService;
 
     public AdminController(AdminService adminService, CatalogService catalogService,
                            OrderService orderService, FaqService faqService,
-                           AdminAuditService auditService) {
+                           AdminAuditService auditService,
+                           AdminOverviewService adminOverviewService) {
         this.adminService = adminService;
         this.catalogService = catalogService;
         this.orderService = orderService;
         this.faqService = faqService;
         this.auditService = auditService;
+        this.adminOverviewService = adminOverviewService;
+    }
+
+    /** 后台数据概览（只读真实聚合）：类级 @RequireAdmin 鉴权，未登录 401 / 非管理员 403 与其它 admin 接口一致。 */
+    @GetMapping("/overview")
+    public ApiResponse<AdminOverviewDto> overview() {
+        return ApiResponse.ok(adminOverviewService.getOverview());
     }
 
     @GetMapping("/categories")

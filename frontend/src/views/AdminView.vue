@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import {
   AUDIT_ACTION_OPTIONS,
+  ORDER_STATUS_LABELS,
   api,
   auditActionLabel,
   auditTargetLabel,
   coverUrl,
+  formatCount,
+  formatCurrency,
   formatDateTime,
   formatPrice,
   orderBadgeClass,
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, Book, Category, Faq, Order, OrderStatus, StockAlert } from '@/api/types'
+import type { AdminAuditLog, AdminOverview, Book, Category, Faq, Order, OrderStatus, StockAlert } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -47,6 +50,69 @@ const restockingId = ref<string | null>(null)
 /** 每本预警书各自的补货数量输入，默认 10，提交前校验 1~9999 整数 */
 const restockQty = reactive<Record<string, string>>({})
 const lowStockCount = computed(() => stockAlerts.value?.total ?? 0)
+
+// 后台数据概览：独立加载与错误态，概览接口失败只在概览区提示，绝不影响图书/订单等现有管理区。
+const overview = ref<AdminOverview | null>(null)
+const overviewLoading = ref(false)
+const overviewError = ref('')
+const chartMetric = ref<'orderCount' | 'revenue'>('orderCount')
+const overviewStatuses: OrderStatus[] = ['PENDING', 'SHIPPED', 'COMPLETED', 'CANCELLED']
+const statusBarClasses: Record<OrderStatus, string> = {
+  PENDING: 'bg-accent-muted/40',
+  SHIPPED: 'bg-accent-muted/70',
+  COMPLETED: 'bg-primary',
+  CANCELLED: 'bg-mist',
+}
+
+const overviewCards = computed(() => [
+  { label: '今日订单', value: formatCount(overview.value?.todayOrderCount ?? 0), hint: '含已取消订单' },
+  { label: '今日营收', value: formatCurrency(overview.value?.todayRevenue ?? 0), hint: '仅未取消订单' },
+  { label: '累计订单', value: formatCount(overview.value?.totalOrderCount ?? 0), hint: '含已取消订单' },
+  { label: '累计营收', value: formatCurrency(overview.value?.totalRevenue ?? 0), hint: '仅未取消订单' },
+  { label: '图书数', value: formatCount(overview.value?.totalBookCount ?? 0), hint: '图书表总数' },
+  { label: '用户数', value: formatCount(overview.value?.totalUserCount ?? 0), hint: '注册用户总数' },
+])
+
+const statusDistribution = computed(() => {
+  const total = overview.value?.totalOrderCount ?? 0
+  return overviewStatuses.map((s) => {
+    const count = overview.value?.statusCounts?.[s] ?? 0
+    const percent = total > 0 ? (count / total) * 100 : 0
+    return { status: s, label: ORDER_STATUS_LABELS[s], count, percent }
+  })
+})
+
+const chartMax = computed(() => (overview.value?.last7Days ?? []).reduce(
+  (max, day) => Math.max(max, Number(day[chartMetric.value]) || 0), 0))
+const hasChartData = computed(() => chartMax.value > 0)
+
+function barHeightPercent(value: number): number {
+  if (chartMax.value <= 0 || value <= 0) return 0
+  return Math.max((value / chartMax.value) * 100, 5)
+}
+
+function chartBarLabel(value: number): string {
+  return chartMetric.value === 'orderCount' ? formatCount(value) : formatCurrency(value)
+}
+
+async function loadOverview() {
+  overviewLoading.value = true
+  overviewError.value = ''
+  try {
+    overview.value = await api.getAdminOverview()
+  } catch (e) {
+    overviewError.value = e instanceof Error ? e.message : '数据概览暂时加载失败，请稍后重试'
+  } finally {
+    overviewLoading.value = false
+  }
+}
+
+async function goToStockSection() {
+  tab.value = 'stock'
+  await nextTick()
+  document.getElementById('admin-tabs-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 const orderFilter = ref<OrderFilter>('all')
 const exportingOrders = ref(false)
 const editingBookId = ref<string | null>(null)
@@ -85,6 +151,8 @@ function fail(e: unknown, fallback: string) {
 }
 
 async function loadAll() {
+  // 并行拉概览；loadOverview 内部已自行 catch，不会 reject 拖垮下面的主数据 Promise.all。
+  const overviewPromise = loadOverview()
   try {
     const [b, c, o, f, s] = await Promise.all([
       api.adminBooks(1, 100),
@@ -105,6 +173,7 @@ async function loadAll() {
   } catch (e) {
     fail(e, '后台数据加载失败')
   }
+  await overviewPromise
 }
 
 // 初始批量数据每个组件实例只自动加载一次，防 watch / ensureSession 重复触发重复请求。
@@ -433,7 +502,155 @@ const filteredOrders = computed(() => orders.value.filter(o =>
     </div>
 
     <template v-else>
-      <div class="flex gap-2 mt-8 border-b border-line pb-3 overflow-x-auto">
+      <!-- 后台数据概览（真实聚合）：独立失败降级，不影响下方任何现有管理功能 -->
+      <section class="mt-8 space-y-4" aria-label="后台数据概览">
+        <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="font-display text-xl font-semibold">数据概览</h2>
+            <p class="text-xs text-muted mt-1 break-words">
+              口径：订单数含全部状态（含已取消）；营收与热销只算未取消订单；「今天」按 Asia/Shanghai 统计，库存未知不编造为 0。
+            </p>
+          </div>
+          <button type="button" class="btn-ghost !px-4 !py-2 text-xs self-start sm:self-auto shrink-0"
+            :disabled="overviewLoading" @click="loadOverview">
+            {{ overviewLoading ? '刷新中…' : '刷新概览' }}
+          </button>
+        </div>
+
+        <div v-if="overviewError" class="card-surface px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-2 border-l-accent-muted">
+          <p class="text-sm text-ink break-words">数据概览加载失败：{{ overviewError }}（不影响下方管理功能）</p>
+          <button type="button" class="btn-primary !px-4 !py-2 text-xs shrink-0 self-start sm:self-auto"
+            :disabled="overviewLoading" @click="loadOverview">重试</button>
+        </div>
+
+        <div v-if="overviewLoading && !overview" class="card-surface px-6 py-10 text-center text-sm text-muted" aria-busy="true">
+          正在汇总真实订单与库存数据…
+        </div>
+
+        <template v-else-if="overview">
+          <!-- 6 张核心指标卡 -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div v-for="card in overviewCards" :key="card.label" class="card-surface p-4 min-w-0">
+              <p class="text-xs text-muted">{{ card.label }}</p>
+              <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-2 break-words">{{ card.value }}</p>
+              <p class="text-[11px] text-muted mt-1.5">{{ card.hint }}</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- 订单状态分布 -->
+            <div class="card-surface p-5 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <h3 class="font-display font-semibold text-base">订单状态分布</h3>
+                <span class="text-xs text-muted">共 {{ formatCount(overview.totalOrderCount) }} 单</span>
+              </div>
+              <div class="space-y-3.5">
+                <div v-for="item in statusDistribution" :key="item.status">
+                  <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span class="text-ink">{{ item.label }} <span class="text-muted font-mono ml-1">{{ item.status }}</span></span>
+                    <span class="text-muted shrink-0">{{ formatCount(item.count) }} 单 · {{ item.percent.toFixed(1) }}%</span>
+                  </div>
+                  <div class="h-2 rounded-full bg-mist/40 overflow-hidden">
+                    <div v-if="item.percent > 0" class="h-full rounded-full transition-all"
+                      :class="statusBarClasses[item.status]" :style="{ width: `${item.percent}%` }"></div>
+                  </div>
+                </div>
+              </div>
+              <p v-if="overview.totalOrderCount === 0" class="text-xs text-muted mt-4">暂无订单数据，四态均为 0。</p>
+            </div>
+
+            <!-- 近 7 日订单 / 营收纯 CSS 柱状图 -->
+            <div class="card-surface p-5 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h3 class="font-display font-semibold text-base">近 7 日走势</h3>
+                <div class="flex gap-1.5">
+                  <button type="button" class="pill !px-3 !py-1 text-xs" :class="chartMetric === 'orderCount' ? 'pill-active' : ''"
+                    @click="chartMetric = 'orderCount'">订单数</button>
+                  <button type="button" class="pill !px-3 !py-1 text-xs" :class="chartMetric === 'revenue' ? 'pill-active' : ''"
+                    @click="chartMetric = 'revenue'">营收</button>
+                </div>
+              </div>
+              <div v-if="hasChartData" class="overflow-x-auto pb-1">
+                <div class="grid grid-cols-7 gap-2 min-w-[500px] sm:min-w-0">
+                  <div v-for="day in overview.last7Days" :key="day.date"
+                    class="flex flex-col items-center min-w-0"
+                    :title="`${day.date}：${formatCount(day.orderCount)} 单 · 未取消营收 ${formatCurrency(day.revenue)}`">
+                    <span class="text-[10px] sm:text-xs text-muted mb-1.5 whitespace-nowrap">{{ chartBarLabel(day[chartMetric]) }}</span>
+                    <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line">
+                      <div class="w-full max-w-[36px] rounded-t bg-accent-muted/80 hover:bg-primary transition-all"
+                        :style="{ height: `${barHeightPercent(day[chartMetric])}%` }"></div>
+                    </div>
+                    <span class="text-[11px] text-muted mt-2">{{ day.date.slice(5) }}</span>
+                    <span class="text-[10px] text-muted mt-0.5">{{ formatCount(day.orderCount) }} 单</span>
+                  </div>
+                </div>
+                <p class="text-[11px] text-muted mt-3">柱高按当前所选指标最大值归一化；悬停可查看当日订单数与未取消营收。</p>
+              </div>
+              <div v-else class="h-40 flex flex-col items-center justify-center text-center">
+                <p class="text-sm text-muted">暂无订单数据</p>
+                <p class="text-xs text-muted mt-1.5">
+                  {{ chartMetric === 'orderCount' ? '近 7 日各状态下单数均为 0' : '近 7 日未取消订单营收合计为 0，未做除零缩放' }}
+                </p>
+              </div>
+            </div>
+
+            <!-- 热销 Top5 -->
+            <div class="card-surface p-5 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <h3 class="font-display font-semibold text-base">热销图书 Top 5</h3>
+                <span class="text-xs text-muted">按未取消订单销量</span>
+              </div>
+              <ol v-if="overview.topBooks.length" class="space-y-2.5">
+                <li v-for="(book, idx) in overview.topBooks" :key="book.bookId"
+                  class="flex items-center gap-3 py-2 border-b border-line/60 last:border-0">
+                  <span class="w-6 h-6 rounded bg-mist text-secondary text-xs flex items-center justify-center shrink-0 font-mono">{{ idx + 1 }}</span>
+                  <div class="flex-1 min-w-0">
+                    <RouterLink :to="`/books/${book.bookId}`" class="text-sm font-medium text-ink hover:text-accent-muted truncate block">
+                      {{ book.bookName }}
+                    </RouterLink>
+                    <p class="text-[11px] text-muted mt-0.5">销量 {{ formatCount(book.quantitySold) }} 本</p>
+                  </div>
+                  <span class="font-display text-sm font-semibold text-ink shrink-0">{{ formatCurrency(book.revenue) }}</span>
+                </li>
+              </ol>
+              <p v-else class="text-sm text-muted text-center py-8">暂无热销数据（产生未取消订单后按真实销量统计）。</p>
+            </div>
+
+            <!-- 库存提醒 -->
+            <div class="card-surface p-5 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <h3 class="font-display font-semibold text-base">库存提醒</h3>
+                <span class="text-xs text-muted">点击前往「库存预警」</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                <button type="button" @click="goToStockSection"
+                  class="rounded-lg border border-line p-3 text-left hover:border-accent-muted transition min-w-0">
+                  <p class="text-[11px] sm:text-xs text-muted">缺货</p>
+                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.outOfStockCount) }}</p>
+                  <p class="text-[10px] text-muted mt-1">stock = 0</p>
+                </button>
+                <button type="button" @click="goToStockSection"
+                  class="rounded-lg border border-line p-3 text-left hover:border-accent-muted transition min-w-0">
+                  <p class="text-[11px] sm:text-xs text-muted">低库存</p>
+                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.lowStockCount) }}</p>
+                  <p class="text-[10px] text-muted mt-1">0 &lt; stock ≤ 5</p>
+                </button>
+                <button type="button" @click="goToStockSection"
+                  class="rounded-lg border border-line p-3 text-left hover:border-accent-muted transition min-w-0">
+                  <p class="text-[11px] sm:text-xs text-muted">库存未知</p>
+                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.unknownStockCount) }}</p>
+                  <p class="text-[10px] text-muted mt-1">stock = null</p>
+                </button>
+              </div>
+              <p class="text-xs text-muted mt-4 break-words">
+                缺货与低库存图书可在「库存预警」中一键补货；库存未知不计入预警、不编造成 0，可在「图书管理」编辑补录。
+              </p>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <div id="admin-tabs-bar" class="flex gap-2 mt-8 border-b border-line pb-3 overflow-x-auto">
         <button v-for="t in tabs" :key="t.key" @click="tab = t.key"
           class="rounded-md px-5 py-2 text-sm tracking-wide transition whitespace-nowrap shrink-0"
           :class="tab === t.key ? 'bg-primary text-on-primary border border-primary' : 'border border-transparent text-muted hover:text-accent-muted'">

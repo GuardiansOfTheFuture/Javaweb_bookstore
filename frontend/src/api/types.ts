@@ -325,3 +325,39 @@ export interface StockAlert {
   /** 明细按 stock 升序、同库存按书名/id 升序；每项为完整 Book（含真实 stock 与评分汇总） */
   items: Book[]
 }
+
+/** GET /api/admin/overview：近 7 日单日汇总（订单数含已取消，营收只算未取消）。 */
+export interface AdminOverviewDaily {
+  date: string
+  orderCount: number
+  revenue: number
+}
+
+/** 热销 Top5 项：只统计未取消订单的 quantity 与明细小计。 */
+export interface AdminOverviewTopBook {
+  bookId: string
+  bookName: string
+  quantitySold: number
+  revenue: number
+}
+
+/**
+ * 后台数据概览（真实聚合，无订单时全为 0 / 空数组）。
+ * 口径：订单数含全部状态（含 CANCELLED）；营收与热销只统计未取消订单；今天按 Asia/Shanghai。
+ */
+export interface AdminOverview {
+  todayOrderCount: number
+  todayRevenue: number
+  totalOrderCount: number
+  totalRevenue: number
+  totalBookCount: number
+  totalUserCount: number
+  statusCounts: Record<OrderStatus, number>
+  last7Days: AdminOverviewDaily[]
+  topBooks: AdminOverviewTopBook[]
+  stock: {
+    outOfStockCount: number
+    lowStockCount: number
+    unknownStockCount: number
+  }
+}

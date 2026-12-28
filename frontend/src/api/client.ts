@@ -3,6 +3,7 @@ import type {
   AddressPayload,
   AiChatResult,
   AdminAuditLog,
+  AdminOverview,
   AuthResult,
   Book,
   BookListParams,
@@ -221,6 +222,8 @@ export const api = {
   aiChat: (message: string) =>
     request<AiChatResult>('/ai/chat', { method: 'POST', ...jsonBody({ message }) }),
 
+  /** 后台数据概览：真实聚合，订单数含已取消、营收/热销只算未取消，今天按 Asia/Shanghai。 */
+  getAdminOverview: () => request<AdminOverview>('/admin/overview'),
   adminBooks: (page = 1, size = 20) =>
     request<PageResponse<Book>>(`/admin/books?page=${page}&size=${size}`),
   adminCategories: () => request<Category[]>('/admin/categories'),
@@ -307,6 +310,19 @@ export function coverUrl(image: string | null | undefined): string {
 
 export function formatPrice(value: number): string {
   return Number(value).toFixed(2)
+}
+
+/** 概览计数格式化：整数四舍五入取整 + 千分位分隔，非有限值兜底 0。 */
+export function formatCount(value: number | null | undefined): string {
+  const n = Number(value ?? 0)
+  return Number.isFinite(n) ? Math.round(n).toLocaleString('zh-CN') : '0'
+}
+
+/** 概览金额格式化：集中处理 ¥ + 千分位 + 两位小数（不做四舍五入以外的精度编造）。 */
+export function formatCurrency(value: number | null | undefined): string {
+  const n = Number(value ?? 0)
+  const safe = Number.isFinite(n) ? n : 0
+  return `¥${safe.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 /** 后台审计动作 → 人话中文标签；未知动作原样显示，保证以后新增动作不会白屏。 */

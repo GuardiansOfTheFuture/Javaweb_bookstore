@@ -48,6 +48,12 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
     /** 库存未知（stock = null）的图书数量：单独统计提示，不计入预警。 */
     long countByStockIsNull();
 
+    /** 指定库存值的图书数量（如 stock=0 缺货数，SQL 等值条件自然排除 NULL）。 */
+    long countByStock(Integer stock);
+
+    /** 库存区间计数（如 0 < stock <= 5 的低库存数）。 */
+    long countByStockGreaterThanAndStockLessThanEqual(Integer lowerExclusive, Integer upperInclusive);
+
     /** 相关推荐候选池：同作者（排除自身），按书名/id 稳定排序，Pageable 在数据库层限制条数。 */
     List<BookEntity> findByAuthorAndIdNotOrderByNameAscIdAsc(String author, String id, Pageable pageable);
 
