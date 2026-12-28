@@ -16,6 +16,7 @@ import com.bookstore.dto.AdminRequests.RestockRequest;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookImportDto;
 import com.bookstore.dto.CategoryDto;
+import com.bookstore.dto.CoverCheckDto;
 import com.bookstore.dto.FaqDto;
 import com.bookstore.dto.OrderConfirmBatchDto;
 import com.bookstore.dto.OrderDto;
@@ -204,6 +205,15 @@ public class AdminController {
     public ApiResponse<StockAlertDto> lowStockAlerts(
             @RequestParam(required = false) String threshold) {
         return ApiResponse.ok(adminService.lowStockAlerts(threshold));
+    }
+
+    /**
+     * 后台图书封面健康检查（只读）：类级 @RequireAdmin 覆盖（未登录 401 / 非管理员 403）。
+     * 与 low-stock 口径一致不写审计，绝不修改 book.image 或封面文件，只转发 AdminService 的检查报告。
+     */
+    @GetMapping("/books/cover-check")
+    public ApiResponse<CoverCheckDto> coverCheck() {
+        return ApiResponse.ok(adminService.coverCheck());
     }
 
     /** 一键补货：条件 UPDATE 原子累加库存；库存未知（null）400 拒绝，图书不存在 404。 */

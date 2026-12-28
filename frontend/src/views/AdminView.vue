@@ -15,7 +15,7 @@ import {
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, Faq, Order, OrderConfirmBatchResult, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
+import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, CoverCheckResult, CoverIssue, Faq, Order, OrderConfirmBatchResult, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -327,6 +327,31 @@ function editBook(book: Book) {
     image: book.image || '',
   })
   window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+// ---- 封面健康检查（只读报告：不自动改数据、不自动生成/下载封面） ----
+const coverCheckResult = ref<CoverCheckResult | null>(null)
+const coverCheckLoading = ref(false)
+
+async function runCoverCheck() {
+  if (coverCheckLoading.value) return
+  coverCheckLoading.value = true
+  try {
+    coverCheckResult.value = await api.coverCheck()
+  } catch (e) {
+    fail(e, '封面检查失败，请稍后重试')
+  } finally {
+    coverCheckLoading.value = false
+  }
+}
+
+function editIssueBook(item: CoverIssue) {
+  const book = books.value.find(b => b.id === item.bookId)
+  if (!book) {
+    toast.show(`未找到《${item.bookName}》对应的已加载图书，可能已被删除，请刷新页面后重试`, 'error')
+    return
+  }
+  editBook(book)
 }
 
 async function saveBook() {
@@ -1045,6 +1070,51 @@ async function confirmOrdersBatch() {
           </div>
           <button type="button" @click="tab = 'stock'" class="btn-primary !px-4 !py-2 text-xs shrink-0">去处理</button>
         </div>
+
+        <!-- 封面健康检查（只读）：只出报告，不自动改 image、不生成/下载封面；沿用墨石冷灰体系 -->
+        <section class="lg:col-span-12 card-surface px-5 py-4 min-w-0" aria-label="图书封面健康检查">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="font-display font-semibold text-sm">封面健康检查</h2>
+              <p class="text-xs text-muted mt-1 break-words">
+                只读检查未设置封面、文件名/格式不合法、服务器封面文件缺失；不会自动修改数据或补图。
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button v-if="coverCheckResult" type="button" class="btn-ghost !px-3 !py-1.5 text-xs"
+                @click="coverCheckResult = null">关闭报告</button>
+              <button type="button" class="btn-primary !px-4 !py-2 text-xs disabled:opacity-60"
+                :disabled="coverCheckLoading" @click="runCoverCheck">
+                {{ coverCheckLoading ? '检查中…' : (coverCheckResult ? '重新检查' : '封面检查') }}
+              </button>
+            </div>
+          </div>
+
+          <p v-if="!coverCheckResult && !coverCheckLoading" class="text-xs text-muted mt-3">尚未检查，点击「封面检查」生成报告。</p>
+          <p v-else-if="coverCheckLoading && !coverCheckResult" class="text-xs text-muted mt-3" aria-busy="true">正在逐本检查封面…</p>
+
+          <div v-if="coverCheckResult" class="mt-4 pt-4 border-t border-line min-w-0">
+            <p class="text-xs text-ink font-medium break-words">
+              共 {{ coverCheckResult.totalBooks }} 本 · 正常 {{ coverCheckResult.okCount }} · 未设置 {{ coverCheckResult.missingCount }} · 文件缺失 {{ coverCheckResult.fileMissingCount }} · 文件名不合法 {{ coverCheckResult.invalidCount }}
+            </p>
+            <p v-if="coverCheckResult.issues.length === 0" class="text-sm text-ink mt-3">全部图书封面正常</p>
+            <ul v-else class="mt-3 space-y-2">
+              <li v-for="item in coverCheckResult.issues" :key="item.bookId"
+                class="rounded-lg border border-line px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 min-w-0">
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-semibold text-ink break-words">《{{ item.bookName }}》</p>
+                  <p class="text-xs text-muted mt-1 break-words">{{ item.message }}</p>
+                  <p class="text-[11px] text-muted mt-1 break-all">
+                    当前 image：{{ item.image && item.image.trim() ? item.image : '（空）' }}
+                  </p>
+                </div>
+                <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs shrink-0 self-start sm:self-center"
+                  @click="editIssueBook(item)">编辑补图</button>
+              </li>
+            </ul>
+          </div>
+        </section>
+
         <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveBook">
           <h2 class="font-display text-lg font-semibold">{{ editingBookId ? '编辑图书' : '添加新书' }}</h2>
           <div>

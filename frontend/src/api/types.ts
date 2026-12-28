@@ -384,6 +384,28 @@ export interface StockAlert {
   items: Book[]
 }
 
+/** 封面检查问题类型：未设置封面 / 文件名或扩展名不合法 / 封面文件不存在。 */
+export type CoverIssueType = 'MISSING_IMAGE' | 'INVALID_FILENAME' | 'FILE_NOT_FOUND'
+
+/** GET /api/admin/books/cover-check 的 issues 单项：image 为数据库原值（可能为 null）。 */
+export interface CoverIssue {
+  bookId: string
+  bookName: string
+  image: string | null
+  issue: CoverIssueType
+  message: string
+}
+
+/** 后台图书封面健康检查报告（只读，不自动补图或修改数据）。 */
+export interface CoverCheckResult {
+  totalBooks: number
+  okCount: number
+  missingCount: number
+  fileMissingCount: number
+  invalidCount: number
+  issues: CoverIssue[]
+}
+
 /** GET /api/admin/overview：近 7 日单日汇总（订单数含已取消，营收只算未取消）。 */
 export interface AdminOverviewDaily {
   date: string

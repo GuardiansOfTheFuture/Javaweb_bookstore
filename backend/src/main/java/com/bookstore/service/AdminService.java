@@ -5,6 +5,7 @@ import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.CategoryEntity;
 import com.bookstore.dto.AdminRequests.BookRequest;
 import com.bookstore.dto.BookDto;
+import com.bookstore.dto.CoverCheckDto;
 import com.bookstore.dto.StockAlertDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CategoryRepository;
@@ -13,6 +14,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -26,6 +29,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class AdminService {
     private static final Set<String> ALLOWED_UPLOAD_EXT =
             Set.of("png", "jpg", "jpeg", "webp", "gif");
+    /** 封面检查允许的扩展名：在 uploadCover 基础上多 svg（与 ImageController 支持范围一致）。 */
+    private static final Set<String> ALLOWED_COVER_CHECK_EXT =
+            Set.of("png", "jpg", "jpeg", "webp", "gif", "svg");
+    /** 与 resolveImage 完全一致的白名单正则。 */
+    private static final String IMAGE_FILENAME_PATTERN = "[A-Za-z0-9][A-Za-z0-9._-]{0,120}";
     private static final long MAX_COVER_BYTES = 5L * 1024 * 1024;
     /** 低库存预警阈值上限：超过视为非法参数，400 人话提示。 */
     private static final int MAX_LOW_STOCK_THRESHOLD = 100;
@@ -162,9 +170,66 @@ public class AdminService {
         return filename;
     }
 
+    /**
+     * 后台封面健康检查（只读）：逐本按固定顺序判定——先空（MISSING_IMAGE）→ 再文件名白名单与扩展名
+     * （INVALID_FILENAME）→ 再查 imagesDir 下普通文件与防穿越（FILE_NOT_FOUND）→ 其余正常。
+     * 不写审计、不修改任何 book.image 或封面文件；message 只含业务文件名，绝不拼接 imagesDir 绝对路径。
+     */
+    @Transactional(readOnly = true)
+    public CoverCheckDto coverCheck() {
+        List<BookEntity> books = new ArrayList<>(bookRepository.findAll());
+        books.sort(Comparator.comparing(BookEntity::getName,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(BookEntity::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+
+        int okCount = 0;
+        int missingCount = 0;
+        int fileMissingCount = 0;
+        int invalidCount = 0;
+        List<CoverCheckDto.CoverIssue> issues = new ArrayList<>();
+
+        for (BookEntity book : books) {
+            String image = book.getImage();
+            if (image == null || image.isBlank()) {
+                missingCount++;
+                issues.add(new CoverCheckDto.CoverIssue(book.getId(), book.getName(), image,
+                        "MISSING_IMAGE", "未设置封面"));
+                continue;
+            }
+            if (!image.matches(IMAGE_FILENAME_PATTERN)) {
+                invalidCount++;
+                issues.add(new CoverCheckDto.CoverIssue(book.getId(), book.getName(), image,
+                        "INVALID_FILENAME",
+                        "封面文件名不合法：须以字母或数字开头，仅含字母、数字、点、下划线、连字符（最长 121 字符）"));
+                continue;
+            }
+            int dot = image.lastIndexOf('.');
+            String ext = dot < 0 ? "" : image.substring(dot + 1).toLowerCase(Locale.ROOT);
+            if (!ALLOWED_COVER_CHECK_EXT.contains(ext)) {
+                invalidCount++;
+                issues.add(new CoverCheckDto.CoverIssue(book.getId(), book.getName(), image,
+                        "INVALID_FILENAME",
+                        "封面格式不支持：请使用 png/jpg/jpeg/webp/gif/svg 扩展名（无扩展名不支持）"));
+                continue;
+            }
+            // 与 resolveImage 相同的 normalize + startsWith + isRegularFile 防穿越判断，但不调用其抛 404 分支、不暴露路径。
+            Path target = imagesDir.resolve(image).normalize();
+            if (!target.startsWith(imagesDir) || !Files.isRegularFile(target)) {
+                fileMissingCount++;
+                issues.add(new CoverCheckDto.CoverIssue(book.getId(), book.getName(), image,
+                        "FILE_NOT_FOUND", "封面文件不存在：" + image));
+                continue;
+            }
+            okCount++;
+        }
+
+        int totalBooks = books.size();
+        return new CoverCheckDto(totalBooks, okCount, missingCount, fileMissingCount, invalidCount, issues);
+    }
+
     /** Strict allow-list prevents path traversal when serving /api/images/{filename}. */
     public Path resolveImage(String filename) {
-        if (filename == null || !filename.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,120}")) {
+        if (filename == null || !filename.matches(IMAGE_FILENAME_PATTERN)) {
             throw BusinessException.notFound("图片不存在");
         }
         Path target = imagesDir.resolve(filename).normalize();

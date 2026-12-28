@@ -16,6 +16,7 @@ import type {
   Cart,
   Category,
   ChangePasswordPayload,
+  CoverCheckResult,
   Faq,
   FaqPayload,
   Favorite,
@@ -278,6 +279,8 @@ export const api = {
     const query = threshold === undefined ? '' : `?threshold=${threshold}`
     return request<StockAlert>(`/admin/books/low-stock${query}`)
   },
+  /** 后台图书封面健康检查（只读）：只生成问题报告，不自动修改 book.image 或补图/下载封面。 */
+  coverCheck: () => request<CoverCheckResult>('/admin/books/cover-check'),
   /** 一键补货：quantity 必须为 1~9999 整数；库存未知（null）的后端 400 拒绝，不编造库存。 */
   restockBook: (id: string, quantity: number) =>
     request<Book>(`/admin/books/${encodeURIComponent(id)}/restock`, {
