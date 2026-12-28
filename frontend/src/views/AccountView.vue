@@ -94,8 +94,10 @@ async function changePassword() {
   }
 }
 
-onMounted(() => {
-  if (auth.isAuthenticated) load()
+onMounted(async () => {
+  // 先等会话恢复完成再决定是否拉取资料，避免刷新时带着过期 token 请求后闪错误条。
+  await auth.ensureSession()
+  if (auth.isAuthenticated) await load()
 })
 
 // 会话过期或 401 被清除时回到登录页，并带上返回地址。

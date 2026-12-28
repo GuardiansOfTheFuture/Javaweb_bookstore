@@ -7,14 +7,20 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(localStorage.getItem(AUTH_TOKEN_KEY))
   const user = ref<User | null>(null)
   const loading = ref(false)
+  // 无 token 时无需恢复会话，初始即就绪；有 token 时需等首次 ensureSession/fetchMe 完成。
+  const sessionReady = ref(!token.value)
+  // 非响应式的在途请求句柄：并发/重复 ensureSession 共享同一个 Promise，只发一次 /api/auth/me。
+  let inFlightMe: Promise<void> | null = null
 
   const isAuthenticated = computed(() => !!token.value)
   const isAdmin = computed(() => !!user.value?.admin)
+  const restoring = computed(() => !sessionReady.value)
 
   function setSession(newToken: string, newUser: User) {
     token.value = newToken
     user.value = newUser
     localStorage.setItem(AUTH_TOKEN_KEY, newToken)
+    sessionReady.value = true
   }
 
   function setUser(newUser: User) {
@@ -25,6 +31,7 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = null
     user.value = null
     localStorage.removeItem(AUTH_TOKEN_KEY)
+    sessionReady.value = true
   }
 
   async function login(username: string, password: string) {
@@ -49,13 +56,42 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function fetchMe() {
-    if (!token.value) return
-    try {
-      user.value = await api.me()
-    } catch {
-      clearSession()
+  function ensureSession(): Promise<void> {
+    if (!token.value) {
+      sessionReady.value = true
+      return Promise.resolve()
     }
+    if (sessionReady.value && user.value) {
+      return Promise.resolve()
+    }
+    if (inFlightMe) return inFlightMe
+
+    const requestToken = token.value
+    sessionReady.value = false
+    const task: Promise<void> = (async () => {
+      try {
+        const me = await api.me()
+        // 请求期间若发生登出/换号，丢弃过期响应，避免覆盖新会话或把已清会话重新标成就绪中的状态。
+        if (token.value === requestToken) {
+          user.value = me
+          sessionReady.value = true
+        }
+      } catch {
+        if (token.value === requestToken) {
+          clearSession()
+        }
+      }
+    })()
+    inFlightMe = task
+    task.finally(() => {
+      if (inFlightMe === task) inFlightMe = null
+    }).catch(() => {})
+    return task
+  }
+
+  // 保留原 fetchMe 导出名兼容 App.vue 等现有调用方，内部复用同一去重逻辑。
+  function fetchMe(): Promise<void> {
+    return ensureSession()
   }
 
   async function logout() {
@@ -70,5 +106,5 @@ export const useAuthStore = defineStore('auth', () => {
 
   window.addEventListener('bookstore:unauthorized', () => clearSession())
 
-  return { token, user, loading, isAuthenticated, isAdmin, login, register, fetchMe, logout, setUser, clearSession }
+  return { token, user, loading, sessionReady, restoring, isAuthenticated, isAdmin, login, register, ensureSession, fetchMe, logout, setUser, clearSession }
 })

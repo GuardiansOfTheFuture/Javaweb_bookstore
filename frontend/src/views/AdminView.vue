@@ -106,7 +106,30 @@ async function loadAll() {
   }
 }
 
-onMounted(() => { if (auth.isAdmin) loadAll() })
+// 初始批量数据每个组件实例只自动加载一次，防 watch / ensureSession 重复触发重复请求。
+let initialLoadStarted = false
+
+async function ensureAdminDataLoaded() {
+  if (!auth.sessionReady || !auth.isAdmin || initialLoadStarted) return
+  initialLoadStarted = true
+  await loadAll()
+}
+
+onMounted(async () => {
+  await auth.ensureSession()
+  await ensureAdminDataLoaded()
+})
+
+watch(
+  () => [auth.sessionReady, auth.isAdmin, auth.isAuthenticated] as const,
+  ([ready, admin, authenticated]) => {
+    if (!authenticated) {
+      initialLoadStarted = false
+      return
+    }
+    if (ready && admin) void ensureAdminDataLoaded()
+  },
+)
 
 async function loadAuditLogs() {
   auditLoading.value = true
@@ -393,7 +416,14 @@ const filteredOrders = computed(() => orders.value.filter(o =>
     <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">后台运营台</h1>
     <p class="text-sm text-muted mt-2">管理书目、分类、订单发货状态与 AI 知识库 FAQ（仅管理员可访问）</p>
 
-    <div v-if="!auth.isAdmin" class="mt-8">
+    <div v-if="!auth.sessionReady" class="mt-8" aria-busy="true" aria-live="polite">
+      <div class="card-surface px-6 py-14 text-center">
+        <h2 class="font-display text-lg font-semibold">正在恢复登录状态…</h2>
+        <p class="text-xs text-muted mt-2">正在校验登录会话并准备后台数据，请稍候。</p>
+      </div>
+    </div>
+
+    <div v-else-if="!auth.isAdmin" class="mt-8">
       <div class="card-surface px-6 py-14 text-center">
         <p class="text-3xl mb-3">🔐</p>
         <h2 class="font-display text-lg font-semibold">需要管理员权限</h2>
