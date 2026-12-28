@@ -17,14 +17,22 @@ import com.bookstore.repository.OrderRepository;
 import com.bookstore.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class OrderService {
@@ -37,24 +45,54 @@ public class OrderService {
     private final UserRepository userRepository;
     /** 站内通知发送器：独立事务 + 失败只 warn，绝不回滚订单主流程；旧单测 5 参构造时为 null。 */
     private final NotificationService notificationService;
+    /** 幂等下单显式物理事务模板：null（纯 Mockito 旧单测）时直接同步执行，保持旧单测无 Spring 上下文行为。 */
+    private final TransactionTemplate createTxTemplate;
+
+    private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
 
     /** 兼容既有纯 Mockito 单测的 5 参构造（不发送通知，测试不依赖通知副作用）。 */
     public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
                         CartService cartService, BookRepository bookRepository,
                         UserRepository userRepository) {
-        this(orderRepository, orderItemRepository, cartService, bookRepository, userRepository, null);
+        this(orderRepository, orderItemRepository, cartService, bookRepository, userRepository, null, null);
+    }
+
+    public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
+                        CartService cartService, BookRepository bookRepository,
+                        UserRepository userRepository, NotificationService notificationService) {
+        this(orderRepository, orderItemRepository, cartService, bookRepository, userRepository,
+                notificationService, null);
     }
 
     @Autowired
     public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
                         CartService cartService, BookRepository bookRepository,
-                        UserRepository userRepository, NotificationService notificationService) {
+                        UserRepository userRepository, NotificationService notificationService,
+                        PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.cartService = cartService;
         this.bookRepository = bookRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
+        this.createTxTemplate = transactionManager == null ? null : new TransactionTemplate(transactionManager);
+    }
+
+    /**
+     * 校验并规范化 Idempotency-Key：null 表示未带该头（旧流程兼容）；
+     * 非 null 去首尾空白后须为 1-64 位 ASCII 字母/数字（开头必须是字母或数字）加 -_.: 字符，UUID 完全符合。
+     * 超长、纯空白、含空格/中文/引号/控制字符一律 400 人话。
+     */
+    public static String normalizeIdempotencyKey(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String key = raw.trim();
+        if (!IDEMPOTENCY_KEY_PATTERN.matcher(key).matches()) {
+            throw BusinessException.badRequest(
+                    "Idempotency-Key 格式不正确：需为 1-64 位字母、数字或 -_.: 字符且以字母或数字开头（建议使用 UUID）");
+        }
+        return key;
     }
 
     /** 旧下单入口（不指定收货地址）：保持原有调用方与测试不变，snapshot 为 null。 */
@@ -64,13 +102,97 @@ public class OrderService {
     }
 
     /**
-     * Creates an order in state=false (待发货); prices are recomputed from the book table.
-     * snapshot 是下单前解析好的收货文本快照（由 AddressService 在订单事务之外只读解析，
-     * 非法 addressId 时整单不创建）；为 null 时不写快照列，兼容旧调用方。
-     * 库存原子校验 / 扣减 / 整单回滚逻辑完全沿用原实现。
+     * 旧 3 参下单入口（不带幂等键）：保持原 @Transactional 事务与通知时机完全不变。
      */
     @Transactional
     public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot) {
+        return doCreateOrder(userId, cartToken, snapshot, null, true);
+    }
+
+    /**
+     * 带 Idempotency-Key 的下单入口（方法本身不挂外层 @Transactional，内部用 TransactionTemplate 跑独立物理事务）：
+     * 1) key 为空：同样走一次独立事务下单并在提交后发通知，行为与旧流程一致（无幂等记录可查）；
+     * 2) 先按 (userId, key) 查首单：命中则做同键一致性检查后原样返回首单，绝不扣库存、绝不清购物车、绝不发通知；
+     * 3) 未命中则在独立事务里扣库存 + 落订单（saveAndFlush 立即触发唯一约束校验）+ 订单项 + 清购物车，
+     *    业务校验失败抛 BusinessException 整事务回滚（不占幂等键、不扣库存、不清购物车），提交后才发 ORDER_CREATED；
+     * 4) 并发同键下唯一约束冲突抛 DataIntegrityViolationException：后到者事务已被整体回滚（库存/购物车已回滚恢复），
+     *    此时先到者必已提交（InnoDB 唯一索引插入冲突在持锁方提交后才报错），重查首单并返回；查不到才给 409 可重试人话，绝不 500。
+     */
+    public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot, String idempotencyKey) {
+        String key = normalizeIdempotencyKey(idempotencyKey);
+        if (key == null) {
+            return runNewOrderInTx(userId, cartToken, snapshot, null);
+        }
+        Optional<OrderEntity> existing = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
+        if (existing.isPresent()) {
+            return replayExisting(userId, existing.get().getId(), cartToken, snapshot);
+        }
+        try {
+            return runNewOrderInTx(userId, cartToken, snapshot, key);
+        } catch (DataIntegrityViolationException e) {
+            Optional<OrderEntity> winner = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
+            if (winner.isPresent()) {
+                log.info("下单幂等键并发命中唯一约束，返回已存在订单：userId={}, orderId={}", userId, winner.get().getId());
+                return replayExisting(userId, winner.get().getId(), cartToken, snapshot);
+            }
+            throw BusinessException.conflict("相同幂等键的请求正在处理中，请稍后重试");
+        }
+    }
+
+    private <T> T inTx(Supplier<T> supplier) {
+        if (createTxTemplate == null) {
+            return supplier.get();
+        }
+        return createTxTemplate.execute(status -> supplier.get());
+    }
+
+    private OrderDto runNewOrderInTx(String userId, String cartToken, ShippingSnapshot snapshot, String key) {
+        OrderDto created = inTx(() -> doCreateOrder(userId, cartToken, snapshot, key, false));
+        // 数据库事务已提交成功才发 ORDER_CREATED：下单回滚不会残留通知；重放路径根本不进这里
+        notifyOrderEvent(userId, NotificationType.ORDER_CREATED, created.id());
+        return created;
+    }
+
+    /**
+     * 同键重放一致性口径（README「下单幂等键契约」）：
+     * - 收货快照不一致 → 409；
+     * - 当前购物车非空且商品数量映射与首单订单项不一致 → 409（首单成功已清空购物车，重放时购物车为空属正常重放，不算异体；
+     *   即便重放者重新加购了完全相同商品，也只返回首单、绝不清空购物车或二次扣库存）；
+     * - 其余情况直接返回首单只读 DTO，无任何写副作用。
+     */
+    private OrderDto replayExisting(String userId, String orderId, String cartToken, ShippingSnapshot snapshot) {
+        return inTx(() -> {
+            OrderEntity existing = orderRepository.findById(orderId)
+                    .orElseThrow(() -> BusinessException.notFound("订单不存在"));
+            String receiverName = snapshot == null ? null : snapshot.receiverName();
+            String receiverPhone = snapshot == null ? null : snapshot.receiverPhone();
+            String shippingAddress = snapshot == null ? null : snapshot.shippingAddress();
+            if (!Objects.equals(existing.getReceiverName(), receiverName)
+                    || !Objects.equals(existing.getReceiverPhone(), receiverPhone)
+                    || !Objects.equals(existing.getShippingAddress(), shippingAddress)) {
+                throw BusinessException.conflict(
+                        "该幂等键已用于另一笔下单请求（收货信息与首次不一致），请查看原订单或使用新幂等键重新下单");
+            }
+            List<OrderItemEntity> items = orderItemRepository.findByOrderIdOrderById(orderId);
+            Map<String, Integer> currentCart = cartToken == null ? Map.of() : cartService.snapshot(cartToken);
+            if (!currentCart.isEmpty()) {
+                Map<String, Integer> originalItems = new LinkedHashMap<>();
+                for (OrderItemEntity item : items) {
+                    if (item.getBook() != null && item.getQuantity() != null) {
+                        originalItems.merge(item.getBook().getId(), item.getQuantity(), Integer::sum);
+                    }
+                }
+                if (!currentCart.equals(originalItems)) {
+                    throw BusinessException.conflict(
+                            "该幂等键已用于另一笔下单请求（购物车商品或数量与首次不一致），请查看原订单或使用新幂等键重新下单");
+                }
+            }
+            return toDto(existing, items);
+        });
+    }
+
+    private OrderDto doCreateOrder(String userId, String cartToken, ShippingSnapshot snapshot,
+                                   String idempotencyKey, boolean notifyInsideTx) {
         Map<String, Integer> quantities = cartToken == null ? Map.of() : cartService.snapshot(cartToken);
         if (quantities.isEmpty()) {
             throw BusinessException.badRequest("购物车是空的，请先挑选图书");
@@ -83,6 +205,7 @@ public class OrderService {
         order.setOrdertime(LocalDateTime.now());
         order.applyStatus(OrderStatus.PENDING);
         order.setUser(user);
+        order.setIdempotencyKey(idempotencyKey);
         if (snapshot != null) {
             order.setReceiverName(snapshot.receiverName());
             order.setReceiverPhone(snapshot.receiverPhone());
@@ -117,11 +240,18 @@ public class OrderService {
             total = Money.round2(total + subtotal);
         }
         order.setPrice(total);
-        orderRepository.save(order);
+        if (idempotencyKey != null) {
+            // 立即 flush：让 (user_id, idempotency_key) 唯一约束在本事务内、扣库存已执行之后、清购物车与提交之前立即校验
+            orderRepository.saveAndFlush(order);
+        } else {
+            orderRepository.save(order);
+        }
         orderItemRepository.saveAll(items);
         cartService.clear(cartToken);
-        // 只有下单真正成功落库才产生 ORDER_CREATED（库存不足/参数异常在前面已抛出，不会走到这里）
-        notifyOrderEvent(user.getId(), NotificationType.ORDER_CREATED, order.getId());
+        if (notifyInsideTx) {
+            // 只有下单真正成功落库才产生 ORDER_CREATED（库存不足/参数异常在前面已抛出，不会走到这里）
+            notifyOrderEvent(user.getId(), NotificationType.ORDER_CREATED, order.getId());
+        }
         return toDto(order, items);
     }
 

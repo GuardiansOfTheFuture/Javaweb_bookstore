@@ -7,10 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", uniqueConstraints = {
+        @UniqueConstraint(name = "orders_user_idempotency_UQ", columnNames = {"user_id", "idempotency_key"})
+})
 public class OrderEntity {
     @Id
     @Column(name = "id", length = 40, nullable = false)
@@ -54,6 +57,10 @@ public class OrderEntity {
     @Column(name = "shipping_address", length = 500)
     private String shippingAddress;
 
+    /** 下单幂等键（可空，最长 64）：NULL=旧流程不带键（MySQL/H2 唯一约束允许多行 NULL 互不冲突）。 */
+    @Column(name = "idempotency_key", length = 64, nullable = true)
+    private String idempotencyKey;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public LocalDateTime getOrdertime() { return ordertime; }
@@ -86,5 +93,7 @@ public class OrderEntity {
     public void setReceiverPhone(String receiverPhone) { this.receiverPhone = receiverPhone; }
     public String getShippingAddress() { return shippingAddress; }
     public void setShippingAddress(String shippingAddress) { this.shippingAddress = shippingAddress; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public String getUserId() { return user == null ? null : user.getId(); }
 }

@@ -3,6 +3,7 @@ package com.bookstore.repository;
 import com.bookstore.domain.OrderEntity;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
     List<OrderEntity> findAllByOrderByOrdertimeDesc();
     List<OrderEntity> findByStatusOrderByOrdertimeDesc(String status);
     List<OrderEntity> findByStatusInOrderByOrdertimeDesc(List<String> statuses);
+    Optional<OrderEntity> findByUser_IdAndIdempotencyKey(String userId, String idempotencyKey);
 
     /**
      * 原子条件流转（并发抢占）：只有当前是 PENDING 才改为 CANCELLED 并写 cancelled_at / state=false，

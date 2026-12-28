@@ -142,11 +142,15 @@ export const api = {
   setDefaultAddress: (id: string) =>
     request<Address>(`/addresses/${encodeURIComponent(id)}/default`, { method: 'POST' }),
 
-  /** 下单可选 addressId：不传时后端用默认地址 / 回退注册地址，旧流程不断。 */
-  createOrder: (cartToken?: string, addressId?: string | null) =>
+  /**
+   * 下单可选 addressId：不传时后端用默认地址 / 回退注册地址，旧流程不断。
+   * 传 idempotencyKey 时带 Idempotency-Key 请求头：同用户同键重放返回首单，失败不占键可原键重试。
+   */
+  createOrder: (cartToken?: string, addressId?: string | null, idempotencyKey?: string) =>
     request<Order>('/orders', {
       method: 'POST',
       ...jsonBody({ cartToken, addressId: addressId || undefined }),
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
   myOrders: () => request<Order[]>('/orders'),
   order: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),

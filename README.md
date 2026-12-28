@@ -51,7 +51,7 @@ Javaweb_bookstore/
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   ├── bookstore.sql              # MySQL 8 建库建表（14 张表 + orders 收货快照三列，生产结构基准）
+│   ├── bookstore.sql              # MySQL 8 建库建表（14 张表 + orders 收货快照三列与 idempotency_key，生产结构基准）
 │   ├── migration-2026-12-28-stock-cart.sql  # 旧库幂等迁移（book.stock + cart_item）
 │   ├── migration-2026-12-28-session-faq.sql # 旧库幂等迁移（auth_session + faq）
 │   ├── migration-2026-12-28-admin-audit.sql # 旧库幂等迁移（admin_audit_log，第 9 张表）
@@ -61,6 +61,7 @@ Javaweb_bookstore/
 │   ├── migration-2026-12-28-addresses.sql   # 旧库幂等迁移（user_address 第 13 张表 + orders 三列）
 │   ├── migration-2026-12-28-order-status.sql # 旧库幂等迁移（orders status + 三个流转时间戳，回填并同步 state）
 │   ├── migration-2026-12-28-notifications.sql # 旧库幂等迁移（user_notification，第 14 张表）
+│   ├── migration-2026-12-28-order-idempotency.sql # 旧库幂等迁移（orders.idempotency_key + (user_id, idempotency_key) 唯一约束）
 │   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ；不含假地址/假通知）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
@@ -117,6 +118,8 @@ npm run dev
 
 通知体验路径：**登录 demo 下单 → 导航栏铃铛未读徽标 +1 → 运营台对该订单点「确认发货」→ 铃铛未读再 +1 并出现「订单已发货」通知 → 进入「消息通知」点击该条：标记已读并直达 `/orders/{id}` 订单详情 → 在订单详情点「确认收货」→ 收到「订单已完成」通知 → 在消息通知页点「全部已读」→ 未读徽标消失（未读为 0）**；另可验证「下单 → 取消订单」产生「订单已取消，库存已回补」通知，且连续重复取消/重复发货/重复确认收货不会重复发通知。
 
+下单幂等体验路径：前端在购物车结算页进入时自动生成 UUID v4 幂等键随 `Idempotency-Key` 头发送（下单失败保留同键供重试、成功后自动换新键）；也可用接口实测——`POST /api/orders` 带同一 `Idempotency-Key` 连发两次返回同一订单号，订单列表只 +1、库存只扣一次、未读通知只 +1，再换一个新 `Idempotency-Key` 下单则生成新订单；同键改收货地址或改非空购物车内容重发则返回 409 人话冲突。
+
 收货地址与快照体验路径：**用户菜单进入「收货地址」→ 新增两条地址（第二条设默认）→ 列表默认在前且只有一个默认 → 购物车结算区选第一条地址下单 → 订单详情看收货快照 → 回头修改/删除该地址，历史订单快照不变 → 删默认地址后另一条自动升默认**。地址簿最多 10 条，空地址簿是真实空状态；没有地址时仍可按旧流程下单，后端回退用注册时的 `user.address` 字符串快照（收货人用用户名、电话可空），不编造收货信息。忘记录入收货信息的历史订单显示「历史订单未记录收货信息」。
 
 收藏体验路径：**登录 demo → 在首页卡片封面右上角或图书详情页点心形「收藏」→ 用户菜单 / 导航进入「我的收藏」→ 取消收藏或一键加入购物车**（《三体》缺货时按钮禁用并人话提示）；收藏落库，刷新页面或换设备登录后仍在，空收藏是真实空状态（演示数据不含假收藏行）。
@@ -152,6 +155,8 @@ mysql -u <用户> -p bookstore < sql/migration-2026-12-28-addresses.sql
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-status.sql
 # 已有旧库（无 user_notification 表）：执行幂等迁移脚本，可重复执行不报错
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-notifications.sql
+# 已有旧库（无 orders.idempotency_key / 下单唯一约束）：执行幂等迁移脚本，可重复执行不报错
+mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-idempotency.sql
 
 # 2. 配置环境变量（切勿写入仓库）
 export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
@@ -220,7 +225,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | PUT | `/api/addresses/{id}` | 登录（`@RequireAuth`） | **修改本人地址**（同上校验与默认互斥）；他人 / 不存在的 id 一律 404「收货地址不存在或不属于你，请检查后重试」，不泄露他人地址存在性；原本是默认的地址不传 `isDefault` 时仍保持默认，保证「有地址就有默认」 |
 | DELETE | `/api/addresses/{id}` | 登录（`@RequireAuth`） | **删除本人地址**；删掉默认地址后若还有剩余，创建时间最早的一条自动升为默认；他人 / 不存在 404 |
 | POST | `/api/addresses/{id}/default` | 登录（`@RequireAuth`） | **设为默认**（同事务清其他默认，至多一个默认）；他人 / 不存在 404 |
-| POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（`status=PENDING`、`state=false` 待发货，已知库存原子校验并同事务扣减）/ 我的订单 / 明细（仅本人或管理员）。**下单可选 `addressId`**：传了必须是本人地址（他人/不存在 400 人话且整单不创建），不传用本人默认地址，没有地址簿地址则回退注册 `user.address`；下单时把 `receiver_name` / `receiver_phone` / `shipping_address` 三个文本快照写入订单，`OrderDto` 同步返回；历史订单三字段为 null |
+| POST / GET / GET | `/api/orders` `/api/orders` `/api/orders/{id}` | 登录 | 下单（`status=PENDING`、`state=false` 待发货，已知库存原子校验并同事务扣减）/ 我的订单 / 明细（仅本人或管理员）。**下单可选 `addressId`**：传了必须是本人地址（他人/不存在 400 人话且整单不创建），不传用本人默认地址，没有地址簿地址则回退注册 `user.address`；下单时把 `receiver_name` / `receiver_phone` / `shipping_address` 三个文本快照写入订单，`OrderDto` 同步返回；历史订单三字段为 null。下单可选请求头 `Idempotency-Key` 防重复提交，协议详见下一行与「下单幂等键契约」 |
+| POST | `/api/orders`（带请求头 `Idempotency-Key`） | 登录（`@RequireAuth`） | **下单幂等键防重复提交（可选头，不带时行为与旧版完全一致）**：值为 UUID 等 1-64 位以字母/数字开头的 ASCII 字母数字或 `-_.:` 字符串，超长（>64）/空白/含空格中文引号等非法字符 **400 人话**；同一用户同一键首次成功后同键重放**返回首单**（200 同订单号，不新建单、不重复扣库存、不重复发 `ORDER_CREATED`、不清购物车）；**同键异体返回 409 冲突人话**（口径：当前解析收货快照与首单不一致，或当前购物车非空且商品数量映射与首单订单项不一致；首单已清购物车后空购物车重放属正常重放）；**首次下单业务失败（库存不足/地址非法）不占键**，改好后可用同键重试成功；**按用户隔离**（不同用户同键互不影响）。详见「下单幂等键契约」 |
 | POST | `/api/orders/{id}/cancel` | 登录（`@RequireAuth`） | **取消本人订单**：只能取消 `PENDING` → `CANCELLED`（写 `cancelled_at`、`state=false`），同一事务内按订单项调用 `restoreStock` 原子回补库存（book 存在且 `stock` 非 null 才回补，`stock=null` 不动）；已 `CANCELLED` **幂等返回**当前订单绝不二次回补；`SHIPPED`/`COMPLETED` 取消返回 **409 人话**且库存不变；他人订单与不存在统一 **404**（不泄露存在性）、未登录 **401**。文案只说库存回补，未接入支付、不承诺退款/到账 |
 | POST | `/api/orders/{id}/confirm-receipt` | 登录（`@RequireAuth`） | **确认收货**：仅本人 `SHIPPED` → `COMPLETED`（写 `completed_at`、`state=true`）；已 `COMPLETED` **幂等返回**（`completed_at` 不变）；`PENDING`/`CANCELLED` 返回 **409 人话**；他人/不存在 **404**、未登录 **401** |
 | GET | `/api/notifications?page=1&size=10&unreadOnly=` | 登录（`@RequireAuth`） | **本人通知分页列表**：按 `created_at` 倒序（同刻 `id` 倒序兜底），返回 `PageResponse<NotificationDto>`（`items/page/size/totalElements/totalPages`）；`unreadOnly=true` 只看未读；`page ≥ 1`、`size` 1-100 越界 400 人话。`NotificationDto` 含 `id/type/title/content/relatedOrderId/isRead/createdAt/readAt`（不下传 `userId`） |
@@ -277,6 +283,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **收货地址簿 + 下单选地址快照**：`user_address` 表（第 13 张，软引用无外键 + `user_id` 索引）与 `orders` 三个可空收货快照列；`GET/POST/PUT/DELETE /api/addresses` 与 `POST /api/addresses/{id}/default` 全链路（默认互斥、首个自动默认、删默认升最早、10 条上限、越权 404）；购物车结算区选地址、订单详情显示快照、历史订单人话提示（详见下方「收货地址簿与下单快照契约」）
 - [x] **订单生命周期补全（取消订单回补库存 + 确认收货 + 状态机）**：`orders` 增 `status` 与 `shipped_at`/`completed_at`/`cancelled_at`（幂等迁移按旧 `state` 回填，`state` 保留并同步）；用户取消（`POST /api/orders/{id}/cancel`，条件 UPDATE 抢占防双回补、同事务原子回补库存、重复取消幂等、越权 404）与确认收货（`POST /api/orders/{id}/confirm-receipt`，SHIPPED→COMPLETED、幂等）；后台发货收紧为仅 PENDING→SHIPPED 且已发货幂等、后台筛选增 `status` 并修正 `state` 语义；前端详情时间线、四态徽标、二次确认按钮与后台五档筛选（详见下方「订单状态机契约」）
 - [x] **站内通知中心（订单状态变更自动通知 + 未读徽标 + 标记已读）**：`user_notification` 表（第 14 张，软引用无外键 + `(user_id, is_read, created_at)` 联合索引）；服务端在下单成功与订单状态机真正流转时自动发 `ORDER_CREATED` / `ORDER_SHIPPED` / `ORDER_COMPLETED` / `ORDER_CANCELLED` 四类通知，幂等重复调用绝不重复发，通知写入失败只 warn 不拖垮订单；`GET /api/notifications`、`GET /api/notifications/unread-count`、`POST /api/notifications/{id}/read`、`POST /api/notifications/read-all` 全部 `@RequireAuth`、越权 404；前端导航铃铛徽标（0 隐藏、>99 显示 99+）与 `/notifications` 消息通知页（图标/未读圆点高亮/点击已读并跳订单详情/全部已读/未读筛选/分页/空状态）（详见下方「站内通知中心契约」）
+- [x] **下单幂等键防重复提交（Idempotency-Key）**：`orders` 增可空 `idempotency_key varchar(64)` 与 `(user_id, idempotency_key)` 联合唯一约束 `orders_user_idempotency_UQ`（多行 NULL 不冲突，不带键旧流程完全兼容）；同用户同键重放只读返回首单（不新建、不扣库存、不重复发 `ORDER_CREATED`、不清购物车），同键异体 409 人话，首次失败不占键可同键重试，不同用户同键互不影响；并发由数据库唯一约束兜底（后到者整事务回滚后重查首单或 409 可重试，不 500）；前端结算页生成 UUID 幂等键随请求头发送，失败保键重试、成功换新键（详见下方「下单幂等键契约」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行**）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
@@ -289,7 +296,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 14 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`，以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据**） |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 14 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`，以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列和 `idempotency_key` 可空列 + `orders_user_idempotency_UQ` 唯一约束）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据**） |
 | 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
 | 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `admin_audit_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `created_at` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
@@ -299,7 +306,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | 已有库升级（无 `user_address` 表 / `orders` 快照三列） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-addresses.sql`，`information_schema` 判断加三列 + `CREATE TABLE IF NOT EXISTS`（`user_id` 索引写在建表语句内），**重复执行不报错、不改已有数据**；三列可空，历史订单保持 NULL；新装库无需执行 |
 | 已有库升级（无 `orders.status` / 流转时间戳） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-status.sql`，`information_schema` 判断加四列（`status varchar(20)` + `shipped_at`/`completed_at`/`cancelled_at` 可空时间戳），仅对 `status` 为 NULL/空串的存量行回填 `state=true→SHIPPED`、其余→`PENDING` 并同步 `state` 布尔列，**重复执行不报错、不覆盖已流转的 CANCELLED/COMPLETED 状态**；新装库无需执行 |
 | 已有库升级（无 `user_notification` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-notifications.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`user_notification_user_unread_created_idx` 联合索引写在建表语句内，无需额外 ALTER），**重复执行不报错、不改已有数据**；不灌假通知行；新装库无需执行 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 14 张表（含 `user_favorite`、`book_review`、`user_address` 与 `user_notification`，`orders` 三列由实体映射生成），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据**）；实体映射与索引名在 H2/MySQL 均成立 |
+| 已有库升级（无 `orders.idempotency_key` / 下单幂等唯一约束） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-idempotency.sql`，用 `information_schema.COLUMNS` 判断加可空列 `idempotency_key varchar(64)`、用 `information_schema.STATISTICS` 判断加唯一约束 `orders_user_idempotency_UQ (user_id, idempotency_key)`，**重复执行不报错、不改已有数据**；存量行全为 NULL（InnoDB 唯一索引允许多行 NULL 共存，不会冲突），不灌假数据；新装库无需执行 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 14 张表（含 `user_favorite`、`book_review`、`user_address` 与 `user_notification`，`orders` 收货快照三列与 `idempotency_key` 及唯一约束由实体映射生成），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据**）；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
 
@@ -421,10 +429,26 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 **前端铃铛刷新策略（无定时轮询）与页面交互**：Pinia `stores/notifications.ts` 统一维护 `unreadCount` 与 `badgeText`（未读 0 时 `badgeText` 为空串不显示徽标，`>99` 显示 `99+`，接口并发请求合并为同一个在途 Promise 去重）。刷新时机只有四处：**应用挂载时（已登录）、登录/注册/登出导致 `auth.token` 变化时（登出/401 立即清零）、Vue Router 的 `route.path` 切换时**（刻意只监听 `path` 而非 `fullPath`，避免首页改筛选/搜索词改 query 时频繁刷未读数）以及**通知页标记已读/全部已读后**——不做任何 `setInterval` 轮询。导航栏登录后显示铃铛（桌面端、用户下拉菜单、移动端顶栏与折叠菜单均有入口），点击 `/notifications`（路由 `meta.requiresAuth = true`，沿用 `router.beforeEach` 未登录跳登录页并带 `redirect` 的守卫，生产单端口 `SpaController` 单段路由回退已覆盖）。消息通知页展示类型图标（下单琥珀/发货天蓝/完成翠绿/取消玫红）/标题/正文/相对时间（最近 7 天内相对显示，悬停或宽屏见绝对时间）与未读圆点高亮；点击未读行调标记已读接口并立即刷新铃铛未读数，`relatedOrderId` 有值时跳转 `/orders/{id}`；支持「全部 / 未读」胶囊筛选（切换回第 1 页并处理未读页因全部已读变空的页码回退）、「全部已读」按钮（未读 0 时禁用，toast 显示本次标记条数）、与全站一致的翻页控件和 `EmptyState` 人话空状态；长文案 `break-words`、控件 `flex-wrap`、窄屏顶栏 `gap-1.5` 与紧凑内边距保证移动端不横向溢出。
 
+### 下单幂等键契约（Idempotency-Key 防重复提交）
+
+**数据模型与可空唯一约束语义**：复用第 7 张表 `orders`（不新增第 15 张表，迁移最简单）：新增可空 `idempotency_key varchar(64)` 与联合唯一约束 `orders_user_idempotency_UQ (user_id, idempotency_key)`（实体 `OrderEntity` 用 `@Table(uniqueConstraints = ...)` 声明，H2 `create-drop` 与 `sql/bookstore.sql` 同步生成）。MySQL 8 InnoDB（及 H2 的 `MODE=MySQL`）遵循 SQL 标准唯一索引 NULL 语义：**同一 `(user_id, NULL)` 可存在多行而不冲突**——存量历史订单迁移后 `idempotency_key` 全为 NULL，不带 `Idempotency-Key` 的旧下单也继续写 NULL，因此不会误伤旧调用、迁移不会因历史数据报唯一冲突。`sql/migration-2026-12-28-order-idempotency.sql` 用 `information_schema.COLUMNS` 与 `information_schema.STATISTICS` 分别判断列与索引是否存在再 `ALTER TABLE`，重复执行不报错。`OrderDto` 结构保持不变（幂等键是请求去重凭据，不暴露业务冗余字段）。
+
+**协议与键格式校验**：`POST /api/orders` 接受可选请求头 `Idempotency-Key`（前端生成 UUID v4 随请求发送，`WebConfig` CORS `allowedHeaders` 已放行该头；请求头名大小写不敏感由 Servlet 容器处理）。`OrderController` 在解析地址前先用 `OrderService.normalizeIdempotencyKey` 校验：不传头（`null`）走原 3 参 `@Transactional` 下单入口，行为与旧版 100% 一致；非 null 去首尾空白后必须匹配 `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`（即 1-64 位、以字母或数字开头、仅含 ASCII 字母/数字与 `-_.:`），超长（65 位及以上）、纯空白、含内部空格/中文/引号/换行控制符一律 **400**「Idempotency-Key 格式不正确…」，不会落库或扣库存。用户身份只从登录会话 `AuthContext` 取，未登录 401，幂等键绝不跨用户命中。
+
+**核心语义与冲突/失败口径**：
+1. **同用户 + 同键同体重放 → 返回首单**：先 `findByUser_IdAndIdempotencyKey(userId, key)` 查首单；命中则进入只读一致性核对，核对通过后直接 `toDto` 返回原订单（**HTTP 200、同一订单号**），**不进入下单写流程**——绝不新建订单、绝不二次扣库存、绝不重复发 `ORDER_CREATED` 通知（重放路径根本不调用 `notifyOrderEvent`）、绝不清购物车（用户下单后又往购物车加回相同商品再重放旧键，购物车也不被清空）。
+2. **同键异体 → 选 409 冲突口径**（遵循幂等键规范）：比较当前请求解析出的收货快照三列（`receiver_name` / `receiver_phone` / `shipping_address`）与首单是否完全一致（因此同 `addressId` 或等价默认地址快照视为一致），以及**当前购物车非空时**其 `bookId→quantity` 映射与首单订单项聚合是否一致——任一不一致返回 **409**「该幂等键已用于另一笔下单请求（收货信息/购物车商品或数量与首次不一致），请查看原订单或使用新幂等键重新下单」，首单与库存均不变。为何「购物车为空」不算异体：首单成功时已按设计清空购物车，真实客户端同键重发同一请求体时购物车已是空的，把空购物车判异体会误伤正常重放，因此明确规定购物车为空直接返回首单（边界说明：若请求显式指定的 `addressId` 在重放前已被删除，地址解析按既有契约先返回 400，不新建订单也不改首单）。
+3. **失败不占幂等键**：库存不足、购物车为空、显式 `addressId` 非本人/不存在（在下单事务前即抛 400）等业务失败发生时，要么尚未进入订单事务，要么 `TransactionTemplate` 内的独立物理事务**整体回滚**（已扣库存、已删购物车行全部回滚恢复，`orders` 行不提交，`ORDER_CREATED` 通知也不发），幂等键在库中无记录，用户补货/调整数量/换地址后用**同一个键**重试即可正常下单。
+4. **不同用户同键互不影响**：查询条件与唯一约束都带 `user_id`，两个用户用同一个 UUID 下单各自成功、各得一笔独立订单、各扣各库存、各发各的通知。
+
+**唯一约束与并发兜底（不 500、不扣两次库存）**：4 参幂等入口本身不挂外层 `@Transactional`，而是用 `TransactionTemplate` 执行独立的物理事务（`CartService` 与库存扣减 `@Transactional(REQUIRED)` 都加入该事务），事务内对订单调用 `orderRepository.saveAndFlush(order)` 立即触发 `(user_id, idempotency_key)` 唯一约束校验，且 `ORDER_CREATED` 通知放在 `TransactionTemplate.execute` **返回（即数据库提交成功）之后**才发送——下单回滚不会残留通知。两个并发同键请求同时通过预查询进入事务时，数据库唯一索引串行化后只允许一笔提交；后到者在 `saveAndFlush` 处收到 `DataIntegrityViolationException`（其事务已被 Spring 整体回滚，**先前扣的库存与购物车删除一并回滚**），且 InnoDB 唯一索引插入冲突在持锁方提交后才报错，因此随后重查 `(userId, key)` 必能看到首单并幂等返回首单；极端查不到（如对方异常回滚或主键之外其他约束冲突）则返回 **409**「相同幂等键的请求正在处理中，请稍后重试」供客户端安全重试，绝不抛 500、绝不产生两单。纯 Mockito 旧单测仍走 5/6 参构造器（`createTxTemplate` 为 null 时同步直跑、原 3 参 `@Transactional` 方法与 `orderRepository.save` 调用保持不变），原 130 个测试无需改动。
+
+**前端配合（`CartView.vue` + `api/client.ts`）**：`api.createOrder(cartToken, addressId, idempotencyKey?)` 在传入键时带 `Idempotency-Key` 请求头。结算页（购物车页）组件实例创建时生成 UUID v4 键（优先 `crypto.randomUUID()`，非安全上下文回退 RFC4122 v4 随机模板，保证在 `http://` 局域网访问等非 HTTPS 场景也能生成合法 UUID）；提交按钮原有 `submitting` 禁用保留并加函数入口防重入；**下单成功后立即生成新键**再跳订单详情，下一次结算必用新键；**下单失败保留同一键**（失败 toast 展示后端人话 message），用户重试继续带同键——若首次是库存不足失败则服务端未占键可重新成交，若首次其实已在网络超时前提交成功则服务端幂等返回首单而不重复建单。
+
 ### 旧 JSP 退役路线
 
 1. **当前阶段（并行）**：`BookStore/` 原样保留，CI 仍执行 JDK 8 + GBK 编译与旧测试；新功能只在 `backend/` + `frontend/` 开发。
-2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql`、`sql/migration-2026-12-28-session-faq.sql`、`sql/migration-2026-12-28-admin-audit.sql`、`sql/migration-2026-12-28-login-throttle.sql`、`sql/migration-2026-12-28-favorites.sql`、`sql/migration-2026-12-28-reviews.sql`、`sql/migration-2026-12-28-addresses.sql`、`sql/migration-2026-12-28-order-status.sql` 与 `sql/migration-2026-12-28-notifications.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列、`orders.status` 与流转时间戳、订单收货快照三列与 `cart_item` / `auth_session` / `faq` / `admin_audit_log` / `login_attempt` / `user_favorite` / `book_review` / `user_address` / `user_notification` 表，无需数据迁移（注意旧代码只读 `state` 布尔列，已同步维护）。
+2. **灰度切换**：将 Nginx / 网关流量切到新后端单端口（或 `/api` 代理），旧 Tomcat 仅在内网保留回滚入口；旧库执行 `sql/migration-2026-12-28-stock-cart.sql`、`sql/migration-2026-12-28-session-faq.sql`、`sql/migration-2026-12-28-admin-audit.sql`、`sql/migration-2026-12-28-login-throttle.sql`、`sql/migration-2026-12-28-favorites.sql`、`sql/migration-2026-12-28-reviews.sql`、`sql/migration-2026-12-28-addresses.sql`、`sql/migration-2026-12-28-order-status.sql`、`sql/migration-2026-12-28-notifications.sql` 与 `sql/migration-2026-12-28-order-idempotency.sql` 后与新库共用，旧代码忽略新增的 `book.stock` 列、`orders.status` 与流转时间戳、订单收货快照三列、`orders.idempotency_key` 与 `cart_item` / `auth_session` / `faq` / `admin_audit_log` / `login_attempt` / `user_favorite` / `book_review` / `user_address` / `user_notification` 表，无需数据迁移（注意旧代码只读 `state` 布尔列，已同步维护）。
 3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、**后台鉴权已落地且后台操作审计日志已落地并验证通过**（`admin_audit_log` + 只读查询 + 审计测试）后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job（其余下线条件不变）。
 4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
 
@@ -441,6 +465,8 @@ cd frontend && npm install && npm run build
 测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、图书评价/评分（发表后公开列表可见且 averageRating/reviewCount 真实、同用户重复发表只更新一行不新增、两用户平均分正确、rating 越界与 content 空白 400、未登录发表/删除 401、评价不存在图书 404、删除我的评价后列表消失且重复删除不报错、删我的不影响他人评价、无评价时 averageRating=null 且 reviewCount=0、公开响应不含 userId）、图书卡片评分徽标批量汇总（列表中已评价图书 5.0/1、其余图书 null/0、两用户 5+4=4.5、详情与评价区口径一致、分类/搜索结果同样带汇总、收藏列表与收藏响应内 BookDto 带汇总、删除评价后列表立即变化；Mockito 单元级证明一页只发 1 条批量聚合查询且空页 0 条，杜绝 N+1）、图书列表排序与筛选（`priceAsc` 首本为全场最低价且严格非递减、`priceDesc` 首本为全场最高价且严格非递增、给一本书打 5 星后 `ratingDesc` 该书排第一并验证高分在前 / 无评价在后、`reviewCountDesc` 真实 3/2/1 条顺序、`inStockOnly` 只剩 `stock>0` 且 total=10、价格区间含 58/68 边界、非法 sort 与 min>max 与负价格 400 人话、`sort`+`categoryId`/`q`/有货/价格区间组合、价格与评分排序下 3 页不重不漏且 total 正确、不传新参数与旧版书名升序一致）、完整核心动线 MockMvc 集成测试；收货地址簿与下单快照（`AddressApiTest`：地址 CRUD 全流程、默认排第一且只有一个默认、新增/修改/设默认接口后的默认互斥、第一个地址无论传不传 `isDefault` 都自动默认、删默认后创建时间最早一条自动升默认（含删到空）、越权改/删/设默认他人地址 404 且他人数据不变、五个接口未登录 401、非法字段 400 人话与合法边界（含 + - 空格电话 / 去空白落库）、超 10 条上限 400、请求体伪造 `userId` 被忽略、H2 演示真跑动线（两条地址→默认在前→选第一条下单→改地址后快照不变→删默认后另一条升默认）、下单带他人 `addressId` 整单失败且订单数/库存/购物车不变、不传 `addressId` 用默认地址、没地址回退注册地址（收货人=用户名、电话 null）、历史订单三快照为 null 且明细照常返回）、订单生命周期状态机（`OrderLifecycleApiTest`：取消 PENDING 库存精确回补且 `stock=null` 不动、重复取消幂等库存只回补一次且 `cancelled_at` 不变、取消已发货 409 且库存不变、确认收货 SHIPPED→COMPLETED 与重复确认幂等及 `completed_at` 不变、PENDING 确认收货 409、COMPLETED 取消 409、后台对已取消发货 409 且库存状态不变、后台重复发货幂等不改 `shipped_at`、他人取消/确认收货统一 404 且文案与不存在订单一致、订单与库存不变、未登录 401、admin `status` 四值筛选与非法值 400、`state=false` 只含 PENDING 不混已取消、`state=true` 含 SHIPPED+COMPLETED、四态下 `state` 布尔列与 DTO/中文标签同步）。
 
 站内通知中心测试（`NotificationApiTest` + `NotificationFailureIsolationTest` + `SpaRoutingTest` 扩展）：下单恰好产生 1 条 `ORDER_CREATED` 且接收人为订单所属用户（其他用户不受影响、新用户空列表/未读 0 为真实空状态）、正文含订单号短码与状态说明且不含退款/到账/运费/退换字样；H2 完整演示动线（下单→未读 +1→后台发货→出现已发货通知→标记已读并查订单详情→确认收货→出现已完成通知→全部已读返回本次标记条数且未读归 0→重复全读返回 0）；重复取消（连调 3 次）/重复确认收货/重复发货均只产生 1 条对应通知、已发货后取消 409 不发取消通知；标记已读幂等且重复标记 `read_at` 不变；他人通知标记已读与不存在 id 返回同一句 404 且原通知 `is_read`/`read_at` 不变、他人 `read-all` 不影响本人；4 个接口未登录全部 401；`created_at` 倒序分页跨页不重不漏与 `unreadOnly=true` 筛选及非法分页 400；纯 Mockito 单测证明通知仓储抛异常或 `NotificationService` 抛异常时 `sendOrderNotification`、`createOrder`、`cancelOrder`（含库存回补）照常成功不抛错；`/notifications` SPA 路由刷新转发 `index.html`。
+
+下单幂等键测试（`OrderIdempotencyApiTest`，真实 H2 + MockMvc）：H2 完整演示动线（登录 demo 带 `Idempotency-Key` 下单 → 同键连发两次均返回同一订单号，订单列表只多一单、库存只扣一次、未读通知只 +1 且 `ORDER_CREATED` 仅 1 条 → 重新加购相同商品后重放仍返回首单且不清购物车 → 换新键下单是新订单并再扣一次库存）；同用户同键重放返回首单、同键异收货地址与同键异非空购物车内容均返回 409 且原单/库存/购物车不变；不带键两次下单各自建新单且两行 `idempotency_key` 均为 NULL（多 NULL 不冲突）；不同用户相同键互不影响（各自成单、各自只查到自己的订单）；首次库存不足 400 后订单/库存/购物车/通知均回滚不变且键未被占用、补货后用同一键重试成功（非法 `addressId` 400 失败同样不占键）；超长 65 位、内部空格、中文、引号、纯空白、换行符等非法键全部 400 人话且不落库，64 位合法边界键可正常下单；带幂等键未登录 401 且不建单；绕过服务直接 `saveAndFlush` 验证数据库层唯一约束拒绝同 `(user_id, idempotency_key)` 重复行但允许多行 NULL 共存（测试结束自动恢复库存并清理测试订单/通知/地址/会话/用户数据，不污染既有 130 个测试）。
 
 ## 许可证
 

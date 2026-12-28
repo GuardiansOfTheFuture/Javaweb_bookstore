@@ -15,6 +15,21 @@ const auth = useAuthStore()
 const toast = useToastStore()
 const submitting = ref(false)
 
+/** 生成 UUID v4 幂等键（非安全上下文无 crypto.randomUUID 时回退 RFC4122 v4 模板，字符集符合后端 1-64 位规则）。 */
+function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16)
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
+// 进入结算页生成一个键；下单失败保留同键供重试（服务端失败不占键），成功后立即换新键供下一次结算。
+const idempotencyKey = ref<string>(newIdempotencyKey())
+
 const addresses = ref<Address[]>([])
 const selectedAddressId = ref<string | null>(null)
 const addressesLoading = ref(false)
@@ -54,6 +69,7 @@ onMounted(() => {
 watch(() => auth.isAuthenticated, () => { void loadAddresses() })
 
 async function checkout() {
+  if (submitting.value) return
   if (!auth.isAuthenticated) {
     toast.show('请先登录后再提交订单')
     router.push({ path: '/login', query: { redirect: '/cart' } })
@@ -61,11 +77,13 @@ async function checkout() {
   }
   submitting.value = true
   try {
-    const order = await api.createOrder(cart.cart?.cartToken, selectedAddressId.value)
+    const order = await api.createOrder(cart.cart?.cartToken, selectedAddressId.value, idempotencyKey.value)
+    idempotencyKey.value = newIdempotencyKey()
     await cart.refresh()
     toast.show('下单成功')
     router.push(`/orders/${order.id}`)
   } catch (e) {
+    // 失败保留同键：库存不足/网络超时后重试不会重复建单（服务端失败不占键，若首单其实已成功则返回首单）
     toast.show(e instanceof Error ? e.message : '下单失败', 'error')
   } finally {
     submitting.value = false

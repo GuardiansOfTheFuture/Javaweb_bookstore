@@ -31,7 +31,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOrigins(origins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("Authorization", "Content-Type", "X-Cart-Token")
+                .allowedHeaders("Authorization", "Content-Type", "X-Cart-Token", "Idempotency-Key")
                 .allowCredentials(true)
                 .maxAge(3600);
     }

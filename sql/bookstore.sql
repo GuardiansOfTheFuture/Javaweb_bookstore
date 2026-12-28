@@ -26,6 +26,9 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-order-status.sql。
 -- 2026-12-28 新增第 14 张表 user_notification（站内通知：订单状态变更自动通知、未读徽标、标记已读）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-notifications.sql。
+-- 2026-12-28 orders 新增可空 idempotency_key varchar(64)（下单幂等键）及 (user_id, idempotency_key) 唯一约束，
+-- 多行 NULL 在 MySQL/InnoDB 唯一索引下互不冲突，不带键旧下单行为完全不变；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-order-idempotency.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -90,7 +93,9 @@ create table orders
     receiver_name varchar(50) null,
     receiver_phone varchar(20) null,
     shipping_address varchar(500) null,
-    constraint user_id_FK foreign key(user_id) references user(id)
+    idempotency_key varchar(64) null comment '下单幂等键（可空，同用户内唯一；NULL=不带键旧流程，多行 NULL 不冲突）',
+    constraint user_id_FK foreign key(user_id) references user(id),
+    constraint orders_user_idempotency_UQ unique(user_id, idempotency_key)
 );
 
 create table orderitem
