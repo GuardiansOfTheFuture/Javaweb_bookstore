@@ -5,6 +5,7 @@ import com.bookstore.common.PageResponse;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookQuery;
 import com.bookstore.dto.CategoryDto;
+import com.bookstore.dto.BookSuggestDto;
 import com.bookstore.dto.RelatedBookDto;
 import com.bookstore.service.CatalogService;
 import java.util.List;
@@ -35,6 +36,14 @@ public class CatalogController {
             @RequestParam(required = false) Double maxPrice) {
         return ApiResponse.ok(catalogService.listBooks(page, size,
                 BookQuery.of(categoryId, q, sort, inStockOnly, minPrice, maxPrice)));
+    }
+
+    /** 公开搜索联想：固定路径 /books/suggest 由 Spring MVC 精确匹配优先于 /books/{id}。 */
+    @GetMapping("/books/suggest")
+    public ApiResponse<List<BookSuggestDto>> suggestBooks(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String limit) {
+        return ApiResponse.ok(catalogService.suggestBooks(q, limit));
     }
 
     @GetMapping("/books/{id}")

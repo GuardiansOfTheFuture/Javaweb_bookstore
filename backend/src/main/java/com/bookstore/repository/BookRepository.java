@@ -55,6 +55,19 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
     List<BookEntity> findByCategory_IdAndIdNotOrderByNameAscIdAsc(String categoryId, String id, Pageable pageable);
 
     /**
+     * 搜索联想：仅匹配书名或作者（lower + like，模式参数已用 escapeLike 转义并以 '!' 为转义符），
+     * 排序与条数上限都在数据库层完成：书名前缀命中 &gt; 书名包含命中 &gt; 仅作者命中，同档按书名/id 升序。
+     */
+    @Query("select b from BookEntity b left join fetch b.category "
+            + "where (lower(b.name) like :containsPattern escape '!' "
+            + "or lower(b.author) like :containsPattern escape '!') "
+            + "order by case when lower(b.name) like :prefixPattern escape '!' then 0 "
+            + "when lower(b.name) like :containsPattern escape '!' then 1 else 2 end, b.name asc, b.id asc")
+    List<BookEntity> suggestByKeyword(@Param("containsPattern") String containsPattern,
+                                      @Param("prefixPattern") String prefixPattern,
+                                      Pageable pageable);
+
+    /**
      * 相关推荐补齐候选池（排除自身）：数据库 LEFT JOIN 聚合后按真实平均分降序（无评价在后）、
      * 评价数降序、书名/id 升序预排序并分页截断，避免全表拉回内存。不用 NULLS LAST 关键字以兼容 MySQL 8。
      */

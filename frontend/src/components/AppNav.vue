@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useThemeStore } from '@/stores/theme'
 import { useToastStore } from '@/stores/toast'
+import { api, coverUrl, formatPrice } from '@/api/client'
+import type { BookSuggestion } from '@/api/types'
 
 const router = useRouter()
 const route = useRoute()
@@ -15,13 +17,119 @@ const notifications = useNotificationsStore()
 const theme = useThemeStore()
 const toast = useToastStore()
 
+type SearchScope = 'desktop' | 'mobile'
+
 const search = ref('')
 const mobileOpen = ref(false)
 const userMenuOpen = ref(false)
 
-watch(() => route.fullPath, () => { userMenuOpen.value = false })
+// 桌面与移动搜索共用 search 输入和一套联想状态；suggestScope 决定下拉面板挂在哪一处。
+const suggestions = ref<BookSuggestion[]>([])
+const suggestOpen = ref(false)
+const suggestScope = ref<SearchScope>('desktop')
+const activeIndex = ref(-1)
+const desktopSearchForm = ref<HTMLElement | null>(null)
+const mobileSearchForm = ref<HTMLElement | null>(null)
+let suggestTimer: ReturnType<typeof setTimeout> | null = null
+let suggestSeq = 0
+
+function clearSuggestTimer() {
+  if (suggestTimer !== null) {
+    clearTimeout(suggestTimer)
+    suggestTimer = null
+  }
+}
+
+function closeSuggestions() {
+  suggestSeq++ // 立即使任何在途响应失效
+  clearSuggestTimer()
+  suggestOpen.value = false
+  activeIndex.value = -1
+}
+
+function scheduleSuggest() {
+  clearSuggestTimer()
+  const seq = ++suggestSeq
+  activeIndex.value = -1
+  const q = search.value.trim()
+  if (!q) {
+    suggestions.value = []
+    suggestOpen.value = false
+    return
+  }
+  // 防抖期间先收起旧结果，避免旧词列表误导点击；失败时也保持收起。
+  suggestOpen.value = false
+  suggestTimer = setTimeout(async () => {
+    suggestTimer = null
+    try {
+      const rows = await api.suggestBooks(q, 8)
+      if (seq !== suggestSeq || search.value.trim() !== q) return
+      suggestions.value = rows
+      activeIndex.value = rows.length > 0 ? 0 : -1
+      suggestOpen.value = true
+    } catch {
+      if (seq !== suggestSeq) return
+      suggestions.value = []
+      suggestOpen.value = false
+      activeIndex.value = -1
+    }
+  }, 250)
+}
+
+watch(search, scheduleSuggest, { flush: 'sync' })
+
+function focusSearch(scope: SearchScope) {
+  suggestScope.value = scope
+  if (search.value.trim() && suggestions.value.length > 0) {
+    suggestOpen.value = true
+    if (activeIndex.value < 0) activeIndex.value = 0
+  }
+}
+
+function moveActive(delta: number) {
+  if (!suggestOpen.value || suggestions.value.length === 0) return
+  const len = suggestions.value.length
+  activeIndex.value = ((activeIndex.value < 0 ? 0 : activeIndex.value) + delta + len) % len
+}
+
+function onEnterKey(event: KeyboardEvent) {
+  const active = suggestOpen.value && activeIndex.value >= 0
+    ? suggestions.value[activeIndex.value] : undefined
+  if (active) {
+    event.preventDefault()
+    selectSuggestion(active)
+  }
+}
+
+function selectSuggestion(item: BookSuggestion) {
+  closeSuggestions()
+  suggestions.value = []
+  search.value = ''
+  mobileOpen.value = false
+  router.push(`/books/${encodeURIComponent(item.id)}`)
+}
+
+function onDocumentClick(event: MouseEvent) {
+  const target = event.target as Node | null
+  if (!target) return
+  if (desktopSearchForm.value?.contains(target) || mobileSearchForm.value?.contains(target)) return
+  closeSuggestions()
+}
+
+watch(() => route.fullPath, () => {
+  userMenuOpen.value = false
+  closeSuggestions()
+})
+watch(mobileOpen, (open) => { if (!open) closeSuggestions() })
+
+onMounted(() => document.addEventListener('click', onDocumentClick))
+onBeforeUnmount(() => {
+  closeSuggestions()
+  document.removeEventListener('click', onDocumentClick)
+})
 
 function submitSearch() {
+  closeSuggestions()
   const q = search.value.trim()
   router.push(q ? { path: '/', query: { q } } : { path: '/' })
   mobileOpen.value = false
@@ -47,16 +155,58 @@ async function handleLogout() {
           </span>
         </RouterLink>
 
-        <form class="hidden md:flex flex-1 max-w-md relative" @submit.prevent="submitSearch">
+        <form ref="desktopSearchForm" class="hidden md:flex flex-1 max-w-md relative" @submit.prevent="submitSearch">
           <input
             v-model="search"
             type="search"
             placeholder="搜索书名、作者或主题…"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="desktop-suggest-list"
+            :aria-expanded="suggestOpen && suggestScope === 'desktop'"
             class="w-full rounded-full border border-line bg-canvas/80 pl-11 pr-4 py-2.5 text-sm outline-none transition focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent/10"
+            @focus="focusSearch('desktop')"
+            @keydown.down.prevent="moveActive(1)"
+            @keydown.up.prevent="moveActive(-1)"
+            @keydown.enter="onEnterKey"
+            @keydown.esc.prevent="closeSuggestions"
           />
           <button type="submit" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted hover:text-accent" aria-label="搜索">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </button>
+
+          <div
+            v-if="suggestOpen && suggestScope === 'desktop'"
+            class="absolute left-0 right-0 top-full mt-2 z-50 card-surface overflow-hidden shadow-glass"
+          >
+            <ul v-if="suggestions.length" id="desktop-suggest-list" role="listbox" class="py-1.5 max-h-80 overflow-y-auto">
+              <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
+                <button
+                  type="button"
+                  class="w-full flex items-center gap-3 px-3 py-2 text-left transition"
+                  :class="index === activeIndex ? 'bg-accent-soft/80' : 'hover:bg-accent-soft/40'"
+                  @mousedown.prevent
+                  @mouseenter="activeIndex = index"
+                  @click="selectSuggestion(item)"
+                >
+                  <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-accent-soft text-accent flex items-center justify-center text-xs font-display">
+                    <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" class="w-full h-full object-cover" />
+                    <span v-else>书</span>
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium truncate">{{ item.name }}</span>
+                    <span class="block text-xs text-muted truncate mt-0.5">{{ item.author }}</span>
+                  </span>
+                  <span class="text-right shrink-0">
+                    <span class="block text-sm font-semibold text-accent">¥{{ formatPrice(item.price) }}</span>
+                    <span class="block text-[10px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
+                  </span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="px-4 py-5 text-center text-sm text-muted">没有找到相关图书</p>
+          </div>
         </form>
 
         <nav class="hidden md:flex items-center gap-1 text-sm ml-auto">
@@ -126,9 +276,56 @@ async function handleLogout() {
       </div>
 
       <div v-if="mobileOpen" class="md:hidden mt-3 pt-3 border-t border-line space-y-3 animate-in">
-        <form class="relative" @submit.prevent="submitSearch">
-          <input v-model="search" type="search" placeholder="搜索书名、作者或主题…" class="input-field !rounded-full pl-10" />
-          <button type="submit" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+        <form ref="mobileSearchForm" class="relative" @submit.prevent="submitSearch">
+          <input
+            v-model="search"
+            type="search"
+            placeholder="搜索书名、作者或主题…"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="mobile-suggest-list"
+            :aria-expanded="suggestOpen && suggestScope === 'mobile'"
+            class="input-field !rounded-full pl-10"
+            @focus="focusSearch('mobile')"
+            @keydown.down.prevent="moveActive(1)"
+            @keydown.up.prevent="moveActive(-1)"
+            @keydown.enter="onEnterKey"
+            @keydown.esc.prevent="closeSuggestions"
+          />
+          <button type="submit" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-label="搜索"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+
+          <div
+            v-if="suggestOpen && suggestScope === 'mobile'"
+            class="absolute left-0 right-0 top-full mt-2 z-50 card-surface overflow-hidden shadow-glass"
+          >
+            <ul v-if="suggestions.length" id="mobile-suggest-list" role="listbox" class="py-1.5 max-h-72 overflow-y-auto">
+              <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
+                <button
+                  type="button"
+                  class="w-full flex items-center gap-3 px-3 py-2 text-left transition"
+                  :class="index === activeIndex ? 'bg-accent-soft/80' : 'hover:bg-accent-soft/40'"
+                  @mousedown.prevent
+                  @mouseenter="activeIndex = index"
+                  @click="selectSuggestion(item)"
+                >
+                  <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-accent-soft text-accent flex items-center justify-center text-xs font-display">
+                    <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" class="w-full h-full object-cover" />
+                    <span v-else>书</span>
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium truncate">{{ item.name }}</span>
+                    <span class="block text-xs text-muted truncate mt-0.5">{{ item.author }}</span>
+                  </span>
+                  <span class="text-right shrink-0">
+                    <span class="block text-sm font-semibold text-accent">¥{{ formatPrice(item.price) }}</span>
+                    <span class="block text-[10px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
+                  </span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="px-4 py-5 text-center text-sm text-muted">没有找到相关图书</p>
+          </div>
         </form>
         <div class="flex flex-wrap gap-2 text-sm">
           <RouterLink to="/" @click="mobileOpen = false" class="pill">书目</RouterLink>

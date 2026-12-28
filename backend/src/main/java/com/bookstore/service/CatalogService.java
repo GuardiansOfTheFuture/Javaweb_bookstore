@@ -7,6 +7,7 @@ import com.bookstore.domain.BookEntity;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookQuery;
 import com.bookstore.dto.CategoryDto;
+import com.bookstore.dto.BookSuggestDto;
 import com.bookstore.dto.RelatedBookDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookReviewRepository;
@@ -18,6 +19,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -130,6 +132,60 @@ public class CatalogService {
 
     private BusinessException invalidRelatedLimit() {
         return BusinessException.badRequest("limit 必须是 1–12 之间的整数（不传默认 6），请检查后重试");
+    }
+
+    private static final int SUGGEST_DEFAULT_LIMIT = 8;
+    private static final int SUGGEST_MAX_LIMIT = 10;
+    private static final int SUGGEST_MAX_QUERY_LENGTH = 50;
+
+    /**
+     * 搜索联想（公开）：q 缺失或 trim 后为空直接返回空列表（不查库）；q 超 50 字返回 400 人话。
+     * LIKE 模式统一转义 ! / % / _ 并配 escape '!'，用户输入不会变成通配符；\ 在 escape '!' 下按普通字符匹配。
+     * 过滤、三档优先级排序与 limit 截断全部由数据库查询一次完成（PageRequest 上限 ≤10）。
+     */
+    public List<BookSuggestDto> suggestBooks(String q, String limitParam) {
+        int limit = parseSuggestLimit(limitParam);
+        String keyword = q == null ? "" : q.trim();
+        if (keyword.isEmpty()) return List.of();
+        if (keyword.length() > SUGGEST_MAX_QUERY_LENGTH) {
+            throw BusinessException.badRequest("搜索关键词不能超过 50 个字符，请精简后再试");
+        }
+
+        String lowerKeyword = keyword.toLowerCase(Locale.ROOT);
+        String escaped = escapeSuggestLike(lowerKeyword);
+        List<BookEntity> matches = bookRepository.suggestByKeyword(
+                "%" + escaped + "%", escaped + "%", PageRequest.of(0, limit));
+        return matches.stream()
+                .map(book -> BookSuggestDto.of(book,
+                        isTitleMatch(book.getName(), lowerKeyword)
+                                ? BookSuggestDto.TITLE : BookSuggestDto.AUTHOR))
+                .toList();
+    }
+
+    private boolean isTitleMatch(String name, String lowerKeyword) {
+        return name != null && name.toLowerCase(Locale.ROOT).contains(lowerKeyword);
+    }
+
+    private int parseSuggestLimit(String limitParam) {
+        if (limitParam == null) return SUGGEST_DEFAULT_LIMIT;
+        String trimmed = limitParam.trim();
+        if (!trimmed.matches("[0-9]+")) throw invalidSuggestLimit();
+        try {
+            int value = Integer.parseInt(trimmed);
+            if (value < 1 || value > SUGGEST_MAX_LIMIT) throw invalidSuggestLimit();
+            return value;
+        } catch (NumberFormatException e) {
+            throw invalidSuggestLimit();
+        }
+    }
+
+    private BusinessException invalidSuggestLimit() {
+        return BusinessException.badRequest("limit 必须是 1–10 之间的整数（不传默认 8），请检查后重试");
+    }
+
+    /** 与列表检索一致的转义规则：! 是显式 ESCAPE 字符，先转义自身再转义 % 和 _。 */
+    private String escapeSuggestLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private String relatedReason(BookEntity source, BookDto candidate) {

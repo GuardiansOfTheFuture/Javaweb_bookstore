@@ -36,6 +36,20 @@ export interface RelatedBook extends Book {
   reason: RelatedBookReason
 }
 
+/** 搜索联想命中类型：书名命中（含前缀/子串）为 TITLE，仅作者命中为 AUTHOR。 */
+export type BookSuggestMatchType = 'TITLE' | 'AUTHOR'
+
+/** GET /api/books/suggest 精简联想项：不携带评分或库存。 */
+export interface BookSuggestion {
+  id: string
+  name: string
+  author: string
+  categoryName: string | null
+  price: number
+  imageUrl: string | null
+  matchType: BookSuggestMatchType
+}
+
 export interface PageResponse<T> {
   items: T[]
   page: number
