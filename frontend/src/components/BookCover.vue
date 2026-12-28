@@ -14,13 +14,14 @@ watch(() => props.image, () => { failed.value = false })
 
 const src = computed(() => (!failed.value ? coverUrl(props.image) : ''))
 
+// 无封面占位色板：只用色卡内墨黑/炭灰冷灰阶组合，让真实书封图片成为唯一彩色
 const palettes = [
-  ['#7C4A2D', '#B6A997'],
-  ['#2F4F4F', '#6F9A8D'],
-  ['#3D405B', '#8187A8'],
-  ['#6B3E4B', '#B97A8A'],
-  ['#4A5D3A', '#8DA373'],
-  ['#5C4033', '#A98467'],
+  ['#151618', '#3C4449'],
+  ['#1E2124', '#151618'],
+  ['#3C4449', '#1E2124'],
+  ['#151618', '#1E2124'],
+  ['#3C4449', '#151618'],
+  ['#1E2124', '#3C4449'],
 ]
 
 const palette = computed(() => {
@@ -45,7 +46,7 @@ const isDemo = computed(() => (props.seed || props.image || '').startsWith('demo
     />
     <div
       v-else
-      class="w-full h-full relative flex flex-col justify-between p-5 text-white"
+      class="w-full h-full relative flex flex-col justify-between p-5 text-on-primary"
       :style="{ background: `linear-gradient(145deg, ${palette[0]}, ${palette[1]})` }"
     >
       <div class="absolute inset-y-0 left-0 w-3 bg-black/15"></div>

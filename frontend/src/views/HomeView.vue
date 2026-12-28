@@ -298,7 +298,7 @@ function changePage(p: number) {
             class="group card-surface p-4 sm:p-5 flex items-center gap-3.5 text-left transition-all duration-300 hover:border-accent-muted/50"
             @click="goCategory(cat.id)"
           >
-            <span class="w-12 h-12 sm:w-14 sm:h-14 rounded-full border border-line bg-canvas text-accent-muted flex items-center justify-center shrink-0 transition-colors group-hover:bg-primary group-hover:border-primary group-hover:text-on-primary" aria-hidden="true">
+            <span class="w-12 h-12 sm:w-14 sm:h-14 rounded-full border border-line bg-mist text-secondary flex items-center justify-center shrink-0 transition-colors group-hover:bg-primary group-hover:border-primary group-hover:text-on-primary" aria-hidden="true">
               <svg v-if="idx % 4 === 0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
                 <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />

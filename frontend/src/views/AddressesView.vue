@@ -237,7 +237,7 @@ watch(() => auth.token, (token) => {
         <button
           type="button"
           @click="form.isDefault = !form.isDefault"
-          :class="form.isDefault ? 'bg-primary' : 'bg-camel/60'"
+          :class="form.isDefault ? 'bg-primary' : 'bg-accent'"
           class="relative w-11 h-6 shrink-0 rounded-full transition-colors"
           :aria-pressed="form.isDefault"
           aria-label="设为默认地址"
@@ -277,7 +277,7 @@ watch(() => auth.token, (token) => {
       <div v-for="a in addresses" :key="a.id" class="card-surface p-5 sm:p-6 flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2 flex-wrap min-w-0">
-            <span v-if="a.label" class="rounded-sm bg-canvas text-accent-muted px-2.5 py-0.5 text-[11px] font-medium tracking-wider truncate max-w-[8rem]">{{ a.label }}</span>
+            <span v-if="a.label" class="rounded-sm bg-mist text-secondary px-2.5 py-0.5 text-[11px] font-medium tracking-wider truncate max-w-[8rem]">{{ a.label }}</span>
             <span v-if="a.isDefault" class="rounded-full border border-accent-muted/30 bg-accent-soft text-accent-muted px-2.5 py-0.5 text-[11px] font-medium">默认</span>
           </div>
           <span class="text-[11px] text-muted shrink-0">共 {{ addresses.length }} 条 · 至多 10 条</span>

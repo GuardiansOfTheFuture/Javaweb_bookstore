@@ -16,7 +16,7 @@ const cart = useCartStore()
     <div class="relative">
       <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded-md">
         <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
-        <span class="absolute top-2.5 left-2.5 rounded-sm bg-canvas/90 backdrop-blur px-2 py-0.5 text-[10px] text-ink tracking-widest">
+        <span class="absolute top-2.5 left-2.5 rounded-sm bg-mist/95 backdrop-blur px-2 py-0.5 text-[10px] text-secondary tracking-widest">
           {{ book.categoryName || '图书' }}
         </span>
       </RouterLink>

@@ -376,14 +376,14 @@ export function orderStatusLabel(order: { state?: boolean; status?: string | nul
   return order.statusLabel || ORDER_STATUS_LABELS[orderEffectiveStatus(order)]
 }
 
-/** 四态徽标配色：酒红书房灰驼/酒红低饱和体系（骨白深字、软酒红、实底深酒红、弱化描边），深浅色模式通用。 */
+/** 四态徽标配色：墨石冷灰体系（雾灰底、冷银描边、墨黑实底、弱化描边），深浅色模式通用。 */
 export function orderBadgeClass(status: OrderStatus): string {
   switch (status) {
-    case 'PENDING': return 'bg-camel/20 text-ink border border-camel/50'
-    case 'SHIPPED': return 'bg-accent-soft text-accent-muted border border-accent-muted/30'
-    case 'COMPLETED': return 'bg-primary text-on-primary border border-accent/30'
-    case 'CANCELLED': return 'bg-transparent text-muted border border-line'
-    default: return 'bg-accent-soft text-accent-muted border border-accent-muted/20'
+      case 'PENDING': return 'bg-mist text-secondary border border-mist'
+      case 'SHIPPED': return 'bg-surface text-ink border border-accent/50'
+      case 'COMPLETED': return 'bg-primary text-on-primary border border-primary'
+      case 'CANCELLED': return 'bg-transparent text-muted border border-line'
+      default: return 'bg-mist text-secondary border border-mist'
   }
 }
 

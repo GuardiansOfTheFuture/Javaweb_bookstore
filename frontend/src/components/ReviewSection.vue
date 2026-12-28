@@ -209,7 +209,7 @@ async function removeMine() {
         <li v-for="r in reviews" :key="r.id" class="card-surface p-5 animate-in">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-3">
-              <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-canvas text-accent-muted text-xs font-medium">
+              <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-mist text-secondary text-xs font-medium">
                 {{ r.username.slice(0, 1).toUpperCase() }}
               </span>
               <span class="text-sm font-medium">{{ r.username }}</span>

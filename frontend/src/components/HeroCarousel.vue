@@ -22,8 +22,8 @@ const reducedMotion = ref(false)
 const isPaused = computed(() =>
   isHovered.value || isFocused.value || isTouching.value || reducedMotion.value)
 
-// 酒红书房：深酒红梅子 #3D1E2A 与深色段落 #2E1A22 交替，奶油白字与黄铜金细线眉题
-const palettes = ['#3D1E2A', '#2E1A22']
+// 墨石冷灰：轮播深色段统一 #151618 墨黑 + 冷白字 + 冷银细线眉题
+const palettes = ['#151618', '#151618']
 function paletteAt(index: number) {
   return palettes[index % palettes.length]
 }
@@ -198,10 +198,10 @@ onBeforeUnmount(() => {
             :aria-hidden="index !== activeIndex"
             @click="onSlideClick(slide, $event)"
           >
-            <!-- 背景装饰圆与细线：奶油白极浅弧线 + 黄铜金细线 -->
+            <!-- 背景装饰圆与细线：冷白极浅弧线 + 冷银细线 -->
             <div class="pointer-events-none absolute -right-20 -top-24 w-80 h-80 rounded-full border border-on-primary/10"></div>
             <div class="pointer-events-none absolute -right-8 -top-12 w-56 h-56 rounded-full bg-on-primary/[0.03]"></div>
-            <div class="pointer-events-none absolute left-0 top-0 h-px w-28 bg-accent"></div>
+            <div class="pointer-events-none absolute left-0 top-0 h-px w-28 bg-accent-silver"></div>
 
             <!-- 图书主视觉 slide -->
             <div
@@ -209,8 +209,8 @@ onBeforeUnmount(() => {
               class="relative h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-8 px-6 sm:px-12 pt-7 pb-16"
             >
               <div class="min-w-0 text-on-primary">
-                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent">
-                  <span class="inline-block w-5 h-px bg-accent"></span>
+                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent-silver">
+                  <span class="inline-block w-5 h-px bg-accent-silver"></span>
                   {{ slide.book.categoryName || '馆藏精选' }}
                 </span>
                 <h2 class="mt-3 font-display text-2xl sm:text-4xl lg:text-[2.55rem] font-semibold leading-tight line-clamp-2 break-words">
@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
                 <div class="h-6 mt-2 flex items-center">
                   <span
                     v-if="hasRating(slide.book)"
-                    class="inline-flex items-center gap-1.5 text-xs text-accent"
+                    class="inline-flex items-center gap-1.5 text-xs text-accent-silver"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
@@ -280,8 +280,8 @@ onBeforeUnmount(() => {
               class="relative h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-8 px-6 sm:px-12 pt-7 pb-16"
             >
               <div class="min-w-0 text-on-primary">
-                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent">
-                  <span class="inline-block w-5 h-px bg-accent"></span>
+                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent-silver">
+                  <span class="inline-block w-5 h-px bg-accent-silver"></span>
                   分类专题 · 慢慢挑一本
                 </span>
                 <h2 class="mt-3 font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-tight line-clamp-2 break-words">
@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
             :aria-current="i === activeIndex ? 'true' : undefined"
             :aria-label="`第 ${i + 1} 张：${slideTitle(dotSlide)}`"
             class="rounded-full transition-all duration-300"
-            :class="i === activeIndex ? 'w-6 h-1.5 bg-accent' : 'w-2 h-2 bg-camel/60 hover:bg-camel'"
+            :class="i === activeIndex ? 'w-6 h-1.5 bg-accent-silver' : 'w-2 h-2 bg-camel/60 hover:bg-camel'"
             @click.stop="goTo(i)"
           />
         </div>

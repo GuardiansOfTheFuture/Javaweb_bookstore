@@ -86,7 +86,7 @@ Javaweb_bookstore/
 │       ├── api/                   # 类型化 fetch 客户端与 TS 类型
 │       ├── stores/                # Pinia: auth / cart / favorites / notifications / theme / toast
 │       ├── router/                # Vue Router（history 模式）
-│       ├── components/            # 骨白半透明细线导航（含通知铃铛未读徽标）、自研首页轮播 HeroCarousel、封面墙卡片、收藏心形按钮、星级、评价区、骨架屏、空态、AI 聊天窗等
+│       ├── components/            # 冷白半透明细线导航（含通知铃铛未读徽标）、自研首页轮播 HeroCarousel、封面墙卡片、收藏心形按钮、星级、评价区、骨架屏、空态、AI 聊天窗等
 │       └── views/                 # 首页/分类/详情/购物车/登录/注册/账号设置/我的收藏/收货地址/消息通知/订单/明细/后台/404
 └── BookStore/                     # 旧工程（Servlet 3.0 / JSP / GBK，退役中）
 ```
@@ -280,7 +280,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **FAQ 入库 + 后台编辑**：`faq` 表替代代码内 7 条种子，后台「FAQ 管理」增删改查/启停，仅 `enabled=true` 参与 AI 知识库检索
 - [x] AI 知识库检索（书目实时查库含真实 `stock` + `faq` 表启用行，保留原打分规则）
 - [x] AI 对话接口（检索增强 + 无 Key 兜底，按真实库存报数/缺货/未知，Key 仅读环境变量）
-- [x] 现代 SPA UI：封面墙、骨白半透明细线悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗、库存状态徽标、后台 FAQ 管理区、个人中心 / 账号设置（资料表单 + 改密表单 + 登录后用户菜单入口）
+- [x] 现代 SPA UI：封面墙、冷白半透明细线悬浮导航、分类胶囊、搜索、骨架屏、空状态、深色模式、响应式、AI 聊天窗、库存状态徽标、后台 FAQ 管理区、个人中心 / 账号设置（资料表单 + 改密表单 + 登录后用户菜单入口）
 - [x] **用户资料修改 + 修改密码（登录态自助）**：`GET/PUT /api/profile` 与 `POST /api/profile/password`，只能改本人（目标取自登录会话，不接收前端 userId）；用户名不可改；改密校验当前密码、沿用 PBKDF2 哈希，改密后其他端会话失效、当前会话保留
 - [x] **后台操作审计日志**：`admin_audit_log` 表覆盖 AdminController 全部写操作，操作者只从登录会话取；`GET /api/admin/audit-logs` 只读分页查询 + 前端「操作审计」区（详见下方「审计取舍」）
 - [x] **登录失败限流防爆破 + 健康检查**：`login_attempt` 表按用户名落库失败次数与锁定状态（阈值 5 次 / 锁定 15 分钟，环境变量可调，成功清零，重启不丢、多实例共享），锁定期内正确口令也拒绝并人话提示等待分钟；公开 `GET /api/health` 探活含轻量库连通性检查（详见下方「限流策略」与接口表）
@@ -297,8 +297,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **搜索联想建议（输入即提示，点选直达详情）**：公开 `GET /api/books/suggest?q=&limit=8`（精确路由优先于 `/books/{id}`；空/缺失 q 返回 200 空数组，超 50 字与非法 limit（非 1~10 整数）均 400 人话；书名/作者大小写不敏感子串匹配，LIKE `!`/`%`/`_` 用 `escape '!'` 转义、`\` 按普通字符字面匹配，数据库内完成前缀 > 书名包含 > 仅作者三档排序 + `name,id` 稳定兜底与 limit 截断；精简 DTO 含 `matchType=TITLE|AUTHOR` 与 `imageUrl`，不带评分/库存）；`AppNav` 桌面与移动搜索框接入 250ms 防抖下拉、键盘上下/Enter/Esc、点击外部关闭、空态提示、失败静默收起与防竞态，回车未选建议仍跳首页列表搜索（详见接口表 `/api/books/suggest` 行）
 - [x] **首页轮播图与杂志式板块充实**：新增自研无依赖 `HeroCarousel.vue`（5 秒自动播放、悬停/聚焦/触摸暂停、箭头/指示点/触摸滑动/键盘左右键切换、`prefers-reduced-motion` 停自动播放、`aria-roledescription`/`aria-label`/`aria-live` 无障碍），真实图书与分类专题交错 slide，封面/书名/作者/价格/真实评分/分类名展示；首页新增分类入口、高评分榜（无评价改「编辑推荐」口径）、横向滚动书单、3 个分类专题块与真实服务说明条；全部复用 `/api/books` 与 `/api/categories`，**未新增后端接口**（详见下方「首页轮播与板块数据口径」）
 - [x] **后台订单 CSV 导出（按当前筛选导出，Excel 可直接打开）**：`GET /api/admin/orders/export?state=&status=` 复用类级 `@RequireAdmin` 与 `listAdminOrders` 同一数据源（非法 `status` 与列表一样 400 人话），输出 `text/csv; charset=UTF-8` + UTF-8 BOM + Asia/Shanghai 时间戳文件名，13 列中文表头全部取自 `OrderDto`，含逗号/引号/换行标准双引号转义并对 `=`/`+`/`-`/`@`/制表符/回车开头字段加 `'` 防公式注入；最多导出前 5000 单并以 `X-Export-Truncated: true/false` 始终标明截断，成功记 `ORDER_EXPORT` 审计；运营台「订单管理」新增「导出 CSV」按钮（带 Bearer fetch Blob 下载、导出中禁用防重、失败人话提示、截断提示「仅导出前 5000 单，请缩小筛选范围」），不改表结构无需新迁移（详见下方「后台订单 CSV 导出契约」）
-- [x] **全站视觉升级「酒红书房」配色与排版（不改业务逻辑/接口）**：以 CSS 变量 RGB 三元组 + `tailwind.config.js` 语义令牌统一落地骨白 `#F1ECE6`、灰驼卡片 `#DDD5CD`、深酒红梅子 `#3D1E2A`、深色段落 `#2E1A22`、灰米驼 `#B6A997`、muted 酒红 `#7D4047`、黄铜金 `#C6A15B`、炭黑 `#2E2E2E`、奶油白 `#F3EAD9`；衬线标题 + 宽字距眉题、细驼线无大投影卡片、小圆角收敛，深酒红实底主按钮 + 描边次级按钮；库存/订单四态/通知/审计徽标统一酒红与灰驼低饱和体系；深色模式切为 `#2E1A22` 近黑酒红底 + 奶油白正文 + 黄铜金小字点缀（详见下方「视觉设计系统（「酒红书房」）」）
 - [x] **登录态恢复竞态修复（整页刷新直达后台数据正常加载、权限不闪烁、fetchMe 去重）**：`auth` store 新增 `sessionReady` / `restoring` 与 `ensureSession()`，`fetchMe()` 转调 `ensureSession()` 并缓存 in-flight Promise，并发/重复调用只发一次 `/api/auth/me`；登录/注册/清会话/登出/401 后 `sessionReady=true`；`/admin` 路由守卫先 `await ensureSession()` 再鉴权（未登录跳 `/login?redirect=/admin`，已登录非管理员放行到页面看权限提示），`AdminView` 分「正在恢复登录状态… / 需要管理员权限 / 运营台」三态且初始 `loadAll()` 只触发一次；`AccountView` 挂载拉资料前先等 `ensureSession()`（详见下方「登录态恢复与后台访问契约」）
+- [x] **全站视觉升级「墨石冷灰编辑风」冷色配色（不改业务逻辑/接口/文案）**：以 CSS 变量 RGB 三元组 + `tailwind.config.js` 语义令牌统一落地冷灰画布 `#EEF0F1`、冷白卡片 `#F8F9F9`、墨黑主色/深色段 `#151618`、炭灰次色与按钮 hover `#3C4449`、次级字 `#62676B`、冷银灰 `#8D9295`、冷银 `#A8B0B4`、雾灰 `#CED3D6` 细线与标签底；按钮墨黑实底冷白字（hover `#3C4449`），标签 `#CED3D6` 底 + `#3C4449` 字，链接/选中 `#62676B`（hover `#151618` + 冷银下划线），价格墨黑衬线加粗，星级冷银；库存/订单四态/通知/审计徽标、骨架屏、toast、无封面占位色板与深色模式（`#151618` 画布 + `#1E2124` 面板 + `#A8B0B4` 次级字 + `#3C4449` 细线 + 冷白底墨黑字主按钮）全部去暖色，让书封成为唯一彩色（详见下方「视觉设计系统（「墨石冷灰编辑风」）」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行**）、CI、README
 
 ### 首页轮播与板块数据口径
@@ -308,7 +308,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - **轮播交互与无障碍**：自实现无第三方轮播库。递归 `setTimeout` 每 **5 秒**切一张；鼠标悬停、内部焦点（`focusin`/`focusout`）、触摸按住期间暂停，离开后重新计满 5 秒恢复；左右箭头、底部指示点可点击；移动端 `touchstart/move/end` 横向位移 ≥45px 且大于纵向位移时切换；根容器可聚焦并响应 `ArrowLeft` / `ArrowRight`。固定轨道高度（移动 560px / 桌面 430px）+ `translate3d` 过渡不跳版；带 `role="region"`、`aria-roledescription="carousel"`、slide `role="group"`、`aria-roledescription="slide"`、隐藏文本 `aria-live="polite"` 播报当前页，非当前 slide 内部链接/按钮 `tabindex=-1`；`prefers-reduced-motion: reduce` 时不启动自动播放且切换过渡时长为 0。点击非按钮/链接区域或主按钮跳图书详情 `/books/{id}` 或对应分类（`categoryId` 写回首页 query）。
 - **首页其余板块口径**：
   - **分类入口区**：圆形图标胶囊展示真实分类名；分类数因 `/api/categories` 本身不含 count，另用 `/api/books?categoryId={id}&size=1` 的真实 `totalElements` 显示「N 本书」，取不到就不显示数量。点击清空旧 `q` 写入 `categoryId` 并滚动到书目区。
-  - **高评分榜（深酒红杂志块）**：`sort=ratingDesc&size=5` 后仅保留 `averageRating !== null && reviewCount > 0` 的图书展示大序号 `01–05`、封面、书名/作者、真实星级均分与评价数；若一本有评分的书都没有，自动改用 `reviewCountDesc&size=5` 并切换标题为「编辑推荐书单」，不显示任何编造分数；列表为空整块隐藏。
+  - **高评分榜（墨黑杂志块）**：`sort=ratingDesc&size=5` 后仅保留 `averageRating !== null && reviewCount > 0` 的图书展示大序号 `01–05`、封面、书名/作者、真实星级均分与评价数；若一本有评分的书都没有，自动改用 `reviewCountDesc&size=5` 并切换标题为「编辑推荐书单」，不显示任何编造分数；列表为空整块隐藏。
   - **编辑推荐 / 热门书单**：`sort=reviewCountDesc&size=8` 横向滚动卡行（移动端可横滑），直接复用 `BookCard`（评分徽标、真实库存三态、收藏与加购物车逻辑完全沿用）。
   - **主题书架（3 个专题块）**：取分类列表前 3 个分类各取 4 本（失败或空分类跳过），卡片陈列分类名、真实 `description`（无描述时只写引导文案）、前 3 本封面错落陈列与真实 `totalElements`，「查看全部」清空 `q` 跳该分类。
   - **服务说明条**：只陈述已有真实功能（AI 助手先查知识库、收藏心愿单、站内通知、收货地址簿与下单快照），不写包邮、运费、退换期限等未定义承诺。
@@ -428,7 +428,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 **限流策略**：`LoginThrottleService` 在 `POST /api/auth/login` 前后包裹——校验前 `checkAllowed` 查锁定，登录成功 `onSuccess` 删行清零，401 失败 `onFailure` 累加。阈值默认 **5 次**、锁定默认 **15 分钟**，由 `BOOKSTORE_LOGIN_MAX_FAILURES` / `BOOKSTORE_LOGIN_LOCK_MINUTES` 配置（最小各 1）；达阈值写入 `locked_until`，锁定期内**即使口令正确**也返回 401「登录失败次数过多，账号已临时锁定，请约 N 分钟后再试」（N 为向上取整的大约等待分钟数）；锁定到期后首次请求丢弃旧行、从 1 重新计数。状态落库，**服务重启不丢、多实例共享**，不引入定时任务框架。时钟通过 `Clock` Bean 注入，测试可调时钟或直接改库中 `locked_until` 模拟到期，无需真等 15 分钟。
 
-**错误口径与范围**：用户名不存在与口令错误仍由 `AuthService` 抛同一句「用户名或密码不正确」（防用户名枚举），两种失败一视同仁地按用户名计数；锁定提示只在**该用户名确实被锁**时出现，且不含用户名、不泄露账号是否存在之外的信息。注册接口不受影响；`POST /api/profile/password` 校验当前密码失败**不计入**限流（最小改动）：该接口需有效 Bearer 会话、不是匿名爆破面，现有 400「当前密码不正确，请重新输入」口径不变。前端登录页沿用现有 `ApiError.message` 原样展示后端 `message`（酒红系错误提示条、深浅色响应式样式不变），锁定提示不白屏、不吞错，本轮无需改前端。
+**错误口径与范围**：用户名不存在与口令错误仍由 `AuthService` 抛同一句「用户名或密码不正确」（防用户名枚举），两种失败一视同仁地按用户名计数；锁定提示只在**该用户名确实被锁**时出现，且不含用户名、不泄露账号是否存在之外的信息。注册接口不受影响；`POST /api/profile/password` 校验当前密码失败**不计入**限流（最小改动）：该接口需有效 Bearer 会话、不是匿名爆破面，现有 400「当前密码不正确，请重新输入」口径不变。前端登录页沿用现有 `ApiError.message` 原样展示后端 `message`（冷灰系错误提示条、深浅色响应式样式不变），锁定提示不白屏、不吞错，本轮无需改前端。
 
 **健康检查契约**：公开 `GET /api/health`（无鉴权、不引入 actuator 等新依赖），直接用现有 `DataSource` 执行 `select 1`；库通返回统一 `ApiResponse`（`code=0`、message「服务正常」），`data` 为 `{status:"UP", application:"bookstore-backend", time:<ISO-8601 当前时间>, database:"UP"}`；库不通返回 503「数据库暂时连不上，服务当前不健康，请稍后重试」，异常只在服务端记类名，**不回显连接串、账号或堆栈**。
 
@@ -457,7 +457,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 - **幂等与并发防双回补**：取消、确认收货、后台发货的服务端状态流转全部走 `@Modifying` 单条**条件 UPDATE 抢占**（如 `cancelIfPending` 的 `WHERE id=? AND status='PENDING'`、`completeIfShipped` 的 `WHERE status='SHIPPED'`、`shipIfPending` 的 `WHERE status='PENDING'`，均同步写目标 `status`、`state` 与时间戳，`flushAutomatically=true, clearAutomatically=true` 避免一级缓存脏读）。**只有 UPDATE 命中 1 行（抢占成功）才执行后续副作用**：取消服务在同一 `@Transactional` 内遍历订单项调用 `BookRepository.restoreStock`（`UPDATE book SET stock = stock + qty WHERE id=? AND stock IS NOT NULL`——`book` 不存在命中 0 行不动，`stock=null` 也不动，无需先查库存），任一步异常整单回滚（含状态流转与已回补库存），绝不会出现「状态取消了但库存没回补」。若条件 UPDATE 命中 **0 行**（说明并发请求已抢先流转），重读最新行：已是目标状态（如另一取消请求已置 `CANCELLED`）则直接幂等返回、**绝不进入回补逻辑**；否则抛 409 人话。因此两个并发取消请求最多只有一个能回补一次库存。
 - **越权与存在性保护**：`cancel` / `confirm-receipt` 为方法级 `@RequireAuth`（控制器类级也有），未登录 401「请先登录后再操作」；目标用户只从 `AuthContext.require().userId()` 取，不接受请求体 userId。`requireOwnedOrder` 先 `findById` 再核对 `order.getUserId()` 是否等于本人，**他人订单与不存在的订单抛同一句 404**（「订单不存在或不属于你，请核对订单号」），既不泄露他人订单存在性也绝不修改他人订单或库存（原有 `GET /api/orders/{id}` 的本人/管理员边界与 403 行为保持不变，供既有契约使用）。后台接口仍为类级 `@RequireAdmin`，非管理员 403、未登录 401。
 - **后台筛选与 `state` 兼容语义**：`GET /api/admin/orders?status=` 仅接受四态精确值（空串视为不传），非法值由 `OrderStatus.parseFilter` 抛 400「订单状态 status 不合法，可选值：PENDING…/SHIPPED…/COMPLETED…/CANCELLED…」。旧 `state=false` 映射为只查 `PENDING`（不再用布尔列把 `CANCELLED` 混进待发货），`state=true` 映射为 `status IN ('SHIPPED','COMPLETED')`；两个参数同时给出时 `status` 优先。
-- **前端与文案边界**：`OrdersView` 与后台订单列表展示四态配色徽标（待发货灰米驼 / 已发货 muted 酒红 / 已完成深酒红实底奶油字 / 已取消弱化描边）；`OrderDetailView` 展示三步时间线（已完成节点显示对应 `ordertime`/`shippedAt`/`completedAt`，无时间戳的历史订单如实提示「未记录具体时间」，已取消单独显示 `cancelledAt` 与库存回补说明）与按状态显隐的「取消订单」「确认收货」按钮（均 `window.confirm` 二次确认，取消确认文案只说库存回补、不提退款）；操作成功用后端返回的最新 DTO 刷新状态，失败展示后端 `message` 并静默刷新订单以消除并发状态滞后。后台订单管理改为 全部/待发货/已发货/已完成/已取消 五档可换行胶囊筛选，「确认发货」仅 `PENDING` 显示，已取消订单有明确提示文案且无发货按钮。迁移与 demo 种子均不新增编造订单状态（`demo-order-01` 按既有 `state=1` 回填为 `SHIPPED`，`demo-order-02` 为 `PENDING`）。
+- **前端与文案边界**：`OrdersView` 与后台订单列表展示四态配色徽标（待发货雾灰底炭灰字 / 已发货冷白底细银边墨字 / 已完成墨黑实底冷白字 / 已取消弱化描边）；`OrderDetailView` 展示三步时间线（已完成节点显示对应 `ordertime`/`shippedAt`/`completedAt`，无时间戳的历史订单如实提示「未记录具体时间」，已取消单独显示 `cancelledAt` 与库存回补说明）与按状态显隐的「取消订单」「确认收货」按钮（均 `window.confirm` 二次确认，取消确认文案只说库存回补、不提退款）；操作成功用后端返回的最新 DTO 刷新状态，失败展示后端 `message` 并静默刷新订单以消除并发状态滞后。后台订单管理改为 全部/待发货/已发货/已完成/已取消 五档可换行胶囊筛选，「确认发货」仅 `PENDING` 显示，已取消订单有明确提示文案且无发货按钮。迁移与 demo 种子均不新增编造订单状态（`demo-order-01` 按既有 `state=1` 回填为 `SHIPPED`，`demo-order-02` 为 `PENDING`）。
 
 ### 站内通知中心契约（第 14 张表 `user_notification`）
 
@@ -473,7 +473,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 **越权与鉴权防护**：`NotificationController` 类级 `@RequireAuth` 覆盖全部 4 个接口，未登录/令牌失效一律 401「请先登录后再操作」；操作人 `userId` 只从 `AuthContext.require().userId()` 取，接口无 `userId` 入参（分页只有 `page/size/unreadOnly`）。`POST /{id}/read` 只通过 `findByIdAndUserId(id, userId)` 定位，**他人通知与不存在 id 得到同一个空结果、抛同一句 404**（「通知不存在或不属于你，请核对通知」），原通知的 `is_read` 与 `read_at` 完全不变；`read-all` 的 JPQL UPDATE 强制 `where n.userId = :userId`，绝不改他人行。`NotificationDto` 不输出 `userId`。单条标记已读幂等：仅当 `isRead != true` 时才写 `is_read=true` 与 `read_at`，重复标记直接返回原行，**首次 `read_at` 保持不变**。
 
-**前端铃铛刷新策略（无定时轮询）与页面交互**：Pinia `stores/notifications.ts` 统一维护 `unreadCount` 与 `badgeText`（未读 0 时 `badgeText` 为空串不显示徽标，`>99` 显示 `99+`，接口并发请求合并为同一个在途 Promise 去重）。刷新时机只有四处：**应用挂载时（已登录）、登录/注册/登出导致 `auth.token` 变化时（登出/401 立即清零）、Vue Router 的 `route.path` 切换时**（刻意只监听 `path` 而非 `fullPath`，避免首页改筛选/搜索词改 query 时频繁刷未读数）以及**通知页标记已读/全部已读后**——不做任何 `setInterval` 轮询。导航栏登录后显示铃铛（桌面端、用户下拉菜单、移动端顶栏与折叠菜单均有入口），点击 `/notifications`（路由 `meta.requiresAuth = true`，沿用 `router.beforeEach` 未登录跳登录页并带 `redirect` 的守卫，生产单端口 `SpaController` 单段路由回退已覆盖）。消息通知页展示类型图标（下单灰米驼/发货 muted 酒红/完成深酒红实底/取消弱化描边）/标题/正文/相对时间（最近 7 天内相对显示，悬停或宽屏见绝对时间）与未读圆点高亮；点击未读行调标记已读接口并立即刷新铃铛未读数，`relatedOrderId` 有值时跳转 `/orders/{id}`；支持「全部 / 未读」胶囊筛选（切换回第 1 页并处理未读页因全部已读变空的页码回退）、「全部已读」按钮（未读 0 时禁用，toast 显示本次标记条数）、与全站一致的翻页控件和 `EmptyState` 人话空状态；长文案 `break-words`、控件 `flex-wrap`、窄屏顶栏 `gap-1.5` 与紧凑内边距保证移动端不横向溢出。
+**前端铃铛刷新策略（无定时轮询）与页面交互**：Pinia `stores/notifications.ts` 统一维护 `unreadCount` 与 `badgeText`（未读 0 时 `badgeText` 为空串不显示徽标，`>99` 显示 `99+`，接口并发请求合并为同一个在途 Promise 去重）。刷新时机只有四处：**应用挂载时（已登录）、登录/注册/登出导致 `auth.token` 变化时（登出/401 立即清零）、Vue Router 的 `route.path` 切换时**（刻意只监听 `path` 而非 `fullPath`，避免首页改筛选/搜索词改 query 时频繁刷未读数）以及**通知页标记已读/全部已读后**——不做任何 `setInterval` 轮询。导航栏登录后显示铃铛（桌面端、用户下拉菜单、移动端顶栏与折叠菜单均有入口），点击 `/notifications`（路由 `meta.requiresAuth = true`，沿用 `router.beforeEach` 未登录跳登录页并带 `redirect` 的守卫，生产单端口 `SpaController` 单段路由回退已覆盖）。消息通知页展示类型图标（下单雾灰浅底/发货雾灰底炭灰字/完成墨黑实底/取消弱化描边）/标题/正文/相对时间（最近 7 天内相对显示，悬停或宽屏见绝对时间）与未读圆点高亮；点击未读行调标记已读接口并立即刷新铃铛未读数，`relatedOrderId` 有值时跳转 `/orders/{id}`；支持「全部 / 未读」胶囊筛选（切换回第 1 页并处理未读页因全部已读变空的页码回退）、「全部已读」按钮（未读 0 时禁用，toast 显示本次标记条数）、与全站一致的翻页控件和 `EmptyState` 人话空状态；长文案 `break-words`、控件 `flex-wrap`、窄屏顶栏 `gap-1.5` 与紧凑内边距保证移动端不横向溢出。
 
 ### 后台低库存预警与一键补货契约
 
@@ -526,39 +526,67 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、**后台鉴权已落地且后台操作审计日志已落地并验证通过**（`admin_audit_log` + 只读查询 + 审计测试）后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job（其余下线条件不变）。
 4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
 
-## 视觉设计系统（「酒红书房」）
+## 视觉设计系统（「墨石冷灰编辑风」）
 
-本轮只调整前端配色、字体层级与形状质感，不改任何业务逻辑、接口参数、文案口径与页面板块结构。灵感来自 Pinterest 调研的两个方向——纸质书房的骨白纸感与克制的衬线字距、深酒红书房配黄铜细节的老钱风书卷气：
+本轮只做全站换冷色配色与样式令牌映射，不改任何业务逻辑、接口参数、文案口径与页面板块结构（首页轮播、搜索常驻栏、分类入口、高评分榜、横滑书单、3 个主题书架、服务说明条等全部保留）。高级感来自低饱和冷灰阶、墨黑大字、细分割线与留白，强调色只用小面积冷银/雾灰，UI 退后让真实书封成为唯一彩色。
 
-- PAPER/ROOM（纸质与留白灵感）：https://jp.pinterest.com/pin/1093952565779462291/
-- Luxury Elegance（深酒红与黄铜点缀灵感）：https://jp.pinterest.com/pin/867505947057652237/
+灵感来源（Pinterest 调研已完成）：
+
+- Minimalist Industrial Gray & Charcoal Palette（色卡原值 `#3C4449` / `#8D9295` / `#62676B` / `#CED3D6` / `#151618`）：https://jp.pinterest.com/pin/708754060184552311/
+- Luxury Editorial（冷灰编辑排版与留白灵感）：https://jp.pinterest.com/pin/1147643917697738665/
 
 ### 色板与变量映射（`frontend/src/style.css` + `frontend/tailwind.config.js`）
 
-CSS 变量统一以 **RGB 三元组**定义，Tailwind 颜色用 `rgb(var(--token) / <alpha-value>)` 映射，因此 `bg-primary/90`、`text-on-primary/80` 等透明度写法全部可用：
+色卡原始 CSS 变量全部以 **RGB 三元组**精确定义（不掺自创相近色），同时保留既有语义变量名作为模板映射层；Tailwind 颜色统一用 `rgb(var(--token) / <alpha-value>)` 映射，支持 `/90`、`/25` 等透明度修饰。
 
-| 色名 | 精确 Hex | CSS 变量（浅色模式） | Tailwind 令牌 | 用途 |
+**色卡原始变量（14 个，值严格等于调研结论）**：
+
+| 色卡变量 | RGB 三元组 | 精确 Hex | 定位 |
+| --- | --- | --- | --- |
+| `--bg` | `238 240 241` | `#EEF0F1` | 页面冷灰底 |
+| `--card` | `248 249 249` | `#F8F9F9` | 卡片冷白 |
+| `--surface-dark` | `21 22 24` | `#151618` | 深色段落 / 轮播深色底 |
+| `--card-dark` | `30 33 36` | `#1E2124` | 深色模式面板 |
+| `--primary` | `21 22 24` | `#151618` | 墨黑主色（按钮实底/选中态） |
+| `--secondary` | `60 68 73` | `#3C4449` | 次级炭灰（主按钮 hover、标签字） |
+| `--muted` | `98 103 107` | `#62676B` | 次级文字（浅色） |
+| `--accent` | `141 146 149` | `#8D9295` | 冷银灰（星级/细线） |
+| `--accent-silver` | `168 176 180` | `#A8B0B4` | 冷银（深色段眉题/细线/链接下划线/深底次级字） |
+| `--mist` | `206 211 214` | `#CED3D6` | 雾灰（标签底、浅分割线） |
+| `--text` | `21 22 24` | `#151618` | 正文墨黑 |
+| `--text-secondary` | `98 103 107` | `#62676B` | 次级文字（浅色，不更浅） |
+| `--text-on-dark` | `238 240 241` | `#EEF0F1` | 深底冷白字 |
+| `--border` | `206 211 214`（浅色）/ `60 68 73`（深色 `#3C4449`） | `#CED3D6` / `#3C4449` | 浅底细分割线 / 深底细分割线 |
+
+**既有语义令牌映射表（模板类名沿用，值全部来自上述色卡）**：
+
+| 模板语义变量 | 浅色模式 RGB → Hex | 深色模式（`.dark`）RGB → Hex | 对应 Tailwind 类 | 用途 |
 | --- | --- | --- | --- | --- |
-| 背景骨白 | `#F1ECE6` | `--bg` / `--canvas: 241 236 230` | `bg-canvas` | 全站页面底色、输入框底色、骨白半透明导航底（`--canvas` 88%） |
-| 卡片/分区灰驼 | `#DDD5CD` | `--surface: 221 213 205` | `bg-surface` | 书卡、表单卡、榜单/分区面板（`card-surface`）、AI 助手气泡 |
-| 主色深酒红梅子 | `#3D1E2A` | `--primary: 61 30 42` | `bg-primary` / `border-primary` | 主按钮实底、选中胶囊/标签页、页脚、高评分榜深色块、轮播主底色 |
-| 深色段落 | `#2E1A22` | `--primary-deep: 46 26 34` | `bg-primary-deep` | 深色模式画布、轮播交替段、深酒红按钮 hover、深底强调区 |
-| 辅色灰米驼 | `#B6A997` | `--camel: 182 169 151`（另 `--line` 为其与底色预混的细线三元组） | `border-camel` / `bg-camel`、`border-line` | 细边框、次级装饰、未选中指示点、灰驼提示底与骨架屏 |
-| muted 酒红 | `#7D4047` | `--accent-muted: 125 64 71` | `text-accent-muted` / `border-accent-muted` | 浅色下眉题小字、标签、链接与次级 hover、错误提示文字；深色模式下该变量切为 `#C6A15B` 保证深底对比度 |
-| 强调黄铜金 | `#C6A15B` | `--accent: 198 161 91` | `border-accent` / `text-accent` | **仅**细线/分隔线、星级与星标、选中指示/轮播激活条、深底眉题小字与榜单序号/评分小字（视觉占比 `<5%`） |
-| 文字炭黑 | `#2E2E2E` | `--ink: 46 46 46` | `text-ink` | 浅色正文与价格数字；深色模式 `--ink` 切为奶油白 `#F3EAD9` |
-| 深底文字奶油白 | `#F3EAD9` | `--on-primary: 243 234 217` | `text-on-primary` | 深酒红按钮、页脚、高评分榜深色块、轮播深底段上的文字 |
-
-辅助语义变量：`--muted` 浅色为炭黑与酒红预混低饱和次级字色（骨白上对比度 >9:1）、深色为 `#B6A997` 灰米驼；`--accent-soft` 为浅色骨白内衬片 / 深色 `#2E1A22` 深底内衬片，与 `text-accent-muted` 组合在两种主题下都保持高对比。
+| `--canvas`（=`--bg`） | `238 240 241` → `#EEF0F1` | `21 22 24` → `#151618` | `bg-canvas` | 全站页面画布、`.glass-nav` 88% 半透明导航底 |
+| `--surface`（=`--card` / `--card-dark`） | `248 249 249` → `#F8F9F9` | `30 33 36` → `#1E2124` | `bg-surface` / `card-surface` | 书卡、表单卡、聊天气泡、后台面板、输入框底 |
+| `--ink`（=`--text`） | `21 22 24` → `#151618` | `238 240 241` → `#EEF0F1` | `text-ink` | 正文、标题、价格加粗字 |
+| `--muted` | `98 103 107` → `#62676B` | `168 176 180` → `#A8B0B4` | `text-muted` | 次级说明文字、表单标签、未选中胶囊字 |
+| `--line` | `206 211 214` → `#CED3D6` | `60 68 73` → `#3C4449` | `border-line` | 全站 1px 细边框与分割线（无暖驼预混） |
+| `--camel`（兼容旧类名，值已切冷灰） | `206 211 214` → `#CED3D6` | `60 68 73` → `#3C4449` | `bg-camel` / `border-camel`（均带透明度） | 历史提示浅底/分隔块兼容映射，渲染为雾灰/深冷灰 |
+| `--primary` | `21 22 24` → `#151618` | `21 22 24` → `#151618` | `bg-primary` / `border-primary` | 主按钮实底、选中胶囊、页脚、高评分榜墨黑块 |
+| `--primary-deep`（=`--secondary` 于浅色） | `60 68 73` → `#3C4449` | `30 33 36` → `#1E2124` | `bg-primary-deep` / `hover:bg-primary-deep` | 浅色主按钮 hover 精确 `#3C4449`；深底轮播玻璃控件衬底 |
+| `secondary` 新增令牌（=`--secondary`） | `60 68 73` → `#3C4449` | `60 68 73` → `#3C4449` | `text-secondary` | 雾灰标签 `#3C4449` 字（配 `bg-mist` 对比度约 7.4:1） |
+| `mist` 新增令牌（=`--mist`） | `206 211 214` → `#CED3D6` | `206 211 214` → `#CED3D6` | `bg-mist` / `border-mist` | 标签 `#CED3D6` 底、库存「在售」徽标底 |
+| `--accent` | `141 146 149` → `#8D9295` | `141 146 149` → `#8D9295` | `text-accent` / `border-accent` | 冷银灰星级 SVG、评分徽标星图标、细描边与选中指示 |
+| `accent-silver` 新增令牌（=`--accent-silver`） | `168 176 180` → `#A8B0B4` | `168 176 180` → `#A8B0B4` | `text-accent-silver` / `bg-accent-silver` | 轮播墨黑段冷银眉题、眉题细线与顶部细线、冷白选中条 |
+| `--accent-muted` | `98 103 107` → `#62676B` | `168 176 180` → `#A8B0B4` | `text-accent-muted` | 链接与选中态、浅色眉题小字；深色切冷银 `#A8B0B4` |
+| `--accent-soft` | `238 240 241` → `#EEF0F1` | `21 22 24` → `#151618` | `bg-accent-soft` | 内衬浅底（浅 `#EEF0F1` / 深 `#151618`），与 `text-accent-muted` 组合对比度均 >5:1 |
+| `--on-primary`（=`--text-on-dark`） | `238 240 241` → `#EEF0F1` | `238 240 241` → `#EEF0F1` | `text-on-primary` / `bg-on-primary` | 墨黑实底上的冷白字、轮播主按钮冷白底（配 `text-primary` 墨黑字） |
 
 ### 使用规则（必须遵守）
 
-1. **黄铜金 `#C6A15B` 严格控制在视觉占比 `<5%`**：只用于 1px 细线/细描边、星形图标、轮播选中指示条、深酒红底上的眉题小字/榜单序号/小评分字。**严禁**大面积黄铜金按钮填充、**严禁**任何金色或黄铜亮面渐变（金色不做渐变光晕、不做金色标题大字）。浅色骨白/灰驼底上的眉题、链接与小标签一律用 `#7D4047`（骨白上对比度约 6.6:1）而非黄铜金。
-2. **价格与正文可读性优先**：价格数字统一 `font-display` 衬线加粗 + `text-ink`（浅色 `#2E2E2E` 炭黑 / 深色 `#F3EAD9` 奶油白），不为了用金色而牺牲浅底对比度；黄铜金只点缀星形图标或深酒红块内的小号评分字。
-3. **按钮体系**：`.btn-primary` 为 `#3D1E2A` 实底 + `#F3EAD9` 奶油白字（深色模式下补 32% 黄铜金细描边与 `#2E1A22` hover，避免与 `#3D1E2A` 卡片相融）；`.btn-ghost` 为透明描边次级按钮；`.btn-wine-line` 为书卡酒红描边小按钮（hover 变实底酒红）；`.pill` / `.pill-active` 分类与排序胶囊未选中细驼线、选中深酒红底奶油白字。
-4. **排版与形状**：标题、价格与榜单序号走衬线栈 `font-display`（`Noto Serif SC` → `Source Han Serif SC` → `Songti SC` → `STSong` → `Georgia` → `serif`，全部本机字体回退，**不引入外部字体 CDN**）；眉题与导航/标签小字加宽字距（`.eyebrow` 为 `text-[11px] tracking-[0.24em]`，深酒红块内用 `.dark-section-eyebrow` 黄铜金字）。卡片 `.card-surface` 用 `border-line` 1px 细线 + `rounded-lg`、去掉大投影（`tailwind.config.js` 中 `soft`/`lift`/`glass` 阴影已极弱化，`2xl`/`3xl` 圆角收敛为 `0.75rem`/`1rem`）；按钮与输入框统一 `rounded-md`（分类胶囊保留胶囊形）。
-5. **状态色去彩绿化**：库存三态（`.stock-badge.in/.out/.unknown`）、订单四态徽标（`orderBadgeClass`）、通知类型图标、FAQ 启停开关/徽标、低库存预警统计/横幅、收藏心形、错误提示与 toast 全部使用酒红 + 灰米驼低饱和体系，不再使用亮绿 `emerald`、琥珀 `amber`、天蓝 `sky`、玫红 `rose` 或大红色 `red`。唯一例外：`BookCover.vue` 在图书无真实封面或封面加载失败时的**书封本身占位配色**按豁免保留多彩书封感（同时已把旧 `#C98A5B` 替换为 `#B6A997`），真实封面图片与封面色不受色板限制。
-6. **深色模式（`.dark`）**：画布 `#2E1A22` 近黑酒红、面板 `#3D1E2A`、正文 `#F3EAD9` 奶油白、次级字 `#B6A997` 灰米驼、细线 `--line` 为灰米驼预混 `#2E1A22` 的暗酒红线；小字链接/hover/眉题（`--accent-muted`）切为黄铜金 `#C6A15B`（在 `#2E1A22` 上对比度约 6.7:1）；页脚固定深酒红 `#3D1E2A` 奶油白字。
+1. **严禁暖色与大面积强调色底**：全站不得出现暖酒红、暖棕、米黄、驼色、黄铜金、琥珀或橙色系底色/文字/图标；不再使用 `amber`、`rose`、`orange`、`yellow`、`emerald` 等暖色或高饱和彩色类。冷银（`#8D9295` / `#A8B0B4`）只做小面积星级、细线、眉题小字与选中细节，UI 整体退后，**书封成为唯一彩色**。
+2. **按钮与胶囊**：`.btn-primary` 浅色为 `#151618` 墨黑实底 + `#EEF0F1` 冷白字、hover 精确 `#3C4449`（`--primary-deep`）；深色模式为冷白 `#EEF0F1` 底 + 墨黑 `#151618` 字、hover 雾灰 `#CED3D6`，与 `#1E2124` 深色卡片清晰分离不融色。`.btn-wine-line`（类名保留兼容模板，实为墨黑描边小按钮）浅色为细墨线 + `text-ink`、hover 墨黑实底冷白字；深色为冷银描边 + 冷白字，hover `#3C4449`。`.pill` 未选中细线透明底 `#62676B` 字（hover 墨黑字），`.pill-active` 选中墨黑底冷白字（深色模式切冷白底墨黑字）。页脚与高评分榜固定 `#151618` 墨黑底 + `#EEF0F1` 冷白字，两种主题一致。
+3. **标签、链接与价格**：标签/小徽标统一 `#CED3D6` 雾灰底（`bg-mist` / `tag-chip`）+ `#3C4449` 字（`text-secondary`）；链接与选中态浅色为 `#62676B`（`text-accent-muted`），所有带 `text-accent-muted` 的 `<a>` 文本链接 hover 由全局规则强制变为 `#151618` + 冷银 `#A8B0B4` 下划线（`underline-offset-4`；深色模式为 `#EEF0F1` hover + 同款冷银下划线）。价格统一 `font-display` 衬线加粗 + `text-ink`（浅色 `#151618` 墨黑、深色 `#EEF0F1`），不用酒红也不用金黄。
+4. **星级与状态徽标**：`StarRating.vue` 实心星与 `.rating-badge` 星形图标走 `--accent` = 冷银灰 `#8D9295`（非金色），空星为低透明冷灰。库存三态（`.stock-badge.in` 雾灰底炭灰字 / `.out` 细银边墨字 / `.unknown` 细线弱化字）、订单四态（`orderBadgeClass` 见上）、通知四类型图标、FAQ 启停开关与徽标、地址开关、低库存横幅、收藏心形与 toast 全部为低饱和冷灰体系，零暖黄暖棕底。
+5. **封面占位**：`HeroCarousel.vue` 深色段背景固定 `#151618` 墨黑；`BookCover.vue` 无真实封面占位色板改为 6 组仅由 `#151618` / `#1E2124` / `#3C4449` 组成的冷灰阶渐变（文字统一 `text-on-primary` 冷白 `#EEF0F1`），彻底去掉暖棕/酒红/彩色占位。真实封面图片不受限制，是页面唯一彩色来源。
+6. **深色模式（`.dark`）**：画布 `#151618`、面板 `#1E2124`、正文与价格 `#EEF0F1`、次级字 `#A8B0B4`、细边框 `#3C4449`（`--line`）、骨架屏深冷灰微光；深底链接/选中/眉题小字为冷银 `#A8B0B4`；页脚与高评分榜维持墨黑 `#151618` + 冷白 `#EEF0F1` 不加暖色。`tailwind.config.js` 的 `soft`/`lift`/`glass` 阴影也已改为 `rgba(21, 22, 24, ...)` 中性冷黑微影。
+7. **排版与可读性保留**：衬线标题栈 `font-display` 不变（不引外部字体 CDN），`.eyebrow` 保持 `text-[11px] tracking-[0.24em]` 宽字距眉题，`.dark-section-eyebrow` 为冷银 `#A8B0B4`；细边框弱阴影、小圆角（`rounded-lg`/`rounded-md`，`2xl`/`3xl` 收敛映射）全部保留。正文 `#151618` on `#EEF0F1` 对比度约 16:1、次级 `#62676B` on `#EEF0F1` 对比度约 5.3:1、深底 `#EEF0F1` on `#151618` 对比度约 16:1；移动端 `flex-wrap` / `min-w-0` / 自适应宽度保持不变，无横向溢出。
 
 ## 构建与验证
 

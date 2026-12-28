@@ -13,9 +13,12 @@ export default {
         camel: 'rgb(var(--camel) / <alpha-value>)',
         primary: 'rgb(var(--primary) / <alpha-value>)',
         'primary-deep': 'rgb(var(--primary-deep) / <alpha-value>)',
+        secondary: 'rgb(var(--secondary) / <alpha-value>)',
         accent: 'rgb(var(--accent) / <alpha-value>)',
+        'accent-silver': 'rgb(var(--accent-silver) / <alpha-value>)',
         'accent-muted': 'rgb(var(--accent-muted) / <alpha-value>)',
         'accent-soft': 'rgb(var(--accent-soft) / <alpha-value>)',
+        mist: 'rgb(var(--mist) / <alpha-value>)',
         'on-primary': 'rgb(var(--on-primary) / <alpha-value>)',
       },
       fontFamily: {
@@ -24,9 +27,9 @@ export default {
         sans: ['Inter', '"PingFang SC"', '"Microsoft YaHei"', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        soft: '0 2px 10px -8px rgba(46, 26, 34, 0.10)',
-        lift: '0 6px 18px -14px rgba(46, 26, 34, 0.14)',
-        glass: '0 6px 24px -16px rgba(46, 26, 34, 0.14)',
+        soft: '0 2px 10px -8px rgba(21, 22, 24, 0.08)',
+        lift: '0 6px 18px -14px rgba(21, 22, 24, 0.12)',
+        glass: '0 6px 24px -16px rgba(21, 22, 24, 0.12)',
       },
       borderRadius: {
         '2xl': '0.75rem',

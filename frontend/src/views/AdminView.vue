@@ -532,7 +532,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
             <span class="rounded-full bg-camel/20 text-ink px-3 py-1">缺货 {{ stockAlerts?.outOfStockCount ?? 0 }}</span>
             <span class="rounded-full bg-accent-muted/10 text-accent-muted px-3 py-1">低库存 {{ stockAlerts?.lowStockCount ?? 0 }}</span>
             <span class="rounded-full bg-transparent border border-line text-muted px-3 py-1">库存未知 {{ stockAlerts?.unknownCount ?? 0 }}</span>
-            <span class="rounded-full bg-canvas text-accent-muted px-3 py-1">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
+            <span class="rounded-full bg-mist text-secondary px-3 py-1">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
           </div>
         </div>
 
@@ -726,7 +726,7 @@ const filteredOrders = computed(() => orders.value.filter(o =>
                 <td class="px-4 py-3 text-xs text-muted whitespace-nowrap">{{ formatAuditTime(log.createdAt) }}</td>
                 <td class="px-4 py-3 text-xs">{{ log.adminUsername }}</td>
                 <td class="px-4 py-3">
-                  <span class="rounded-full bg-canvas text-accent-muted px-2.5 py-0.5 text-[11px]">{{ auditActionLabel(log.action) }}</span>
+                  <span class="rounded-full bg-mist text-secondary px-2.5 py-0.5 text-[11px]">{{ auditActionLabel(log.action) }}</span>
                 </td>
                 <td class="px-4 py-3 text-[11px] text-muted font-mono whitespace-nowrap" :title="log.targetId || ''">{{ auditTargetLabel(log.targetType, log.targetId) }}</td>
                 <td class="px-4 py-3 text-xs text-ink">{{ log.summary }}</td>

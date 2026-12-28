@@ -113,10 +113,10 @@ async function markAllRead() {
 function iconBadgeClass(type: string): string {
   switch (type) {
     case 'ORDER_CREATED': return 'bg-camel/20 text-ink'
-    case 'ORDER_SHIPPED': return 'bg-canvas text-accent-muted'
+    case 'ORDER_SHIPPED': return 'bg-mist text-secondary'
     case 'ORDER_COMPLETED': return 'bg-primary text-on-primary'
     case 'ORDER_CANCELLED': return 'bg-transparent text-muted border border-line'
-    default: return 'bg-canvas text-accent-muted'
+    default: return 'bg-mist text-secondary'
   }
 }
 

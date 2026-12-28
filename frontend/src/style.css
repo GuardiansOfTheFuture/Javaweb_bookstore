@@ -2,37 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 「酒红书房」设计系统：全部主色值精确取自酒红色卡（灰米驼低透明细线由色卡内颜色预混得到） */
+/* 「墨石冷灰编辑风」设计系统：色值精确取自冷灰色卡，以 RGB 三元组兼容 Tailwind alpha 修饰 */
 :root {
-  --bg: 241 236 230;             /* #F1ECE6 背景骨白 */
-  --canvas: 241 236 230;         /* #F1ECE6 骨白画布 */
-  --surface: 221 213 205;        /* #DDD5CD 卡片/分区灰驼 */
-  --ink: 46 46 46;               /* #2E2E2E 文字炭黑 */
-  --muted: 82 54 57;             /* 炭黑 #2E2E2E 与酒红 #7D4047 预混低饱和字色（骨白上对比度 >9:1） */
-  --line: 209 199 187;           /* 灰米驼 #B6A997 按约 55% 预混骨白的细线色（兼容低透明类名） */
-  --camel: 182 169 151;          /* #B6A997 灰米驼（边框/次级装饰/未选中指示） */
-  --primary: 61 30 42;           /* #3D1E2A 深酒红梅子（按钮实底/选中态/页脚） */
-  --primary-deep: 46 26 34;      /* #2E1A22 深色段落 */
-  --accent: 198 161 91;          /* #C6A15B 黄铜金：只细线/星级/选中下划线/深底眉题小字 */
-  --accent-muted: 125 64 71;     /* #7D4047 muted 酒红（标签/次级 hover/链接） */
-  --accent-soft: 241 236 230;    /* #F1ECE6 骨白（次级面之上的浅一档内衬片/悬停底） */
-  --on-primary: 243 234 217;     /* #F3EAD9 深底文字奶油白 */
+  /* 色卡原始变量 */
+  --bg: 238 240 241;             /* #EEF0F1 背景冷灰 */
+  --card: 248 249 249;           /* #F8F9F9 卡片冷白 */
+  --surface-dark: 21 22 24;      /* #151618 深色段落/墨黑 */
+  --card-dark: 30 33 36;         /* #1E2124 深色模式面板 */
+  --primary: 21 22 24;           /* #151618 墨黑主色 */
+  --secondary: 60 68 73;         /* #3C4449 次级炭灰（按钮 hover） */
+  --muted: 98 103 107;           /* #62676B 次级文字 */
+  --accent: 141 146 149;         /* #8D9295 冷银灰 */
+  --accent-silver: 168 176 180;  /* #A8B0B4 冷银 */
+  --mist: 206 211 214;           /* #CED3D6 雾灰（标签底） */
+  --text: 21 22 24;              /* #151618 正文墨黑 */
+  --text-secondary: 98 103 107;  /* #62676B 次级文字 */
+  --text-on-dark: 238 240 241;   /* #EEF0F1 深底冷白字 */
+  --border: 206 211 214;         /* #CED3D6 细分割线 */
+
+  /* 既有语义令牌映射（模板沿用） */
+  --canvas: 238 240 241;         /* #EEF0F1 */
+  --surface: 248 249 249;        /* #F8F9F9 */
+  --ink: 21 22 24;               /* #151618 正文与价格 */
+  --line: 206 211 214;           /* #CED3D6 细边框 */
+  --camel: 206 211 214;          /* 兼容旧令牌名 camel，实际值为雾灰 #CED3D6（零暖驼） */
+  --primary-deep: 60 68 73;      /* #3C4449 主按钮 hover / 次级深灰 */
+  --accent-muted: 98 103 107;    /* #62676B 链接/选中/眉题小字（浅色） */
+  --accent-soft: 238 240 241;    /* #EEF0F1 内衬浅底（配 #62676B 字对比度 >5:1） */
+  --on-primary: 238 240 241;     /* #EEF0F1 墨黑底上的冷白字 */
 }
 
 .dark {
-  --bg: 46 26 34;                /* #2E1A22 近黑酒红画布 */
-  --canvas: 46 26 34;
-  --surface: 61 30 42;           /* #3D1E2A 深酒红面板 */
-  --ink: 243 234 217;            /* #F3EAD9 奶油白正文 */
-  --muted: 182 169 151;          /* #B6A997 灰米驼次级字（深底对比度 >5.6:1） */
-  --line: 87 69 69;              /* 灰米驼按约 30% 预混 #2E1A22 的暗酒红细线 */
-  --camel: 182 169 151;
-  --primary: 61 30 42;
-  --primary-deep: 46 26 34;
-  --accent: 198 161 91;
-  --accent-muted: 198 161 91;    /* 深底小面积链接/hover/激活态用黄铜金（对比度约 6.7:1） */
-  --accent-soft: 46 26 34;       /* #2E1A22 深底内衬片 */
-  --on-primary: 243 234 217;
+  --bg: 21 22 24;                /* #151618 冷黑灰画布 */
+  --card: 30 33 36;              /* #1E2124 冷黑灰面板 */
+  --surface-dark: 21 22 24;
+  --card-dark: 30 33 36;
+  --secondary: 60 68 73;
+  --muted: 168 176 180;          /* #A8B0B4 深底次级字（对比度 >6.8:1） */
+  --text: 238 240 241;           /* #EEF0F1 */
+  --text-secondary: 168 176 180; /* #A8B0B4 */
+  --text-on-dark: 238 240 241;
+  --border: 60 68 73;            /* #3C4449 深底边框 */
+
+  --canvas: 21 22 24;            /* #151618 */
+  --surface: 30 33 36;           /* #1E2124 */
+  --ink: 238 240 241;            /* #EEF0F1 深底正文与价格 */
+  --line: 60 68 73;              /* #3C4449 细分割线 */
+  --camel: 60 68 73;             /* 兼容令牌 camel → 冷深灰 #3C4449 */
+  --primary: 21 22 24;           /* 页脚/深色板块保持墨黑 */
+  --primary-deep: 30 33 36;      /* #1E2124 */
+  --accent: 141 146 149;         /* #8D9295 */
+  --accent-silver: 168 176 180;  /* #A8B0B4 */
+  --accent-muted: 168 176 180;   /* #A8B0B4 深底链接/选中/眉题冷银字 */
+  --accent-soft: 21 22 24;       /* #151618 深底内衬片 */
+  --on-primary: 238 240 241;     /* #EEF0F1 墨黑底固定冷白字 */
 }
 
 @layer base {
@@ -46,7 +69,8 @@
     letter-spacing: 0.01em;
   }
   ::selection {
-    background: rgb(var(--primary) / 0.16);
+    background: rgb(var(--mist) / 0.85);
+    color: rgb(21 22 24);
   }
 }
 
@@ -61,7 +85,11 @@
   .card-surface {
     @apply bg-surface border border-line rounded-lg;
   }
-  /* 主按钮：深酒红实底 + 奶油白字 */
+  /* 标签小片：#CED3D6 雾灰底 + #3C4449 炭灰字（深浅底上均保持高对比） */
+  .tag-chip {
+    @apply inline-flex items-center rounded-sm bg-mist px-2 py-0.5 text-secondary;
+  }
+  /* 主按钮：#151618 墨黑实底 + #EEF0F1 冷白字，hover #3C4449 */
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-md bg-primary border border-primary px-5 py-2.5 text-sm font-medium tracking-wide text-on-primary transition-all duration-200 hover:bg-primary-deep hover:border-primary-deep active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
   }
@@ -70,23 +98,23 @@
   }
   /* 次级按钮：描边 */
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-transparent px-5 py-2.5 text-sm font-medium text-ink transition-all duration-200 hover:border-accent-muted hover:text-accent-muted active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-transparent px-5 py-2.5 text-sm font-medium text-ink transition-all duration-200 hover:border-accent hover:text-ink active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
   }
-  /* 次级酒红描边小按钮（书卡加购等）：浅底酒红字、深底奶油白字 */
+  /* 次级墨黑描边小按钮（书卡加购等，类名保留兼容模板） */
   .btn-wine-line {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-primary/30 bg-canvas/70 px-3.5 py-2 text-xs font-medium tracking-wide text-accent-muted transition-all duration-200 hover:bg-primary hover:border-primary hover:text-on-primary disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-canvas/70 disabled:hover:text-accent-muted;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-primary/25 bg-surface px-3.5 py-2 text-xs font-medium tracking-wide text-ink transition-all duration-200 hover:bg-primary hover:border-primary hover:text-on-primary disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-surface disabled:hover:text-ink;
   }
   .input-field {
-    @apply w-full rounded-md border border-line bg-canvas px-4 py-3 text-sm text-ink placeholder:text-muted/75 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10;
+    @apply w-full rounded-md border border-line bg-surface px-4 py-3 text-sm text-ink placeholder:text-muted/75 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10;
   }
   .label-text {
     @apply mb-1.5 block text-xs font-medium tracking-widest text-muted;
   }
   .pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas/60 px-4 py-1.5 text-sm text-muted transition-all duration-200 hover:border-accent-muted/60 hover:text-accent-muted;
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/70 px-4 py-1.5 text-sm text-muted transition-all duration-200 hover:border-accent hover:text-ink;
   }
   .pill-active {
-    @apply border-primary bg-primary text-on-primary hover:border-primary hover:text-on-primary;
+    @apply border-primary bg-primary text-on-primary hover:border-primary-deep hover:bg-primary-deep hover:text-on-primary;
   }
   .line-clamp-2 {
     display: -webkit-box;
@@ -94,22 +122,22 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  /* 库存徽标：酒红/灰驼低饱和体系，不残留亮绿 */
+  /* 库存徽标：低饱和冷灰体系 */
   .stock-badge {
     @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium tracking-wide;
   }
   .stock-badge.in {
-    @apply border-accent-muted/25 bg-accent-soft text-accent-muted;
+    @apply border-mist bg-mist text-secondary;
   }
   .stock-badge.out {
-    @apply border-camel/70 bg-camel/20 text-ink;
+    @apply border-accent/50 bg-surface text-ink;
   }
   .stock-badge.unknown {
     @apply border-line bg-transparent text-muted;
   }
-  /* 卡片评分徽标：黄铜金只给星形图标，数字用正文色保证对比度 */
+  /* 卡片评分徽标：星级冷银灰 #8D9295，数字用正文色保证对比度 */
   .rating-badge {
-    @apply inline-flex items-center gap-1 rounded-full border border-line bg-canvas/60 px-2.5 py-0.5 text-[11px] text-ink;
+    @apply inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] text-ink;
   }
   .rating-badge svg {
     color: rgb(var(--accent));
@@ -119,45 +147,45 @@
   }
 }
 
-/* 深色模式下主按钮与次级酒红小按钮补细黄铜金描边，避免与 #3D1E2A 卡片同色相融 */
+/* 深色模式主按钮：冷白 #EEF0F1 底 + 墨黑 #151618 字，hover 雾灰 #CED3D6，避免与 #1E2124 卡片融色 */
 .dark .btn-primary {
-  border-color: rgb(var(--accent) / 0.32);
-  background-color: rgb(var(--primary));
-  color: rgb(var(--on-primary));
+  border-color: #EEF0F1;
+  background-color: #EEF0F1;
+  color: #151618;
 }
 .dark .btn-primary:hover:not(:disabled) {
-  background-color: rgb(var(--primary-deep));
-  border-color: rgb(var(--accent) / 0.65);
+  border-color: #CED3D6;
+  background-color: #CED3D6;
+  color: #151618;
 }
 .dark .btn-wine-line {
-  border-color: rgb(var(--accent) / 0.28);
-  background-color: rgb(var(--primary-deep) / 0.45);
-  color: rgb(var(--on-primary));
+  border-color: rgb(168 176 180 / 0.45);
+  background-color: rgb(var(--surface));
+  color: #EEF0F1;
 }
 .dark .btn-wine-line:hover:not(:disabled) {
-  background-color: rgb(var(--accent) / 0.14);
-  border-color: rgb(var(--accent) / 0.65);
-  color: rgb(var(--on-primary));
+  background-color: #3C4449;
+  border-color: #A8B0B4;
+  color: #EEF0F1;
 }
 .dark .btn-wine-line:disabled {
   color: rgb(var(--muted));
+  background-color: rgb(var(--surface));
 }
-.dark .pill-active {
-  border-color: rgb(var(--accent) / 0.45);
-  background-color: rgb(var(--primary-deep));
-  color: rgb(var(--on-primary));
-}
+.dark .pill-active,
 .dark .pill-active:hover {
-  color: rgb(var(--on-primary));
-  border-color: rgb(var(--accent) / 0.65);
+  border-color: #EEF0F1;
+  background-color: #EEF0F1;
+  color: #151618;
 }
 
-/* 眉题小字：浅色底酒红、深色底黄铜金 */
+/* 眉题小字：浅色 #62676B、深色面板/墨黑块内 #A8B0B4 冷银 */
 .eyebrow {
   @apply text-[11px] uppercase tracking-[0.24em] font-medium text-accent-muted;
 }
 .dark-section-eyebrow {
-  @apply text-[11px] uppercase tracking-[0.24em] font-medium text-accent;
+  @apply text-[11px] uppercase tracking-[0.24em] font-medium;
+  color: #A8B0B4;
 }
 
 @keyframes shimmer {
@@ -166,11 +194,18 @@
 }
 .skeleton {
   background: linear-gradient(90deg,
-    rgb(var(--camel) / 0.18) 25%,
-    rgb(var(--camel) / 0.34) 50%,
-    rgb(var(--camel) / 0.18) 75%);
+    rgb(var(--mist) / 0.45) 25%,
+    rgb(var(--mist) / 0.85) 50%,
+    rgb(var(--mist) / 0.45) 75%);
   background-size: 800px 100%;
   animation: shimmer 1.6s infinite linear;
+}
+.dark .skeleton {
+  background: linear-gradient(90deg,
+    rgb(60 68 73 / 0.35) 25%,
+    rgb(60 68 73 / 0.7) 50%,
+    rgb(60 68 73 / 0.35) 75%);
+  background-size: 800px 100%;
 }
 
 @keyframes float-in {
@@ -183,3 +218,17 @@
 
 .chat-scroll::-webkit-scrollbar { width: 6px; }
 .chat-scroll::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 99px; }
+
+/* 文本链接常态 text-accent-muted（浅色 #62676B），hover 墨黑 #151618 + 冷银下划线；深色下冷白 + 冷银下划线 */
+:root:not(.dark) a.text-accent-muted:hover {
+  color: #151618;
+  text-decoration-line: underline;
+  text-decoration-color: #A8B0B4;
+  text-underline-offset: 4px;
+}
+.dark a.text-accent-muted:hover {
+  color: #EEF0F1;
+  text-decoration-line: underline;
+  text-decoration-color: #A8B0B4;
+  text-underline-offset: 4px;
+}

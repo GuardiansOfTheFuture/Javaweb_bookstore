@@ -83,8 +83,8 @@ function reasonText(reason: RelatedBookReason) {
 
 function reasonClass(reason: RelatedBookReason) {
   if (reason === 'SAME_AUTHOR') return 'bg-primary text-on-primary'
-  if (reason === 'SAME_CATEGORY') return 'bg-canvas/90 text-ink border border-line'
-  return 'bg-canvas/90 text-muted border border-line'
+  if (reason === 'SAME_CATEGORY') return 'bg-mist text-secondary border border-mist'
+  return 'bg-mist/80 text-secondary border border-mist'
 }
 
 async function addToCart(goToCart = false) {
