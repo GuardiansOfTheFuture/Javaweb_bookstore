@@ -9,6 +9,7 @@ import com.bookstore.dto.AdminOverviewDto;
 import com.bookstore.dto.AdminRequests.BookImportRequest;
 import com.bookstore.dto.AdminRequests.BookRequest;
 import com.bookstore.dto.AdminRequests.CategoryRequest;
+import com.bookstore.dto.AdminRequests.ConfirmBatchRequest;
 import com.bookstore.dto.AdminRequests.FaqEnabledRequest;
 import com.bookstore.dto.AdminRequests.FaqRequest;
 import com.bookstore.dto.AdminRequests.RestockRequest;
@@ -16,6 +17,7 @@ import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookImportDto;
 import com.bookstore.dto.CategoryDto;
 import com.bookstore.dto.FaqDto;
+import com.bookstore.dto.OrderConfirmBatchDto;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.StockAlertDto;
 import com.bookstore.dto.ZeroResultKeywordDto;
@@ -267,6 +269,23 @@ public class AdminController {
         auditService.record("ORDER_CONFIRM", "ORDER", id,
                 "确认发货：订单 " + id + "（用户 " + order.username() + "）");
         return ApiResponse.ok("已确认发货", order);
+    }
+
+    /**
+     * 后台订单批量确认发货：类级 @RequireAdmin 覆盖（未登录 401、非管理员 403）。
+     * 请求 { orderIds: [...] }：空/null 或超 100 笔整批 400；逐单独立事务处理、部分失败不回滚其他单。
+     * 审计只记一条 ORDER_CONFIRM_BATCH（targetId 留空），不逐单刷 ORDER_CONFIRM。
+     */
+    @PostMapping("/orders/confirm-batch")
+    public ApiResponse<OrderConfirmBatchDto> confirmOrdersBatch(
+            @Valid @RequestBody ConfirmBatchRequest request) {
+        OrderConfirmBatchDto result = orderService.confirmOrdersBatch(request);
+        int requestCount = request.orderIds() == null ? 0 : request.orderIds().size();
+        auditService.record("ORDER_CONFIRM_BATCH", "ORDER", null,
+                "批量确认发货：请求 " + requestCount + " 笔，成功发货 " + result.shippedCount()
+                        + " 笔，已发货跳过 " + result.alreadyShippedCount()
+                        + " 笔，失败 " + result.failedCount() + " 笔（报告项 " + result.total() + " 个）");
+        return ApiResponse.ok("批量确认发货处理完成", result);
     }
 
     @GetMapping("/faqs")

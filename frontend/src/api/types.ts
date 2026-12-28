@@ -155,6 +155,24 @@ export interface Order {
   cancelledAt: string | null
 }
 
+/** 批量确认发货逐单结果类型：SHIPPED=本次真正流转，ALREADY_SHIPPED=此前已发货幂等跳过，FAILED=失败。 */
+export type OrderConfirmBatchOutcome = 'SHIPPED' | 'ALREADY_SHIPPED' | 'FAILED'
+
+export interface OrderConfirmBatchResultItem {
+  orderId: string | null
+  outcome: OrderConfirmBatchOutcome
+  message: string
+}
+
+/** POST /api/admin/orders/confirm-batch 响应 data：逐单独立处理、部分失败不回滚其他已成功单。 */
+export interface OrderConfirmBatchResult {
+  total: number
+  shippedCount: number
+  alreadyShippedCount: number
+  failedCount: number
+  results: OrderConfirmBatchResultItem[]
+}
+
 /** 收货地址簿行：无 userId 字段，归属只由后端登录会话决定。 */
 export interface Address {
   id: string

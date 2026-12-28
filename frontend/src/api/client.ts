@@ -23,6 +23,7 @@ import type {
   KbSearchResult,
   Notification,
   Order,
+  OrderConfirmBatchResult,
   OrderStatus,
   PageResponse,
   ProfilePayload,
@@ -310,6 +311,12 @@ export const api = {
   },
   confirmOrder: (id: string) =>
     request<Order>(`/admin/orders/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
+  /** 后台批量确认发货：逐单独立处理返回成功/已发货跳过/失败计数与逐单报告；仅请求级 400 抛 ApiError。 */
+  confirmOrdersBatch: (orderIds: string[]) =>
+    request<OrderConfirmBatchResult>('/admin/orders/confirm-batch', {
+      method: 'POST',
+      ...jsonBody({ orderIds }),
+    }),
 
   adminFaqs: () => request<Faq[]>('/admin/faqs'),
   createFaq: (payload: FaqPayload) =>
@@ -369,6 +376,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   BOOK_RESTOCK: '图书补货',
   COVER_UPLOAD: '上传封面',
   ORDER_CONFIRM: '确认发货',
+  ORDER_CONFIRM_BATCH: '批量确认发货',
   ORDER_EXPORT: '导出订单 CSV',
   FAQ_CREATE: '新增 FAQ',
   FAQ_UPDATE: '修改 FAQ',

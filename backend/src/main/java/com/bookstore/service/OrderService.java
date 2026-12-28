@@ -8,6 +8,8 @@ import com.bookstore.domain.NotificationType;
 import com.bookstore.domain.OrderItemEntity;
 import com.bookstore.domain.OrderStatus;
 import com.bookstore.domain.UserEntity;
+import com.bookstore.dto.AdminRequests.ConfirmBatchRequest;
+import com.bookstore.dto.OrderConfirmBatchDto;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.OrderDto.OrderItemDto;
 import com.bookstore.dto.ShippingSnapshot;
@@ -20,10 +22,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -33,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -49,6 +54,14 @@ public class OrderService {
     private final NotificationService notificationService;
     /** 幂等下单显式物理事务模板：null（纯 Mockito 旧单测）时直接同步执行，保持旧单测无 Spring 上下文行为。 */
     private final TransactionTemplate createTxTemplate;
+    /**
+     * 批量确认发货逐单独立事务模板（PROPAGATION_REQUIRES_NEW）：
+     * confirmOrdersBatch 外层不加 @Transactional，且通过 TransactionTemplate 编程式开启事务，
+     * 不依赖同类自调用 confirmOrder 的 @Transactional 代理（自调用会绕过代理导致无事务）；
+     * 每笔订单一个独立物理事务，单笔提交后才处理下一笔，某单失败只回滚该单自己的事务。
+     * 纯 Mockito 旧构造（transactionManager=null）时为 null，退化为同步直跑便于无上下文单测。
+     */
+    private final TransactionTemplate batchConfirmTxTemplate;
     private final Clock clock;
 
     private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
@@ -87,6 +100,11 @@ public class OrderService {
         this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.createTxTemplate = transactionManager == null ? null : new TransactionTemplate(transactionManager);
+        TransactionTemplate batchTemplate = transactionManager == null ? null : new TransactionTemplate(transactionManager);
+        if (batchTemplate != null) {
+            batchTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
+        this.batchConfirmTxTemplate = batchTemplate;
         this.clock = clock;
     }
 
@@ -315,11 +333,85 @@ public class OrderService {
     /** 后台发货：仅 PENDING → SHIPPED（写 shipped_at、state=true）；已 SHIPPED 幂等不改时间；其余 409。 */
     @Transactional
     public OrderDto confirmOrder(String orderId) {
+        return doConfirmOrder(orderId).order();
+    }
+
+    /**
+     * 后台订单批量确认发货：复用单笔 doConfirmOrder 语义（PENDING→SHIPPED、已 SHIPPED 幂等、其余 409、不存在 404）。
+     * 部分成功事务边界（为什么一单失败绝不回滚其他已成功单）：
+     * 1) 本方法刻意不加 @Transactional，调用方 AdminController 也无事务，因此外层不存在共享大事务；
+     * 2) 不直接 this.confirmOrder(id)——同类自调用绕过 Spring 事务代理，@Transactional 不会生效，且 @Modifying
+     *    在无事务环境下执行会抛 TransactionRequiredException；
+     * 3) 改为对每笔订单调用 batchConfirmTxTemplate（PROPAGATION_REQUIRES_NEW）开启独立物理事务，execute 正常返回时
+     *    该笔已提交；任何 BusinessException / 数据异常只回滚当前这一笔的小事务并在下一笔开始前结束，绝不会把其他已提交订单改回去；
+     * 4) SHIPPED 与 ALREADY_SHIPPED 由内部方法显式返回 shippedNow 标记区分（依据 shipIfPending 是否命中 1 行），不靠猜；
+     *    通知只在 shippedNow=true 分支内由 doConfirmOrder 发送，与单笔口径完全一致。
+     * 请求级校验失败（null/空列表、超过 100 笔）抛 BusinessException(400) 整批拒绝；单笔失败只记入 results。
+     */
+    public OrderConfirmBatchDto confirmOrdersBatch(ConfirmBatchRequest request) {
+        List<String> rawIds = request == null ? null : request.orderIds();
+        if (rawIds == null || rawIds.isEmpty()) {
+            throw BusinessException.badRequest("请至少选择一笔订单");
+        }
+        if (rawIds.size() > MAX_BATCH_CONFIRM_SIZE) {
+            throw BusinessException.badRequest("一次最多批量发货 " + MAX_BATCH_CONFIRM_SIZE + " 笔");
+        }
+
+        List<OrderConfirmBatchDto.Item> results = new ArrayList<>();
+        Set<String> seenIds = new LinkedHashSet<>();
+        int shippedCount = 0;
+        int alreadyShippedCount = 0;
+        int failedCount = 0;
+
+        for (String rawId : rawIds) {
+            if (rawId == null || rawId.isBlank()) {
+                // null/空白元素不对集合注解拦截，逐条计入失败报告
+                failedCount++;
+                results.add(new OrderConfirmBatchDto.Item(rawId, "FAILED", "订单号不能为空或纯空白，无法确认发货"));
+                continue;
+            }
+            String orderId = rawId.trim();
+            if (!seenIds.add(orderId)) {
+                continue; // 重复 id 去重，只处理并在报告里出现一次
+            }
+            try {
+                ConfirmResult outcome = batchConfirmTxTemplate == null
+                        ? doConfirmOrder(orderId)
+                        : batchConfirmTxTemplate.execute(status -> doConfirmOrder(orderId));
+                if (outcome != null && outcome.shippedNow()) {
+                    shippedCount++;
+                    results.add(new OrderConfirmBatchDto.Item(orderId, "SHIPPED", "已确认发货"));
+                } else {
+                    alreadyShippedCount++;
+                    results.add(new OrderConfirmBatchDto.Item(orderId, "ALREADY_SHIPPED", "此前已发货，未重复处理"));
+                }
+            } catch (BusinessException e) {
+                failedCount++;
+                results.add(new OrderConfirmBatchDto.Item(orderId, "FAILED",
+                        e.getMessage() == null || e.getMessage().isBlank() ? "该订单当前状态不允许发货" : e.getMessage()));
+            } catch (Exception e) {
+                // 单笔非预期异常（如并发数据库异常）同样只记该笔失败，不中断后续订单
+                log.warn("批量确认发货单笔异常（已隔离，不影响其余订单）：orderId={}, error={}", orderId, e.toString());
+                failedCount++;
+                results.add(new OrderConfirmBatchDto.Item(orderId, "FAILED", "发货处理失败，请稍后重试"));
+            }
+        }
+
+        return new OrderConfirmBatchDto(results.size(), shippedCount, alreadyShippedCount, failedCount, results);
+    }
+
+    private static final int MAX_BATCH_CONFIRM_SIZE = 100;
+
+    /** 单笔发货结果：shippedNow=true 表示本次真正命中 shipIfPending 完成 PENDING→SHIPPED；false 表示此前/并发已发货幂等。 */
+    private record ConfirmResult(OrderDto order, boolean shippedNow) {}
+
+    /** 单笔发货核心逻辑（须在事务内调用）：与单笔 confirmOrder 的校验、条件 UPDATE、重读与通知时机完全一致。 */
+    private ConfirmResult doConfirmOrder(String orderId) {
         OrderEntity order = orderRepository.findById(orderId)
                 .orElseThrow(() -> BusinessException.notFound("订单不存在"));
         OrderStatus current = order.resolvedStatus();
         if (current == OrderStatus.SHIPPED) {
-            return toDto(order, orderItemRepository.findByOrderIdOrderById(orderId));
+            return new ConfirmResult(toDto(order, orderItemRepository.findByOrderIdOrderById(orderId)), false);
         }
         if (current != OrderStatus.PENDING) {
             throw BusinessException.conflict(shipConflictMessage(current));
@@ -330,7 +422,7 @@ public class OrderService {
                     .orElseThrow(() -> BusinessException.notFound("订单不存在"));
             OrderStatus latest = fresh.resolvedStatus();
             if (latest == OrderStatus.SHIPPED) {
-                return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+                return new ConfirmResult(toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId)), false);
             }
             throw BusinessException.conflict(shipConflictMessage(latest));
         }
@@ -338,7 +430,7 @@ public class OrderService {
                 .orElseThrow(() -> BusinessException.notFound("订单不存在"));
         // 仅 shipIfPending 命中 1 行（真正 PENDING→SHIPPED）才通知；上面已 SHIPPED 幂等返回不发
         notifyOrderEvent(fresh.getUserId(), NotificationType.ORDER_SHIPPED, orderId);
-        return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+        return new ConfirmResult(toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId)), true);
     }
 
     /**

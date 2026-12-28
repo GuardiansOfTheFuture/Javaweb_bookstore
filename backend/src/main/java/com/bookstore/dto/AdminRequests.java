@@ -87,4 +87,16 @@ public final class AdminRequests {
             @Max(value = 9999, message = "单次补货数量不能超过 9999")
             Integer quantity
     ) {}
+
+    /**
+     * 后台订单批量确认发货请求：放在 AdminRequests 与 BookImportRequest 保持同处管理。
+     * 只对集合本身做 Bean Validation（null 拒绝「请至少选择一笔订单」、上限 100 笔），
+     * 刻意不对 List 元素加 @NotBlank：空白/null 元素要进入逐单失败报告，不能整批 400；
+     * 空数组与超 100 笔的精确文案同时由 OrderService 手动兜底校验。
+     */
+    public record ConfirmBatchRequest(
+            @NotNull(message = "请至少选择一笔订单")
+            @Size(max = 100, message = "一次最多批量发货 100 笔")
+            List<String> orderIds
+    ) {}
 }

@@ -15,7 +15,7 @@ import {
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, Faq, Order, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
+import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, Faq, Order, OrderConfirmBatchResult, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -733,6 +733,63 @@ async function removeFaq(faq: Faq) {
 
 const filteredOrders = computed(() => orders.value.filter(o =>
   orderFilter.value === 'all' ? true : orderEffectiveStatus(o) === orderFilter.value))
+
+// ---- 后台订单批量确认发货（仅 PENDING 可勾选；部分失败逐单持久展示） ----
+const selectedOrderIds = ref<string[]>([])
+const batchConfirming = ref(false)
+const batchResult = ref<OrderConfirmBatchResult | null>(null)
+const filteredPendingOrders = computed(() =>
+  filteredOrders.value.filter(o => orderEffectiveStatus(o) === 'PENDING'))
+const failedBatchItems = computed(() =>
+  (batchResult.value?.results ?? []).filter(item => item.outcome === 'FAILED'))
+
+/** 切换订单筛选时清空已选（二选一：选「切换清空」，避免隐藏在其他筛选下的勾选单被误提交）。 */
+watch(orderFilter, () => {
+  selectedOrderIds.value = []
+})
+
+/** 列表刷新（如单笔发货或他人并发流转）后同步剔除已不再处于 PENDING 的已选 id。 */
+watch(orders, (list) => {
+  const pendingIds = new Set(list.filter(o => orderEffectiveStatus(o) === 'PENDING').map(o => o.id))
+  selectedOrderIds.value = selectedOrderIds.value.filter(id => pendingIds.has(id))
+})
+
+/** 全选只作用于当前 filteredOrders 里的 PENDING 订单，不混入其他状态。 */
+function selectCurrentPending() {
+  if (batchConfirming.value) return
+  const merged = new Set(selectedOrderIds.value)
+  for (const order of filteredPendingOrders.value) merged.add(order.id)
+  selectedOrderIds.value = Array.from(merged)
+}
+
+async function confirmOrdersBatch() {
+  if (batchConfirming.value) return
+  // 提交前再过滤一次：只提交当前仍是 PENDING 的 id，去重避免重复
+  const pendingIds = new Set(orders.value.filter(o => orderEffectiveStatus(o) === 'PENDING').map(o => o.id))
+  const orderIds = Array.from(new Set(selectedOrderIds.value.filter(id => pendingIds.has(id))))
+  if (!orderIds.length) {
+    selectedOrderIds.value = []
+    toast.show('请先勾选至少一笔待发货订单', 'error')
+    return
+  }
+  if (!window.confirm(`确定对已勾选的 ${orderIds.length} 笔待发货订单批量确认发货吗？`)) return
+
+  batchConfirming.value = true
+  batchResult.value = null
+  try {
+    const res = await api.confirmOrdersBatch(orderIds)
+    batchResult.value = res
+    toast.show(`批量发货完成：成功 ${res.shippedCount}、已发货跳过 ${res.alreadyShippedCount}、失败 ${res.failedCount}`)
+    // 清空已选并刷新：仍处 PENDING 的失败单可由用户重新勾选
+    selectedOrderIds.value = []
+    await loadAll()
+  } catch (e) {
+    fail(e, '批量确认发货失败')
+    await loadAll()
+  } finally {
+    batchConfirming.value = false
+  }
+}
 </script>
 
 <template>
@@ -1243,8 +1300,44 @@ const filteredOrders = computed(() => orders.value.filter(o =>
             {{ exportingOrders ? '导出中…' : '导出 CSV' }}
           </button>
         </div>
+
+        <!-- 批量确认发货工具区：仅 PENDING 可勾选，全选只作用于当前筛选的待发货单 -->
+        <div class="flex flex-wrap items-center gap-2.5 mb-4">
+          <button type="button" class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60"
+            :disabled="batchConfirming || !filteredPendingOrders.length" aria-label="全选当前待发货"
+            @click="selectCurrentPending">全选当前待发货</button>
+          <button v-if="selectedOrderIds.length" type="button"
+            class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60"
+            :disabled="batchConfirming" @click="selectedOrderIds = []">清空已选</button>
+          <button type="button" class="btn-primary !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60"
+            :disabled="selectedOrderIds.length === 0 || batchConfirming" aria-label="批量确认发货"
+            @click="confirmOrdersBatch">批量确认发货（已选 {{ selectedOrderIds.length }} 笔）</button>
+          <span class="text-xs text-muted">仅待发货订单可勾选；切换筛选会清空已选；单次最多 100 笔</span>
+        </div>
+
+        <!-- 批量结果提示区：不随 toast 消失，失败订单号与原因逐条列出，可手动关闭 -->
+        <div v-if="batchResult" role="region" aria-label="批量确认发货结果"
+          class="card-surface px-5 py-4 mb-4 border-l-2 border-l-accent-muted">
+          <div class="flex items-start justify-between gap-3">
+            <p class="text-sm text-ink break-words">
+              批量发货结果：成功 {{ batchResult.shippedCount }} 笔、已发货跳过 {{ batchResult.alreadyShippedCount }} 笔、失败 {{ batchResult.failedCount }} 笔（共 {{ batchResult.total }} 项）。
+            </p>
+            <button type="button" class="btn-ghost !px-3 !py-1 text-xs shrink-0"
+              aria-label="关闭批量发货结果" @click="batchResult = null">关闭</button>
+          </div>
+          <ul v-if="failedBatchItems.length" class="mt-3 space-y-1.5 text-xs text-secondary list-disc pl-5">
+            <li v-for="(item, idx) in failedBatchItems" :key="idx" class="break-words">
+              <span class="font-mono text-ink break-all">订单 {{ item.orderId || '（空订单号）' }}</span>：{{ item.message }}
+            </li>
+          </ul>
+          <p v-else class="text-xs text-muted mt-2">本次没有失败订单；部分失败不回滚已成功的订单。</p>
+        </div>
+
         <div class="space-y-3">
           <div v-for="order in filteredOrders" :key="order.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+            <input v-if="orderEffectiveStatus(order) === 'PENDING'"
+              v-model="selectedOrderIds" type="checkbox" :value="order.id" :disabled="batchConfirming"
+              class="accent-primary h-4 w-4 shrink-0 mt-1 sm:mt-0" :aria-label="`选择订单 ${order.id}`" />
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-3">
                 <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent-muted truncate">{{ order.id }}</RouterLink>
