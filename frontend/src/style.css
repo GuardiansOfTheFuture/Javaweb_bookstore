@@ -232,3 +232,181 @@
   text-decoration-color: #A8B0B4;
   text-underline-offset: 4px;
 }
+
+/* 打印样式（全局）：订单详情「打印清单」发票式留底 */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  /* 隐藏顶部导航、页脚、悬浮聊天窗/悬浮组件、toast 与按钮等非清单元素 */
+  body header,
+  body footer,
+  .fixed,
+  [role="status"],
+  button,
+  .skeleton {
+    display: none !important;
+  }
+
+  #app > div {
+    min-height: 0 !important;
+    display: block !important;
+  }
+
+  main {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    background: transparent !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    border-color: #000000 !important;
+  }
+
+  .animate-in {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-sheet {
+    border: 1px solid #000000;
+    border-radius: 0 !important;
+    padding: 20pt 22pt;
+  }
+
+  .print-sheet-title {
+    font-size: 20pt;
+    font-weight: 700;
+    text-align: center;
+    margin: 0 0 14pt;
+    padding-bottom: 8pt;
+    border-bottom: 2px solid #000000;
+  }
+
+  .print-meta {
+    margin: 0 0 12pt;
+  }
+
+  .print-meta-row {
+    display: flex;
+    gap: 12pt;
+    margin-bottom: 3pt;
+  }
+
+  .print-meta-row dt {
+    flex-shrink: 0;
+    width: 64pt;
+    font-weight: 600;
+  }
+
+  .print-meta-row dd {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .print-break-all {
+    word-break: break-all;
+  }
+
+  .print-section {
+    margin-top: 12pt;
+    break-inside: avoid;
+  }
+
+  .print-section-title {
+    font-size: 12pt;
+    font-weight: 700;
+    margin: 0 0 6pt;
+  }
+
+  .print-section p {
+    margin: 0;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 14pt;
+    font-size: 10.5pt;
+  }
+
+  .print-table thead {
+    display: table-header-group;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #000000;
+    padding: 6pt 8pt;
+    vertical-align: top;
+    word-break: break-word;
+  }
+
+  .print-table th {
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-align-left {
+    text-align: left !important;
+  }
+
+  .print-align-right {
+    text-align: right !important;
+  }
+
+  .print-total {
+    display: flex;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 14pt;
+    margin-top: 10pt;
+    font-size: 14pt;
+    font-weight: 700;
+    break-inside: avoid;
+  }
+
+  .print-total strong {
+    font-size: 18pt;
+  }
+
+  .print-footnote {
+    margin: 16pt 0 0;
+    padding-top: 8pt;
+    border-top: 1px solid #000000;
+    font-size: 9.5pt;
+    text-align: center;
+  }
+}

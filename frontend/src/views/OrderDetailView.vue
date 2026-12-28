@@ -96,24 +96,29 @@ async function confirmCurrentReceipt() {
   }
 }
 
+function printOrderSheet() {
+  if (loading.value || !order.value) return
+  window.print()
+}
+
 onMounted(load)
 watch(() => route.params.id, load)
 </script>
 
 <template>
   <div>
-    <RouterLink to="/orders" class="text-xs text-muted hover:text-accent-muted transition">← 返回我的订单</RouterLink>
+    <RouterLink to="/orders" class="print:hidden text-xs text-muted hover:text-accent-muted transition">← 返回我的订单</RouterLink>
 
-    <div v-if="loading" class="mt-8 space-y-4">
+    <div v-if="loading" class="print:hidden mt-8 space-y-4">
       <div class="skeleton h-24 rounded-2xl"></div>
       <div class="skeleton h-64 rounded-2xl"></div>
     </div>
 
-    <EmptyState v-else-if="!order" title="无法查看该订单" description="订单不存在，或你不是该订单的持有人。" class="mt-8">
+    <EmptyState v-else-if="!order" title="无法查看该订单" description="订单不存在，或你不是该订单的持有人。" class="mt-8 print:hidden">
       <RouterLink to="/orders" class="btn-primary">返回订单列表</RouterLink>
     </EmptyState>
 
-    <div v-else class="mt-8 space-y-6 animate-in">
+    <div v-else class="print:hidden mt-8 space-y-6 animate-in">
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
           <p class="eyebrow">Order Detail</p>
@@ -127,6 +132,12 @@ watch(() => route.params.id, load)
           </span>
           <p class="font-display text-3xl font-semibold text-ink mt-3">¥{{ formatPrice(order.price) }}</p>
           <div class="mt-4 flex flex-wrap sm:justify-end gap-2">
+            <button
+              type="button"
+              :disabled="loading || !order"
+              @click="printOrderSheet"
+              class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50"
+            >打印清单</button>
             <button
               v-if="currentStatus === 'PENDING'"
               type="button"
@@ -229,5 +240,72 @@ watch(() => route.params.id, load)
         说明：运费与退换货规则以订单页面和店主确认为准，本店知识库未维护固定标准；库存以书目页面显示为准（未维护时显示「库存未知」）。取消订单仅针对尚未发货的订单，本店未接入在线支付。
       </p>
     </div>
+
+    <!-- 打印专用发票式清单：屏幕隐藏，打印显示；数据全部绑定同一个 order 对象 -->
+    <section v-if="!loading && order" class="print-only print-sheet" aria-label="订单清单打印区">
+      <h1 class="print-sheet-title">纸间书店 · 订单清单</h1>
+
+      <dl class="print-meta">
+        <div class="print-meta-row">
+          <dt>订单号</dt>
+          <dd class="print-break-all">{{ order.id }}</dd>
+        </div>
+        <div class="print-meta-row">
+          <dt>下单时间</dt>
+          <dd>{{ formatDateTime(order.ordertime) }}</dd>
+        </div>
+        <div class="print-meta-row">
+          <dt>订单状态</dt>
+          <dd>{{ orderStatusLabel(order) }}</dd>
+        </div>
+      </dl>
+
+      <div class="print-section">
+        <h2 class="print-section-title">收货信息</h2>
+        <dl v-if="order.receiverName || order.receiverPhone || order.shippingAddress" class="print-meta">
+          <div class="print-meta-row">
+            <dt>收货人</dt>
+            <dd>{{ order.receiverName || '未记录' }}</dd>
+          </div>
+          <div class="print-meta-row">
+            <dt>联系电话</dt>
+            <dd>{{ order.receiverPhone || '未记录' }}</dd>
+          </div>
+          <div class="print-meta-row">
+            <dt>收货地址</dt>
+            <dd>{{ order.shippingAddress || '未记录' }}</dd>
+          </div>
+        </dl>
+        <p v-else>历史订单未记录收货信息</p>
+      </div>
+
+      <table class="print-table">
+        <thead>
+          <tr>
+            <th scope="col" class="print-align-left">书名</th>
+            <th scope="col" class="print-align-left">作者</th>
+            <th scope="col" class="print-align-right">单价</th>
+            <th scope="col" class="print-align-right">数量</th>
+            <th scope="col" class="print-align-right">小计</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in order.items" :key="item.id">
+            <td>{{ item.bookName }}</td>
+            <td>{{ item.author }}</td>
+            <td class="print-align-right">¥{{ formatPrice(item.unitPrice) }}</td>
+            <td class="print-align-right">{{ item.quantity }}</td>
+            <td class="print-align-right">¥{{ formatPrice(item.subtotal) }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="print-total">
+        <span>合计总价</span>
+        <strong>¥{{ formatPrice(order.price) }}</strong>
+      </div>
+
+      <p class="print-footnote">本清单由系统根据订单数据生成，仅作留底。</p>
+    </section>
   </div>
 </template>
