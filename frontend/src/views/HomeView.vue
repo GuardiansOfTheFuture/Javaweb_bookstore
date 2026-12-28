@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import type { Book, Category, PageResponse } from '@/api/types'
+import { filtersToQuery, parseFilters } from '@/api/catalog'
+import type { Book, CatalogFilters, Category, PageResponse } from '@/api/types'
 import BookCard from '@/components/BookCard.vue'
+import CatalogToolbar from '@/components/CatalogToolbar.vue'
 import CategoryPills from '@/components/CategoryPills.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
@@ -20,6 +22,8 @@ const loading = ref(true)
 const page = ref(1)
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const activeCategory = ref<string | null>(typeof route.query.categoryId === 'string' ? route.query.categoryId : null)
+// 排序/筛选状态来自 URL query，刷新或分享链接都能原样恢复。
+const filters = computed(() => parseFilters(route.query as Record<string, unknown>))
 
 async function load() {
   loading.value = true
@@ -31,6 +35,7 @@ async function load() {
         size: 9,
         categoryId: activeCategory.value || undefined,
         q: query.value || undefined,
+        ...filters.value,
       }),
     ])
     categories.value = cats
@@ -47,16 +52,41 @@ onMounted(load)
 watch(() => route.query, () => {
   query.value = typeof route.query.q === 'string' ? route.query.q : ''
   activeCategory.value = typeof route.query.categoryId === 'string' ? route.query.categoryId : null
+  // 切换任何条件都回到第 1 页，避免停在不存在的页码上。
   page.value = 1
   load()
 })
 
+/** 把搜索词 / 分类 / 排序筛选状态一起写进 URL query。 */
+function navQuery(f: CatalogFilters, opts: { q?: string; categoryId?: string | null } = {}) {
+  // 默认以 URL 现状为准，避免把搜索框里尚未提交的输入草稿带进链接。
+  const q = opts.q ?? (typeof route.query.q === 'string' ? route.query.q : '')
+  const categoryId = opts.categoryId === undefined
+    ? (typeof route.query.categoryId === 'string' ? route.query.categoryId : null)
+    : opts.categoryId
+  return {
+    q: q.trim() || undefined,
+    categoryId: categoryId || undefined,
+    ...filtersToQuery(f),
+  }
+}
+
 function submitSearch() {
-  router.push({ path: '/', query: { q: query.value.trim() || undefined } })
+  router.push({ path: '/', query: navQuery(filters.value, { q: query.value }) })
 }
 
 function selectCategory(id: string | null) {
-  router.push({ path: '/', query: { categoryId: id || undefined, q: query.value || undefined } })
+  router.push({ path: '/', query: navQuery(filters.value, { categoryId: id }) })
+}
+
+function changeFilters(patch: Partial<CatalogFilters>) {
+  router.push({ path: '/', query: navQuery({ ...filters.value, ...patch }) })
+}
+
+function clearFilters() {
+  query.value = ''
+  activeCategory.value = null
+  router.push({ path: '/', query: {} })
 }
 
 function changePage(p: number) {
@@ -98,6 +128,7 @@ function changePage(p: number) {
       </div>
 
       <CategoryPills :categories="categories" :active-id="activeCategory" @select="selectCategory" />
+      <CatalogToolbar :filters="filters" @change="changeFilters" />
 
       <div v-if="loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-6">
         <SkeletonCard v-for="n in 6" :key="n" />
@@ -105,10 +136,10 @@ function changePage(p: number) {
       <EmptyState
         v-else-if="!result || result.items.length === 0"
         title="这个书架还是空的"
-        description="换个分类或关键词试试，也可以点右下角让 AI 荐书助手帮你找。"
+        description="换个分类、关键词、排序或价格区间试试，也可以清除筛选浏览全部书目。"
         class="mt-6"
       >
-        <button class="btn-primary" @click="query = ''; selectCategory(null)">查看全部书目</button>
+        <button class="btn-primary" @click="clearFilters">清除筛选</button>
       </EmptyState>
       <template v-else>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-6">

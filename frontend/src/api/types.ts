@@ -36,6 +36,29 @@ export interface PageResponse<T> {
   totalPages: number
 }
 
+/** GET /api/books?sort= 的 5 个合法值；name = 综合（默认，书名升序）。 */
+export type BookSort = 'name' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'reviewCountDesc'
+
+/** 列表排序/筛选状态（与 URL query 一一对应，刷新或分享链接可恢复）。 */
+export interface CatalogFilters {
+  sort: BookSort
+  inStockOnly: boolean
+  minPrice?: number
+  maxPrice?: number
+}
+
+/** api.books 的全部可选参数：不传新参数时后端行为与旧版完全一致。 */
+export interface BookListParams {
+  page?: number
+  size?: number
+  categoryId?: string
+  q?: string
+  sort?: BookSort
+  inStockOnly?: boolean
+  minPrice?: number
+  maxPrice?: number
+}
+
 export interface User {
   id: string
   username: string

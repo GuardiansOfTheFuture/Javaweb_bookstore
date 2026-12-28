@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.dto.BookDto;
+import com.bookstore.dto.BookQuery;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookReviewRepository;
 import com.bookstore.repository.CategoryRepository;
@@ -27,7 +28,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 
 /** 单元级证明：一页图书只发 1 条批量 GROUP BY 聚合，绝不逐本查评价（无 N+1）。 */
 @ExtendWith(MockitoExtension.class)
@@ -60,7 +60,7 @@ class CatalogServiceRatingTest {
     @Test
     void onePageIsFilledByExactlyOneBatchAggregateQuery() {
         List<BookEntity> books = List.of(book("b1", "书一"), book("b2", "书二"), book("b3", "书三"));
-        when(bookRepository.findAll(any(Specification.class), any(Pageable.class)))
+        when(bookRepository.search(any(BookQuery.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(books, PageRequest.of(0, 3, Sort.by("name")), 3));
         // 只有 b1 / b3 有评价；b2 不在聚合结果里 = 真实空状态。
         when(reviewRepository.aggregateByBookIds(anyCollection())).thenReturn(List.<Object[]>of(
@@ -104,7 +104,7 @@ class CatalogServiceRatingTest {
 
     @Test
     void emptyPageDoesNotQueryReviewsAtAll() {
-        when(bookRepository.findAll(any(Specification.class), any(Pageable.class)))
+        when(bookRepository.search(any(BookQuery.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 9), 0));
         PageResponse<BookDto> page = service.listBooks(1, 9, null, null);
         assertTrue(page.items().isEmpty());

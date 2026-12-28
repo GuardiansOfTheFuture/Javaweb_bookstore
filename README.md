@@ -86,7 +86,7 @@ Javaweb_bookstore/
 
 ### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-- 库表共 12 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`），JPA 实体映射 + `Specification` 动态组合「分类 / 关键词 / 分页」即可，无需维护 Mapper XML。
+- 库表共 12 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`），JPA 实体映射 + 动态查询即可，无需维护 Mapper XML；仅列表排序用到一条 `LEFT JOIN` 聚合子查询的原生 SQL（`BookSearchCustomImpl`，见「列表排序与筛选（数据库层）」），目的是让 `ORDER BY` 与分页都在数据库层完成且 H2/MySQL 通用。
 - 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
 - 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
@@ -107,7 +107,7 @@ npm run dev
 # 打开：http://127.0.0.1:5173
 ```
 
-演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）；图书详情页下滑的「读者评价」区可打分写评价、修改或删除本人评价（详见下方「评价体验路径」）；给一本书评价后回首页卡片可见星级徽标。
+演示动线：**首页浏览 → 分类/搜索 → 按评分排序/仅看有货筛选（也可按价格排序、限定价格区间）→ 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）；图书详情页下滑的「读者评价」区可打分写评价、修改或删除本人评价（详见下方「评价体验路径」）；给一本书评价后回首页卡片可见星级徽标。
 
 收藏体验路径：**登录 demo → 在首页卡片封面右上角或图书详情页点心形「收藏」→ 用户菜单 / 导航进入「我的收藏」→ 取消收藏或一键加入购物车**（《三体》缺货时按钮禁用并人话提示）；收藏落库，刷新页面或换设备登录后仍在，空收藏是真实空状态（演示数据不含假收藏行）。
 
@@ -185,7 +185,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/books?page=1&size=9&categoryId=&q=` | 公开 | 书目分页/分类/关键词（返回 `stock`：null 未知 / 0 缺货 / >0 在售库存；每项另带真实 `averageRating`（一位小数，无评价为 null、不编造 0 分）与 `reviewCount`（无评价为 0），由一次 `GROUP BY` 批量汇总，无 N+1） |
+| GET | `/api/books?page=1&size=9&categoryId=&q=&sort=&inStockOnly=&minPrice=&maxPrice=` | 公开 | 书目分页/分类/关键词 + **排序与筛选**（详见下方「列表排序与筛选（数据库层）」）：`sort` 可选 `name`（默认，书名升序）/`priceAsc`/`priceDesc`/`ratingDesc`/`reviewCountDesc`，`inStockOnly=true` 只留 `stock>0`（null 未知与 0 缺货都排除），`minPrice`/`maxPrice` 为含边界的价格区间；全部可选，不传时行为与旧版完全一致；**非法 sort、负价格、非有限数字、`minPrice > maxPrice` 均返回 400 人话提示说明可选值/原因**，不静默忽略、不 500。返回 `stock`：null 未知 / 0 缺货 / >0 在售库存；每项另带真实 `averageRating`（一位小数，无评价为 null、不编造 0 分）与 `reviewCount`（无评价为 0），由一次 `GROUP BY` 批量汇总，无 N+1 |
 | GET | `/api/books/{id}` | 公开 | 书目详情（含真实 `stock` 与同口径 `averageRating` / `reviewCount`） |
 | GET | `/api/categories` | 公开 | 分类列表 |
 | POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零），注册不受影响 |
@@ -246,6 +246,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **收藏 / 心愿单**：`user_favorite` 表（第 11 张）落库登录用户收藏，幂等收藏/取消收藏、真实 `stock`、失效行读取时过滤清理；`GET/POST/DELETE /api/favorites` 全部 `@RequireAuth` 且目标用户只取登录会话；Pinia `favorites` store 统一卡片 / 详情 / 「我的收藏」页三处状态，登录拉取、登出清空、刷新从后端恢复（详见下方「收藏表结构与契约」）
 - [x] **图书评价 / 评分**：`book_review` 表（第 12 张）落库读者评价，一人一书一条（可修改/删除本人行）、真实平均分与条数汇总；`GET / POST / DELETE /api/books/{bookId}/reviews` 全链路 + 详情页「读者评价」区与星级 SVG（详见下方「评价表结构与契约」）
 - [x] **图书卡片平均分徽标（列表批量汇总，杜绝 N+1）**：`BookDto` 增 `averageRating` / `reviewCount`，`BookReviewRepository.aggregateByBookIds` 一条 `GROUP BY` 批量查完一整页，由 `CatalogService` 统一回填列表 / 详情 / 收藏 / 后台书目；`BookCard` 用 inline SVG 星形徽标展示真实平均分与条数，无评价弱化占位且固定行高不跳动（详见下方「卡片评分徽标与批量汇总」）
+- [x] **图书列表排序与筛选（价格 / 评分 / 仅看有货）**：`GET /api/books` 增 `sort` / `inStockOnly` / `minPrice` / `maxPrice`，`LEFT JOIN book_review` 聚合子查询在数据库层 `ORDER BY` 后再 `LIMIT/OFFSET` 分页、同条件 `COUNT(*)` 给真实 total；首页与分类页共用 `CatalogToolbar`，状态同步 URL query、切条件回第 1 页（详见下方「列表排序与筛选（数据库层）」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
@@ -292,6 +293,30 @@ GROUP BY r.bookId
 
 不带这两个字段的位置及原因：`CartDto.CartItemDto` 是购物车条目的扁平投影（只需价格 / 库存 / 数量 / 小计），**不含 `BookDto`**；`KbSearchResponse.BookHit`、`OrderDto` 的订单项同理是各自的独立投影，卡片也不在这些界面展示，故都不额外挂评分汇总，避免为每条条目再加聚合查询。
 
+**列表排序与筛选（数据库层）**：`GET /api/books` 的 `sort` / `inStockOnly` / `minPrice` / `maxPrice` 全部可选，不传时 `sort=name`（书名升序）与旧版行为完全一致。参数在 `BookQuery.of`（`BookSort.parse`）集中校验：非法 sort 值 400「排序方式 sort 不合法，可选值：…」，负数 / 非有限数字 400「价格区间不能是负数或无效数字，请重新输入」，`minPrice > maxPrice` 400「最低价不能高于最高价，请重新输入」，都不静默忽略也不 500。`BookSearchCustomImpl`（`BookRepository` 的自定义查询片段）用一段 H2 / MySQL 8 通用的原生 SQL 完成全部工作：
+
+```sql
+select b.* from book b
+left join (select r.book_id as book_id, avg(r.rating) as avg_rating,
+                  count(*) as review_count
+           from book_review r group by r.book_id) rs on rs.book_id = b.id
+where 1=1
+  [and b.category_id = :categoryId]
+  [and (lower(b.name) like :pattern escape '!' or lower(b.author) ... or lower(b.description) ...)]
+  [and b.stock > 0]                 -- inStockOnly：NULL 未知 / 0 缺货都排除
+  [and b.price >= :minPrice] [and b.price <= :maxPrice]
+order by <枚举白名单常量>
+-- 例：ratingDesc
+order by case when rs.avg_rating is null then 1 else 0 end asc,
+         rs.avg_rating desc, b.name asc, b.id asc
+```
+
+- **排序 + 分页都在数据库**：`ORDER BY` 与 `setFirstResult/setMaxResults`（`LIMIT/OFFSET`）在同一条语句里，先排序再分页；`COUNT(*)` 用同一份 `WHERE` 返回真实 `totalElements`（筛选不依赖评价行，count 不带 JOIN）。绝不把全表拉进内存排序。
+- **NULLS LAST 等价语义**：`ratingDesc` / `reviewCountDesc` 用 `case when 聚合列为 null then 1 else 0 end` 把无评价图书排在有评价之后；不依赖 MySQL 不支持的 `NULLS LAST` 语法，H2 与 MySQL 都成立。同分 / 同价一律以 `b.name, b.id` 兜底，翻页不抖。
+- **注入面**：`ORDER BY` 片段是 `BookSort` 枚举白名单常量，SQL 骨架全是固定字符串；分类 / 关键词 / 价格只走命名参数绑定，关键词沿用 `escapeLike` + `escape '!'` 转义。
+- **无 N+1**：一次列表请求 = 1 条排序分页 SQL + 1 条 `COUNT(*)` + 1 条 `aggregateByBookIds` 的 `GROUP BY` 批量回填（空页 0 条聚合，`CatalogServiceRatingTest` 单测证明）；评分徽标数字仍取真实评价行，不编造销量、不灌假评价。
+- 前端 `CatalogToolbar` 用与分类胶囊同款 `pill` 排 5 个排序选项 + 「仅看有货」开关，价格区间是「两个数字输入 + 应用 / 清除」；状态全部写进 URL query（`sort` / `inStockOnly` / `minPrice` / `maxPrice`），刷新与分享链接可恢复，切换条件回第 1 页，加载沿用骨架屏，无结果沿用 `EmptyState` 并给「清除筛选」，移动端胶囊横向滚动、价格控件自动换行。
+
 会话表结构（`auth_session`）：`id varchar(64) PK`、`token_hash varchar(64) NOT NULL UNIQUE`（随机令牌的 SHA-256 十六进制摘要，**明文绝不落库**）、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `cart_item.book_id` 一致：会话清理与用户行解耦、旧库迁移无外键负担）、`username varchar(40) NOT NULL`、`is_admin boolean NOT NULL`（登录时按 `BOOKSTORE_ADMIN_USERS` 快照入行）、`expires_at / created_at / last_seen_at datetime NOT NULL`，附 `user_id`、`expires_at` 索引。
 
 会话策略：登录/注册用 `SecureRandom` 生成 256 位 URL-safe 随机令牌发给前端（`Authorization: Bearer` 契约不变），库中只存其 SHA-256（256 位熵无需加盐）；校验时哈希后查库，过期即删行返回 null；**滑动续期节流**——仅当剩余有效期 ≤ TTL 的一半（默认 12h → 剩余 ≤6h）才更新 `expires_at` 与 `last_seen_at`，避免每次请求写库造成写放大；同一用户多端登录各自独立行、互不影响；`logout` 删对应行；登录时顺带删除该用户已过期会话，不引入定时任务框架。
@@ -331,7 +356,7 @@ cd backend && mvn -B test
 cd frontend && npm install && npm run build
 ```
 
-测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、图书评价/评分（发表后公开列表可见且 averageRating/reviewCount 真实、同用户重复发表只更新一行不新增、两用户平均分正确、rating 越界与 content 空白 400、未登录发表/删除 401、评价不存在图书 404、删除我的评价后列表消失且重复删除不报错、删我的不影响他人评价、无评价时 averageRating=null 且 reviewCount=0、公开响应不含 userId）、图书卡片评分徽标批量汇总（列表中已评价图书 5.0/1、其余图书 null/0、两用户 5+4=4.5、详情与评价区口径一致、分类/搜索结果同样带汇总、收藏列表与收藏响应内 BookDto 带汇总、删除评价后列表立即变化；Mockito 单元级证明一页只发 1 条批量聚合查询且空页 0 条，杜绝 N+1）、完整核心动线 MockMvc 集成测试。
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、图书评价/评分（发表后公开列表可见且 averageRating/reviewCount 真实、同用户重复发表只更新一行不新增、两用户平均分正确、rating 越界与 content 空白 400、未登录发表/删除 401、评价不存在图书 404、删除我的评价后列表消失且重复删除不报错、删我的不影响他人评价、无评价时 averageRating=null 且 reviewCount=0、公开响应不含 userId）、图书卡片评分徽标批量汇总（列表中已评价图书 5.0/1、其余图书 null/0、两用户 5+4=4.5、详情与评价区口径一致、分类/搜索结果同样带汇总、收藏列表与收藏响应内 BookDto 带汇总、删除评价后列表立即变化；Mockito 单元级证明一页只发 1 条批量聚合查询且空页 0 条，杜绝 N+1）、图书列表排序与筛选（`priceAsc` 首本为全场最低价且严格非递减、`priceDesc` 首本为全场最高价且严格非递增、给一本书打 5 星后 `ratingDesc` 该书排第一并验证高分在前 / 无评价在后、`reviewCountDesc` 真实 3/2/1 条顺序、`inStockOnly` 只剩 `stock>0` 且 total=10、价格区间含 58/68 边界、非法 sort 与 min>max 与负价格 400 人话、`sort`+`categoryId`/`q`/有货/价格区间组合、价格与评分排序下 3 页不重不漏且 total 正确、不传新参数与旧版书名升序一致）、完整核心动线 MockMvc 集成测试。
 
 ## 许可证
 

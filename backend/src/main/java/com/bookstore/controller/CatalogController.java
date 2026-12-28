@@ -3,6 +3,7 @@ package com.bookstore.controller;
 import com.bookstore.common.ApiResponse;
 import com.bookstore.common.PageResponse;
 import com.bookstore.dto.BookDto;
+import com.bookstore.dto.BookQuery;
 import com.bookstore.dto.CategoryDto;
 import com.bookstore.service.CatalogService;
 import java.util.List;
@@ -26,8 +27,13 @@ public class CatalogController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "9") int size,
             @RequestParam(required = false) String categoryId,
-            @RequestParam(required = false) String q) {
-        return ApiResponse.ok(catalogService.listBooks(page, size, categoryId, q));
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false, defaultValue = "false") boolean inStockOnly,
+            @RequestParam(required = false) Double minPrice,
+            @RequestParam(required = false) Double maxPrice) {
+        return ApiResponse.ok(catalogService.listBooks(page, size,
+                BookQuery.of(categoryId, q, sort, inStockOnly, minPrice, maxPrice)));
     }
 
     @GetMapping("/books/{id}")

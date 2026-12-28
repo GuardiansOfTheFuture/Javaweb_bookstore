@@ -5,12 +5,11 @@ import com.bookstore.common.BusinessException;
 import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.dto.BookDto;
+import com.bookstore.dto.BookQuery;
 import com.bookstore.dto.CategoryDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookReviewRepository;
 import com.bookstore.repository.CategoryRepository;
-import jakarta.persistence.criteria.Predicate;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -18,8 +17,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,26 +34,19 @@ public class CatalogService {
         this.reviewRepository = reviewRepository;
     }
 
+    /** 旧版四参数入口：不传任何新参数，行为与第 9 轮完全一致（书名升序）。 */
     public PageResponse<BookDto> listBooks(int page, int size, String categoryId, String keyword) {
+        return listBooks(page, size, BookQuery.defaults(categoryId, keyword));
+    }
+
+    /**
+     * 排序 / 筛选 / 分页由 BookSearchCustomImpl 在一条 SQL 内于数据库完成（先排序再分页），
+     * 本页评分汇总仍由 toDtos 一次 GROUP BY 批量回填，卡片不逐本查评价（无 N+1）。
+     */
+    public PageResponse<BookDto> listBooks(int page, int size, BookQuery query) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(50, Math.max(1, size));
-        Specification<BookEntity> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (hasText(categoryId)) {
-                predicates.add(cb.equal(root.get("category").get("id"), categoryId.trim()));
-            }
-            if (hasText(keyword)) {
-                String pattern = "%" + escapeLike(keyword.trim().toLowerCase()) + "%";
-                predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("name")), pattern, '!'),
-                        cb.like(cb.lower(root.get("author")), pattern, '!'),
-                        cb.like(cb.lower(root.get("description")), pattern, '!')));
-            }
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-        Page<BookEntity> result = bookRepository.findAll(spec,
-                PageRequest.of(safePage - 1, safeSize, Sort.by("name")));
-        // 一整页只补一次批量汇总（1 条 GROUP BY 查询），卡片不再逐本查评价。
+        Page<BookEntity> result = bookRepository.search(query, PageRequest.of(safePage - 1, safeSize));
         return PageResponse.of(toDtos(result.getContent()),
                 safePage, safeSize, result.getTotalElements());
     }
@@ -129,12 +119,4 @@ public class CatalogService {
         return CategoryDto.from(categoryRepository.save(entity));
     }
 
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
-    /** Escape LIKE wildcards so user input is matched literally. */
-    private String escapeLike(String value) {
-        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-    }
 }

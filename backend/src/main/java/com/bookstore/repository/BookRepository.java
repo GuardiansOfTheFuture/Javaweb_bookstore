@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BookRepository extends JpaRepository<BookEntity, String>,
-        JpaSpecificationExecutor<BookEntity> {
+        JpaSpecificationExecutor<BookEntity>, BookSearchCustom {
     Optional<BookEntity> findByName(String name);
 
     /**

@@ -3,6 +3,7 @@ import type {
   AdminAuditLog,
   AuthResult,
   Book,
+  BookListParams,
   BookPayload,
   BookReview,
   BookReviewSummary,
@@ -69,12 +70,16 @@ function jsonBody(payload: unknown): RequestInit {
 
 export const api = {
   categories: () => request<Category[]>('/categories'),
-  books: (params: { page?: number; size?: number; categoryId?: string; q?: string }) => {
+  books: (params: BookListParams) => {
     const sp = new URLSearchParams()
     if (params.page) sp.set('page', String(params.page))
     if (params.size) sp.set('size', String(params.size))
     if (params.categoryId) sp.set('categoryId', params.categoryId)
     if (params.q) sp.set('q', params.q)
+    if (params.sort && params.sort !== 'name') sp.set('sort', params.sort)
+    if (params.inStockOnly) sp.set('inStockOnly', 'true')
+    if (params.minPrice !== undefined) sp.set('minPrice', String(params.minPrice))
+    if (params.maxPrice !== undefined) sp.set('maxPrice', String(params.maxPrice))
     return request<PageResponse<Book>>(`/books?${sp.toString()}`)
   },
   book: (id: string) => request<Book>(`/books/${encodeURIComponent(id)}`),
