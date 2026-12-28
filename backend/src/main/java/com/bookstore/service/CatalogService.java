@@ -277,6 +277,43 @@ public class CatalogService {
         return CategoryDto.from(categoryRepository.save(entity), 0L);
     }
 
+    /** 读取分类名供编辑审计摘要对比旧名→新名；id 空白或分类不存在时返回 null。 */
+    @Transactional(readOnly = true)
+    public String categoryNameOrNull(String id) {
+        if (id == null || id.isBlank()) return null;
+        return categoryRepository.findById(id.trim()).map(CategoryEntity::getName).orElse(null);
+    }
+
+    /**
+     * 编辑分类（改名 + 改描述）：
+     * 1) id 空白或分类不存在 → 404「分类不存在」；
+     * 2) 新名 trim 后与其他分类重名 → 409「该分类已存在」，与自身同名不算冲突（只改描述可保存）；
+     * 3) name/description trim 规则与 createCategory 一致（description null → ""），只改这两列，
+     *    不改分类 id、不动图书 category 关联；bookCount 取 countByCategory_Id 真实本数（与 GROUP BY 聚合同口径）。
+     */
+    @Transactional
+    public CategoryDto updateCategory(String id, String name, String description) {
+        if (id == null || id.isBlank()) {
+            throw BusinessException.notFound("分类不存在");
+        }
+        CategoryEntity category = categoryRepository.findById(id.trim())
+                .orElseThrow(() -> BusinessException.notFound("分类不存在"));
+        if (name == null || name.isBlank()) {
+            throw BusinessException.badRequest("请输入分类名称");
+        }
+        String trimmedName = name.trim();
+        boolean nameTakenByOther = categoryRepository.findByName(trimmedName)
+                .filter(other -> !other.getId().equals(category.getId()))
+                .isPresent();
+        if (nameTakenByOther) {
+            throw BusinessException.conflict("该分类已存在");
+        }
+        category.setName(trimmedName);
+        category.setDescription(description == null ? "" : description.trim());
+        long bookCount = bookRepository.countByCategory_Id(category.getId());
+        return CategoryDto.from(categoryRepository.save(category), bookCount);
+    }
+
     /**
      * 安全删除空分类（同事务复查 + 父行写锁防查删竞态）：
      * 1) id 空白或分类不存在统一 404「分类不存在」；

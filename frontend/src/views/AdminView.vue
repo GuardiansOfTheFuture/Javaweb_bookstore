@@ -43,6 +43,9 @@ const tab = ref<Tab>('books')
 const books = ref<Book[]>([])
 const categories = ref<Category[]>([])
 const deletingCategoryId = ref<string | null>(null)
+const editingCategoryId = ref<string | null>(null)
+const categorySaving = ref(false)
+const categoryEditForm = reactive({ name: '', description: '' })
 const emptyCategoryCount = computed(() => categories.value.filter(c => c.bookCount === 0).length)
 const orders = ref<Order[]>([])
 const faqs = ref<Faq[]>([])
@@ -626,6 +629,50 @@ async function saveCategory() {
     await loadAll()
   } catch (e) {
     fail(e, '添加分类失败')
+  }
+}
+
+/**
+ * 进入分类编辑态：同一时间只编辑一个分类（共用 editingCategoryId 与一份 categoryEditForm）。
+ * 切换点击另一张卡片的「编辑」时，直接用该分类现值覆盖表单并改 editingCategoryId，
+ * 因此前一个分类未保存的修改会被直接丢弃（明确采用「切换即丢弃未保存输入」口径）。
+ */
+function startEditCategory(category: Category) {
+  if (categorySaving.value) return
+  editingCategoryId.value = category.id
+  categoryEditForm.name = category.name
+  categoryEditForm.description = category.description ?? ''
+}
+
+function cancelEditCategory() {
+  if (categorySaving.value) return
+  editingCategoryId.value = null
+  categoryEditForm.name = ''
+  categoryEditForm.description = ''
+}
+
+async function saveEditedCategory() {
+  if (categorySaving.value || !editingCategoryId.value) return
+  const name = categoryEditForm.name.trim()
+  const description = categoryEditForm.description.trim()
+  if (!name) {
+    toast.show('请输入分类名称', 'error')
+    return
+  }
+  const id = editingCategoryId.value
+  categorySaving.value = true
+  try {
+    await api.updateCategory(id, { name, description })
+    toast.show(`分类「${name}」已更新`)
+    editingCategoryId.value = null
+    categoryEditForm.name = ''
+    categoryEditForm.description = ''
+    await loadAll()
+  } catch (e) {
+    // 失败不退出编辑态、不刷新覆盖表单：保留用户已填内容，toast 展示后端人话 message。
+    fail(e, '保存分类失败，请稍后重试')
+  } finally {
+    categorySaving.value = false
   }
 }
 
@@ -1371,28 +1418,61 @@ async function confirmOrdersBatch() {
             <p class="text-sm text-ink">共 {{ categories.length }} 个分类，其中 {{ emptyCategoryCount }} 个空分类</p>
             <p class="text-xs text-muted mt-1">空分类可安全清理；有书分类不可删除，需先移走或修改图书分类。</p>
           </div>
-          <div v-for="c in categories" :key="c.id"
-            class="card-surface px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <p class="font-display font-semibold text-sm break-words">{{ c.name }}</p>
-                <span class="rounded-full bg-mist text-secondary px-2.5 py-0.5 text-[11px] shrink-0">{{ c.bookCount }} 本书</span>
-                <span v-if="c.bookCount === 0"
-                  class="rounded-full bg-accent-soft text-accent-muted border border-accent-muted/30 px-2.5 py-0.5 text-[11px] shrink-0">空分类</span>
+          <div v-for="c in categories" :key="c.id" class="card-surface px-5 py-4 min-w-0">
+            <!-- 编辑态：名称/描述就地可改，保存/取消；保存中禁用防重复提交 -->
+            <form v-if="editingCategoryId === c.id" class="space-y-3" @submit.prevent="saveEditedCategory">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="font-display font-semibold text-sm">编辑分类</p>
+                <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
               </div>
-              <p class="text-xs text-muted mt-1 break-words">{{ c.description || '—' }}</p>
-              <p v-if="c.bookCount === 0" class="text-[11px] text-muted mt-1.5">当前没有图书，可安全删除。</p>
-            </div>
-            <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-              <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
-              <!-- 有书分类直接不显示删除按钮；删除中禁用全部删除按钮防重复提交 -->
-              <button v-if="c.bookCount === 0" type="button"
-                class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
-                :disabled="deletingCategoryId !== null"
-                :aria-label="`删除空分类 ${c.name}`"
-                @click="removeEmptyCategory(c)">
-                {{ deletingCategoryId === c.id ? '删除中…' : '删除空分类' }}
-              </button>
+              <div>
+                <label class="label-text" :for="`category-edit-name-${c.id}`">分类名称 *</label>
+                <input :id="`category-edit-name-${c.id}`" v-model="categoryEditForm.name"
+                  maxlength="100" class="input-field" :disabled="categorySaving" placeholder="请输入分类名称" />
+              </div>
+              <div>
+                <label class="label-text" :for="`category-edit-desc-${c.id}`">描述</label>
+                <input :id="`category-edit-desc-${c.id}`" v-model="categoryEditForm.description"
+                  maxlength="255" class="input-field" :disabled="categorySaving" placeholder="可留空" />
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="submit" class="btn-primary !px-4 !py-2 text-xs disabled:opacity-60"
+                  :disabled="categorySaving">
+                  {{ categorySaving ? '保存中…' : '保存' }}
+                </button>
+                <button type="button" class="btn-ghost !px-4 !py-2 text-xs"
+                  :disabled="categorySaving" @click="cancelEditCategory">取消</button>
+                <span class="text-[11px] text-muted">{{ c.bookCount }} 本书 · 改名不影响已关联图书，列表按名称升序排列</span>
+              </div>
+            </form>
+            <!-- 展示态：原有徽标、描述、id、删除入口不变，新增「编辑」按钮（有书/空分类均可编辑） -->
+            <div v-else class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="font-display font-semibold text-sm break-words">{{ c.name }}</p>
+                  <span class="rounded-full bg-mist text-secondary px-2.5 py-0.5 text-[11px] shrink-0">{{ c.bookCount }} 本书</span>
+                  <span v-if="c.bookCount === 0"
+                    class="rounded-full bg-accent-soft text-accent-muted border border-accent-muted/30 px-2.5 py-0.5 text-[11px] shrink-0">空分类</span>
+                </div>
+                <p class="text-xs text-muted mt-1 break-words">{{ c.description || '—' }}</p>
+                <p v-if="c.bookCount === 0" class="text-[11px] text-muted mt-1.5">当前没有图书，可安全删除。</p>
+              </div>
+              <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
+                <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
+                <button type="button"
+                  class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                  :disabled="categorySaving || deletingCategoryId !== null"
+                  :aria-label="`编辑分类 ${c.name}`"
+                  @click="startEditCategory(c)">编辑</button>
+                <!-- 有书分类直接不显示删除按钮；删除中禁用全部删除按钮防重复提交 -->
+                <button v-if="c.bookCount === 0" type="button"
+                  class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                  :disabled="deletingCategoryId !== null"
+                  :aria-label="`删除空分类 ${c.name}`"
+                  @click="removeEmptyCategory(c)">
+                  {{ deletingCategoryId === c.id ? '删除中…' : '删除空分类' }}
+                </button>
+              </div>
             </div>
           </div>
         </div>

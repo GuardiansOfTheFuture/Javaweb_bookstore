@@ -127,6 +127,23 @@ public class AdminController {
     }
 
     /**
+     * 编辑分类（改名 + 改描述，类级 @RequireAdmin 覆盖）：复用 CategoryRequest 与 @Valid。
+     * 404/409/400 校验失败均在返回前抛出、不写审计；成功后记 1 条 CATEGORY_UPDATE 审计：
+     * 改名时摘要为 编辑分类「旧名」→「新名」，名称未变（仅改描述）时摘要注明仅修改描述。
+     */
+    @PutMapping("/categories/{id}")
+    public ApiResponse<CategoryDto> updateCategory(@PathVariable String id,
+                                                   @Valid @RequestBody CategoryRequest request) {
+        String oldName = catalogService.categoryNameOrNull(id);
+        CategoryDto category = catalogService.updateCategory(id, request.name(), request.description());
+        String summary = oldName != null && !oldName.equals(category.name())
+                ? "编辑分类「" + oldName + "」→「" + category.name() + "」"
+                : "编辑分类「" + category.name() + "」（仅修改描述）";
+        auditService.record("CATEGORY_UPDATE", "CATEGORY", category.id(), summary);
+        return ApiResponse.ok("分类已更新", category);
+    }
+
+    /**
      * 安全删除空分类（类级 @RequireAdmin 覆盖）：有书分类 409、不存在/空白 id 404，失败均在 service 抛出、不写审计；
      * 成功返回被删分类信息（bookCount=0），并记一条 CATEGORY_DELETE 审计（摘要含分类名）。
      */
