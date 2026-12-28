@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -12,7 +13,9 @@ import static org.mockito.Mockito.when;
 
 import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
+import com.bookstore.domain.CategoryEntity;
 import com.bookstore.dto.BookDto;
+import com.bookstore.dto.CategoryDto;
 import com.bookstore.dto.BookQuery;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookReviewRepository;
@@ -109,5 +112,33 @@ class CatalogServiceRatingTest {
         PageResponse<BookDto> page = service.listBooks(1, 9, null, null);
         assertTrue(page.items().isEmpty());
         verifyNoMoreInteractions(reviewRepository);
+    }
+
+    @Test
+    void categoryListUsesOneGroupByAggregateWithoutPerCategoryCountQueries() {
+        CategoryEntity c1 = category("c1", "分类一");
+        CategoryEntity c2 = category("c2", "分类二（空）");
+        CategoryEntity c3 = category("c3", "分类三");
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(c1, c2, c3));
+        when(bookRepository.countGroupByCategory()).thenReturn(List.<Object[]>of(
+                new Object[]{"c1", 3L}, new Object[]{"c3", 2L}));
+
+        List<CategoryDto> list = service.listCategories();
+        assertEquals(3, list.size());
+        assertEquals(3L, list.get(0).bookCount());
+        assertEquals(0L, list.get(1).bookCount(), "聚合结果无行的分类补真实 0");
+        assertEquals(2L, list.get(2).bookCount());
+
+        verify(bookRepository, times(1)).countGroupByCategory();
+        verify(bookRepository, never()).countByCategory_Id(org.mockito.ArgumentMatchers.anyString());
+        verify(categoryRepository, times(1)).findAllByOrderByNameAsc();
+        verifyNoMoreInteractions(categoryRepository, bookRepository, reviewRepository);
+    }
+
+    private CategoryEntity category(String id, String name) {
+        CategoryEntity c = new CategoryEntity();
+        c.setId(id);
+        c.setName(name);
+        return c;
     }
 }

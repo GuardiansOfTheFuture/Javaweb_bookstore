@@ -126,6 +126,18 @@ public class AdminController {
         return ApiResponse.ok("分类已添加", category);
     }
 
+    /**
+     * 安全删除空分类（类级 @RequireAdmin 覆盖）：有书分类 409、不存在/空白 id 404，失败均在 service 抛出、不写审计；
+     * 成功返回被删分类信息（bookCount=0），并记一条 CATEGORY_DELETE 审计（摘要含分类名）。
+     */
+    @DeleteMapping("/categories/{id}")
+    public ApiResponse<CategoryDto> deleteCategory(@PathVariable String id) {
+        CategoryDto category = catalogService.deleteCategory(id);
+        auditService.record("CATEGORY_DELETE", "CATEGORY", category.id(),
+                "删除空分类「" + category.name() + "」");
+        return ApiResponse.ok("空分类已删除", category);
+    }
+
     @GetMapping("/books")
     public ApiResponse<PageResponse<BookDto>> listBooks(
             @RequestParam(defaultValue = "1") int page,

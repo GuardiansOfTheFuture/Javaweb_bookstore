@@ -42,6 +42,8 @@ const toast = useToastStore()
 const tab = ref<Tab>('books')
 const books = ref<Book[]>([])
 const categories = ref<Category[]>([])
+const deletingCategoryId = ref<string | null>(null)
+const emptyCategoryCount = computed(() => categories.value.filter(c => c.bookCount === 0).length)
 const orders = ref<Order[]>([])
 const faqs = ref<Faq[]>([])
 const stockAlerts = ref<StockAlert | null>(null)
@@ -624,6 +626,22 @@ async function saveCategory() {
     await loadAll()
   } catch (e) {
     fail(e, '添加分类失败')
+  }
+}
+
+/** 仅空分类入口可达；后端仍会在同事务内复查本数，有书并发变更时返回 409 人话并原样拒绝。 */
+async function removeEmptyCategory(category: Category) {
+  if (category.bookCount > 0 || deletingCategoryId.value !== null) return
+  if (!window.confirm(`确定删除空分类「${category.name}」吗？该分类当前 0 本书，删除后不可恢复。`)) return
+  deletingCategoryId.value = category.id
+  try {
+    await api.deleteCategory(category.id)
+    toast.show(`空分类「${category.name}」已删除`)
+    await loadAll()
+  } catch (e) {
+    fail(e, '删除空分类失败，请稍后重试')
+  } finally {
+    deletingCategoryId.value = null
   }
 }
 
@@ -1347,13 +1365,35 @@ async function confirmOrdersBatch() {
           </div>
           <button type="submit" class="btn-primary w-full">添加分类</button>
         </form>
-        <div class="lg:col-span-8 space-y-3">
-          <div v-for="c in categories" :key="c.id" class="card-surface px-5 py-4 flex items-center justify-between gap-4">
-            <div>
-              <p class="font-display font-semibold text-sm">{{ c.name }}</p>
-              <p class="text-xs text-muted mt-1">{{ c.description || '—' }}</p>
+        <div class="lg:col-span-8 space-y-3 min-w-0">
+          <!-- 汇总行：空分类为 0 时也是正常统计文案，不使用告警色 -->
+          <div class="px-1 pb-1">
+            <p class="text-sm text-ink">共 {{ categories.length }} 个分类，其中 {{ emptyCategoryCount }} 个空分类</p>
+            <p class="text-xs text-muted mt-1">空分类可安全清理；有书分类不可删除，需先移走或修改图书分类。</p>
+          </div>
+          <div v-for="c in categories" :key="c.id"
+            class="card-surface px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-display font-semibold text-sm break-words">{{ c.name }}</p>
+                <span class="rounded-full bg-mist text-secondary px-2.5 py-0.5 text-[11px] shrink-0">{{ c.bookCount }} 本书</span>
+                <span v-if="c.bookCount === 0"
+                  class="rounded-full bg-accent-soft text-accent-muted border border-accent-muted/30 px-2.5 py-0.5 text-[11px] shrink-0">空分类</span>
+              </div>
+              <p class="text-xs text-muted mt-1 break-words">{{ c.description || '—' }}</p>
+              <p v-if="c.bookCount === 0" class="text-[11px] text-muted mt-1.5">当前没有图书，可安全删除。</p>
             </div>
-            <span class="text-[10px] text-muted font-mono">{{ c.id }}</span>
+            <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+              <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
+              <!-- 有书分类直接不显示删除按钮；删除中禁用全部删除按钮防重复提交 -->
+              <button v-if="c.bookCount === 0" type="button"
+                class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                :disabled="deletingCategoryId !== null"
+                :aria-label="`删除空分类 ${c.name}`"
+                @click="removeEmptyCategory(c)">
+                {{ deletingCategoryId === c.id ? '删除中…' : '删除空分类' }}
+              </button>
+            </div>
           </div>
         </div>
       </div>

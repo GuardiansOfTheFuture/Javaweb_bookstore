@@ -259,6 +259,9 @@ export const api = {
   adminCategories: () => request<Category[]>('/admin/categories'),
   createCategory: (name: string, description: string) =>
     request<Category>('/admin/categories', { method: 'POST', ...jsonBody({ name, description }) }),
+  /** 安全删除空分类：成功返回被删分类（bookCount=0）；有书分类 409 / 不存在 404 由 request 抛后端人话 message。 */
+  deleteCategory: (id: string) =>
+    request<Category>(`/admin/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   createBook: (payload: BookPayload) =>
     request<Book>('/admin/books', { method: 'POST', ...jsonBody(payload) }),
   /** 后台图书批量导入：dryRun=true 只逐行校验不落库；false 好行入库坏行跳过；请求级 400 由 request 抛 ApiError(message)。 */
@@ -372,6 +375,7 @@ export function formatCurrency(value: number | null | undefined): string {
 /** 后台审计动作 → 人话中文标签；未知动作原样显示，保证以后新增动作不会白屏。 */
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CATEGORY_CREATE: '新增分类',
+  CATEGORY_DELETE: '删除分类',
   BOOK_CREATE: '新增图书',
   BOOK_IMPORT: '批量导入图书',
   BOOK_UPDATE: '修改图书',

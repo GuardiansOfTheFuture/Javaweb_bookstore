@@ -4,6 +4,7 @@ import com.bookstore.common.BookRatings;
 import com.bookstore.common.BusinessException;
 import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
+import com.bookstore.domain.CategoryEntity;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookQuery;
 import com.bookstore.dto.CategoryDto;
@@ -247,9 +248,20 @@ public class CatalogService {
         return dto.withRatingSummary(BookRatings.roundOneDecimal(average), count);
     }
 
+    /** 分类列表：分类按名升序不变，bookCount 由一次 GROUP BY 聚合回填，无书分类补 0，无 N+1。 */
     public List<CategoryDto> listCategories() {
-        return categoryRepository.findAllByOrderByNameAsc().stream()
-                .map(CategoryDto::from).toList();
+        List<CategoryEntity> categories = categoryRepository.findAllByOrderByNameAsc();
+        if (categories.isEmpty()) return List.of();
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : bookRepository.countGroupByCategory()) {
+            if (row != null && row[0] != null && row[1] != null) {
+                counts.put((String) row[0], ((Number) row[1]).longValue());
+            }
+        }
+        return categories.stream()
+                .map(category -> CategoryDto.from(category,
+                        counts.getOrDefault(category.getId(), 0L)))
+                .toList();
     }
 
     @Transactional
@@ -258,11 +270,38 @@ public class CatalogService {
         if (categoryRepository.findByName(trimmed).isPresent()) {
             throw BusinessException.conflict("该分类已存在");
         }
-        com.bookstore.domain.CategoryEntity entity = new com.bookstore.domain.CategoryEntity();
+        CategoryEntity entity = new CategoryEntity();
         entity.setId(UUID.randomUUID().toString());
         entity.setName(trimmed);
         entity.setDescription(description == null ? "" : description.trim());
-        return CategoryDto.from(categoryRepository.save(entity));
+        return CategoryDto.from(categoryRepository.save(entity), 0L);
+    }
+
+    /**
+     * 安全删除空分类（同事务复查 + 父行写锁防查删竞态）：
+     * 1) id 空白或分类不存在统一 404「分类不存在」；
+     * 2) 先对分类行加 PESSIMISTIC_WRITE 锁，再在同一事务内用 countByCategory_Id 复查真实本数
+     *    （口径同聚合的 category_id = 分类 id，NULL 分类图书不计入）；InnoDB 下并发插入引用本分类的图书
+     *    需取父行共享外键锁，会等本事务提交后才放行（届时分类已删则被外键拒绝），杜绝复查后并发塞书；
+     * 3) 有书（本数 &gt; 0）抛 409 人话并回滚/结束事务，绝不删除分类、不级联、不把图书 category 置空；
+     * 4) 确认为空才 delete 分类本身，由 JPA 按 FK 保护删除，审计由 Controller 在成功返回后记录。
+     */
+    @Transactional
+    public CategoryDto deleteCategory(String id) {
+        if (id == null || id.isBlank()) {
+            throw BusinessException.notFound("分类不存在");
+        }
+        String categoryId = id.trim();
+        CategoryEntity category = categoryRepository.findByIdForUpdate(categoryId)
+                .orElseThrow(() -> BusinessException.notFound("分类不存在"));
+        long bookCount = bookRepository.countByCategory_Id(categoryId);
+        if (bookCount > 0) {
+            throw BusinessException.conflict("分类「" + category.getName() + "」下还有 "
+                    + bookCount + " 本书，请先移走图书或修改图书分类后再删除");
+        }
+        CategoryDto deleted = CategoryDto.from(category, 0L);
+        categoryRepository.delete(category);
+        return deleted;
     }
 
 }

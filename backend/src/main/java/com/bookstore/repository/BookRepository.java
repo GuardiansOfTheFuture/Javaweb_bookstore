@@ -64,6 +64,14 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
     /** 相关推荐候选池：同分类（排除自身），按书名/id 稳定排序，Pageable 在数据库层限制条数。 */
     List<BookEntity> findByCategory_IdAndIdNotOrderByNameAscIdAsc(String categoryId, String id, Pageable pageable);
 
+    /** 分类图书数一次 GROUP BY 聚合：每行 [categoryId(String), count(Long)]；category_id 为 NULL 的图书不计入。 */
+    @Query("select b.category.id, count(b.id) from BookEntity b "
+            + "where b.category is not null group by b.category.id")
+    List<Object[]> countGroupByCategory();
+
+    /** 指定分类的真实图书本数（category_id 等值匹配，与上面聚合按 category.id 分组的口径一致）。 */
+    long countByCategory_Id(String categoryId);
+
     /** AI 聊天知识库零命中推荐候选：真实 book 行，有库存（stock > 0）优先，再按 id 升序，数据库层截断至多 3 本。 */
     @Query("select b from BookEntity b order by case when b.stock is not null and b.stock > 0 then 0 else 1 end asc, b.id asc")
     List<BookEntity> findChatRecommendCandidates(Pageable pageable);

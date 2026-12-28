@@ -9,6 +9,8 @@ export interface Category {
   id: string
   name: string
   description: string | null
+  /** 分类下真实图书本数（后端恒返回 long，无书为 0；未分类图书不计入任何分类） */
+  bookCount: number
 }
 
 export interface Book {
