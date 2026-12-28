@@ -1,30 +1,48 @@
 <script setup lang="ts">
 import { onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import AppFooter from '@/components/AppFooter.vue'
 import ChatWidget from '@/components/ChatWidget.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useFavoritesStore } from '@/stores/favorites'
+import { useNotificationsStore } from '@/stores/notifications'
 import { useToastStore } from '@/stores/toast'
 
 const auth = useAuthStore()
 const cart = useCartStore()
 const favorites = useFavoritesStore()
+const notifications = useNotificationsStore()
 const toast = useToastStore()
+const route = useRoute()
 
 onMounted(() => {
   auth.fetchMe()
   cart.refresh()
   favorites.refresh()
+  void notifications.refreshUnreadCount()
 })
 
-// 登录/注册拿到令牌后从后端拉取收藏；登出或 401 清会话时立即清空收藏状态。
+// 登录/注册拿到令牌后从后端拉取收藏与未读通知；登出或 401 清会话时立即清空两者。
 watch(
   () => auth.token,
   (token) => {
-    if (token) void favorites.refresh()
-    else favorites.clear()
+    if (token) {
+      void favorites.refresh()
+      void notifications.refreshUnreadCount()
+    } else {
+      favorites.clear()
+      notifications.clear()
+    }
+  },
+)
+
+// 仅监听路由 path（不含首页筛选 query 变化）切换轻量刷新未读数，无定时轮询。
+watch(
+  () => route.path,
+  () => {
+    if (auth.isAuthenticated) void notifications.refreshUnreadCount()
   },
 )
 </script>

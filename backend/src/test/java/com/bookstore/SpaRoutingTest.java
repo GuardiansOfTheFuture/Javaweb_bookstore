@@ -24,7 +24,7 @@ class SpaRoutingTest {
     void nestedSpaRoutesForwardToIndex() throws Exception {
         for (String path : new String[] {
                 "/books/demo-book-01", "/category/demo-cat-01", "/orders/demo-order-01",
-                "/favorites", "/cart"}) {
+                "/favorites", "/cart", "/notifications"}) {
             mvc.perform(get(path).accept(MediaType.TEXT_HTML))
                     .andExpect(status().isOk())
                     .andExpect(forwardedUrl("/index.html"));

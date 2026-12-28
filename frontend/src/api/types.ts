@@ -267,6 +267,21 @@ export interface ReviewPayload {
   content: string
 }
 
+/** 站内通知类型：与后端 user_notification.type 一致。 */
+export type NotificationType = 'ORDER_CREATED' | 'ORDER_SHIPPED' | 'ORDER_COMPLETED' | 'ORDER_CANCELLED'
+
+/** 本人通知行：不含 userId（归属只由后端登录会话决定）；relatedOrderId 可空。 */
+export interface Notification {
+  id: string
+  type: NotificationType | string
+  title: string
+  content: string
+  relatedOrderId: string | null
+  isRead: boolean
+  createdAt: string
+  readAt: string | null
+}
+
 /** 后台操作审计日志（只读）：targetId 可空，如封面上传无对象 id。 */
 export interface AdminAuditLog {
   id: string

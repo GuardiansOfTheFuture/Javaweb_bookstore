@@ -4,6 +4,7 @@ import com.bookstore.common.BusinessException;
 import com.bookstore.common.Money;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.OrderEntity;
+import com.bookstore.domain.NotificationType;
 import com.bookstore.domain.OrderItemEntity;
 import com.bookstore.domain.OrderStatus;
 import com.bookstore.domain.UserEntity;
@@ -19,25 +20,41 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrderService {
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final CartService cartService;
     private final BookRepository bookRepository;
     private final UserRepository userRepository;
+    /** 站内通知发送器：独立事务 + 失败只 warn，绝不回滚订单主流程；旧单测 5 参构造时为 null。 */
+    private final NotificationService notificationService;
 
+    /** 兼容既有纯 Mockito 单测的 5 参构造（不发送通知，测试不依赖通知副作用）。 */
     public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
                         CartService cartService, BookRepository bookRepository,
                         UserRepository userRepository) {
+        this(orderRepository, orderItemRepository, cartService, bookRepository, userRepository, null);
+    }
+
+    @Autowired
+    public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
+                        CartService cartService, BookRepository bookRepository,
+                        UserRepository userRepository, NotificationService notificationService) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.cartService = cartService;
         this.bookRepository = bookRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     /** 旧下单入口（不指定收货地址）：保持原有调用方与测试不变，snapshot 为 null。 */
@@ -103,6 +120,8 @@ public class OrderService {
         orderRepository.save(order);
         orderItemRepository.saveAll(items);
         cartService.clear(cartToken);
+        // 只有下单真正成功落库才产生 ORDER_CREATED（库存不足/参数异常在前面已抛出，不会走到这里）
+        notifyOrderEvent(user.getId(), NotificationType.ORDER_CREATED, order.getId());
         return toDto(order, items);
     }
 
@@ -175,6 +194,8 @@ public class OrderService {
         }
         OrderEntity fresh = orderRepository.findById(orderId)
                 .orElseThrow(() -> BusinessException.notFound("订单不存在"));
+        // 仅 shipIfPending 命中 1 行（真正 PENDING→SHIPPED）才通知；上面已 SHIPPED 幂等返回不发
+        notifyOrderEvent(fresh.getUserId(), NotificationType.ORDER_SHIPPED, orderId);
         return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
     }
 
@@ -215,6 +236,8 @@ public class OrderService {
         }
         OrderEntity fresh = orderRepository.findById(orderId)
                 .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+        // 仅 cancelIfPending 命中 1 行（真正 PENDING→CANCELLED）且库存回补完成才通知；重复取消在上面已幂等返回
+        notifyOrderEvent(fresh.getUserId(), NotificationType.ORDER_CANCELLED, orderId);
         return toDto(fresh, items);
     }
 
@@ -240,7 +263,22 @@ public class OrderService {
         }
         OrderEntity fresh = orderRepository.findById(orderId)
                 .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+        // 仅 completeIfShipped 命中 1 行（真正 SHIPPED→COMPLETED）才通知；已 COMPLETED 幂等返回在上面已返回
+        notifyOrderEvent(fresh.getUserId(), NotificationType.ORDER_COMPLETED, orderId);
         return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+    }
+
+    /** 通知发送双保险：NotificationService 内部已吞异常打 warn，这里再兜一层（含单测 5 参构造 null）。 */
+    private void notifyOrderEvent(String userId, NotificationType type, String orderId) {
+        if (notificationService == null) {
+            return;
+        }
+        try {
+            notificationService.sendOrderNotification(userId, type, orderId);
+        } catch (Exception e) {
+            log.warn("订单状态通知发送异常（不影响订单结果）：type={}, orderId={}, error={}",
+                    type, orderId, e.toString());
+        }
     }
 
     private static final String OWNERSHIP_MESSAGE = "订单不存在或不属于你，请核对订单号";

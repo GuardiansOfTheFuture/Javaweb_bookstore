@@ -11,6 +11,7 @@ const routes = [
   { path: '/account', name: 'account', component: () => import('@/views/AccountView.vue'), meta: { title: '账号设置 · 纸间', requiresAuth: true } },
   { path: '/favorites', name: 'favorites', component: () => import('@/views/FavoritesView.vue'), meta: { title: '我的收藏 · 纸间', requiresAuth: true } },
   { path: '/addresses', name: 'addresses', component: () => import('@/views/AddressesView.vue'), meta: { title: '收货地址 · 纸间', requiresAuth: true } },
+  { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { title: '消息通知 · 纸间', requiresAuth: true } },
   { path: '/orders', name: 'orders', component: () => import('@/views/OrdersView.vue'), meta: { title: '我的订单 · 纸间' } },
   { path: '/orders/:id', name: 'order-detail', component: () => import('@/views/OrderDetailView.vue'), meta: { title: '订单明细 · 纸间' } },
   { path: '/admin', name: 'admin', component: () => import('@/views/AdminView.vue'), meta: { title: '运营台 · 纸间' } },

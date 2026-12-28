@@ -24,6 +24,8 @@
 -- 2026-12-28 orders 新增 status（PENDING/SHIPPED/COMPLETED/CANCELLED）与 shipped_at / completed_at / cancelled_at，
 -- state 布尔列保留并同步（SHIPPED/COMPLETED=true，PENDING/CANCELLED=false）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-order-status.sql。
+-- 2026-12-28 新增第 14 张表 user_notification（站内通知：订单状态变更自动通知、未读徽标、标记已读）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-notifications.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -219,4 +221,24 @@ create table if not exists user_address
     created_at datetime not null,
     updated_at datetime not null,
     key user_address_user_id_idx (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 站内通知（第 14 张表）：user_id 与 related_order_id 均为软引用（不建外键），
+-- 与 user_favorite.user_id / admin_audit_log.target_id 一致：删订单/用户不被外键阻塞，
+-- 独立事务写通知也不引用外层未提交的 orders 行。联合索引 (user_id, is_read, created_at)
+-- 同时支撑「本人未读计数 / unreadOnly 筛选」与「本人通知按创建时间倒序分页」。
+-- type 取值：ORDER_CREATED / ORDER_SHIPPED / ORDER_COMPLETED / ORDER_CANCELLED（varchar(30) 足够）。
+-- 演示数据不灌任何假通知行：空通知列表与 0 未读是真实空状态，只由真实订单事件产生行。
+create table if not exists user_notification
+(
+    id varchar(40) not null primary key,
+    user_id varchar(40) not null,
+    type varchar(30) not null,
+    title varchar(100) not null,
+    content varchar(500) not null,
+    related_order_id varchar(40) null,
+    is_read boolean not null default false,
+    created_at datetime not null,
+    read_at datetime null,
+    key user_notification_user_unread_created_idx (user_id, is_read, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

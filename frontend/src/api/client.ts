@@ -16,6 +16,7 @@ import type {
   FaqPayload,
   Favorite,
   KbSearchResult,
+  Notification,
   Order,
   OrderStatus,
   PageResponse,
@@ -155,6 +156,21 @@ export const api = {
   /** 确认收货：仅本人 SHIPPED 订单转为 COMPLETED；已 COMPLETED 幂等返回。 */
   confirmReceipt: (id: string) =>
     request<Order>(`/orders/${encodeURIComponent(id)}/confirm-receipt`, { method: 'POST' }),
+
+  /** 站内通知（全部需登录；目标用户只从后端会话取，不传 userId）。 */
+  notifications: (params: { page?: number; size?: number; unreadOnly?: boolean } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.page) sp.set('page', String(params.page))
+    if (params.size) sp.set('size', String(params.size))
+    if (params.unreadOnly) sp.set('unreadOnly', 'true')
+    const query = sp.toString()
+    return request<PageResponse<Notification>>(`/notifications${query ? `?${query}` : ''}`)
+  },
+  notificationUnreadCount: () => request<{ count: number }>('/notifications/unread-count'),
+  markNotificationRead: (id: string) =>
+    request<Notification>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () =>
+    request<{ marked: number }>('/notifications/read-all', { method: 'POST' }),
 
   kbSearch: (q: string, limit = 5) =>
     request<KbSearchResult>(`/kb/search?q=${encodeURIComponent(q)}&limit=${limit}`),

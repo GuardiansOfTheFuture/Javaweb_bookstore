@@ -1,0 +1,165 @@
+package com.bookstore.service;
+
+import com.bookstore.common.BusinessException;
+import com.bookstore.common.PageResponse;
+import com.bookstore.domain.NotificationType;
+import com.bookstore.domain.UserNotificationEntity;
+import com.bookstore.dto.NotificationDto;
+import com.bookstore.repository.UserNotificationRepository;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 站内通知中心：订单状态流转自动通知 + 本人分页/未读筛选/标记已读。
+ * 通知接收人 userId 只由调用方从订单归属或登录会话传入；按 id 操作只用 findByIdAndUserId，
+ * 他人通知与不存在统一 404「通知不存在或不属于你，请核对通知」，不泄露存在性。
+ */
+@Service
+public class NotificationService {
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private static final int MAX_SIZE = 100;
+    private static final String NOT_FOUND_MESSAGE = "通知不存在或不属于你，请核对通知";
+
+    private final UserNotificationRepository repository;
+    /** 通知写入使用独立事务（同 AdminAuditService），失败只 warn 不拖垮订单主流程。 */
+    private final TransactionTemplate notifyTransactionTemplate;
+
+    public NotificationService(UserNotificationRepository repository,
+                               PlatformTransactionManager transactionManager) {
+        this.repository = repository;
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.notifyTransactionTemplate = template;
+    }
+
+    /**
+     * 订单事件通知写入（仅由 OrderService 在真正发生下单/流转的分支调用）。
+     *
+     * 取舍（与 admin_audit_log 一致）：
+     * 1) 用 REQUIRES_NEW 的独立 TransactionTemplate 写入：通知行与订单状态机解耦，通知表故障
+     *    （如缺表、写入异常）不会让已扣库存/已流转的订单主事务回滚；
+     * 2) user_id 与 related_order_id 均为软引用（无外键），内层事务只插 user_notification 一张表，
+     *    不需要引用或锁定外层事务尚未提交的 orders 行，避免内外事务相互等锁；
+     * 3) 整个 TransactionTemplate.execute（含提交）包在 try/catch (Exception) 内，任何异常只打 warn；
+     * 4) 代价：独立事务先于外层提交，极端情况下若外层在通知提交后再回滚，可能残留一条对应通知
+     *    （当前 OrderService 中通知均在所有库存/状态写入完成后的最后一步发送，且外层此后仅做内存 DTO 组装）。
+     */
+    public void sendOrderNotification(String userId, NotificationType type, String orderId) {
+        if (userId == null || userId.isBlank() || type == null) {
+            log.warn("站内通知跳过：接收人或类型为空（type={}, orderId={}）", type, orderId);
+            return;
+        }
+        try {
+            UserNotificationEntity entity = new UserNotificationEntity();
+            entity.setId(UUID.randomUUID().toString());
+            entity.setUserId(userId);
+            entity.setType(type.name());
+            entity.setTitle(type.title());
+            entity.setContent(buildContent(type, orderId));
+            entity.setRelatedOrderId(orderId);
+            entity.setIsRead(false);
+            entity.setCreatedAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+            entity.setReadAt(null);
+            notifyTransactionTemplate.execute(status -> {
+                repository.save(entity);
+                return null;
+            });
+        } catch (Exception e) {
+            log.warn("站内通知写入失败（不影响已完成的订单操作）：type={}, orderId={}, error={}",
+                    type, orderId, e.toString());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<NotificationDto> listMine(String userId, String pageRaw, String sizeRaw, boolean unreadOnly) {
+        int page = parsePage(pageRaw);
+        int size = parseSize(sizeRaw);
+        PageRequest pageable = PageRequest.of(page - 1, size,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        Page<UserNotificationEntity> result = unreadOnly
+                ? repository.findByUserIdAndIsRead(userId, false, pageable)
+                : repository.findByUserId(userId, pageable);
+        return PageResponse.of(result.getContent().stream().map(NotificationDto::from).toList(),
+                page, size, result.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public long unreadCount(String userId) {
+        return repository.countByUserIdAndIsRead(userId, false);
+    }
+
+    /** 标记单条已读：幂等，已读时原样返回且不修改首次 read_at。他人/不存在 404。 */
+    @Transactional
+    public NotificationDto markRead(String userId, String id) {
+        UserNotificationEntity row = repository.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> BusinessException.notFound(NOT_FOUND_MESSAGE));
+        if (!Boolean.TRUE.equals(row.getIsRead())) {
+            row.setIsRead(true);
+            row.setReadAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+            repository.save(row);
+        }
+        return NotificationDto.from(row);
+    }
+
+    /** 全部标记已读：只更新当前未读行，返回本次真正标记的条数。 */
+    @Transactional
+    public long markAllRead(String userId) {
+        return repository.markAllUnreadAsRead(userId,
+                LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+    }
+
+    private static String buildContent(NotificationType type, String orderId) {
+        String code = shortCode(orderId);
+        return switch (type) {
+            case ORDER_CREATED -> "订单号短码 #" + code + "：你的订单已提交成功，当前状态为「待发货」，店主发货后会再通知你。";
+            case ORDER_SHIPPED -> "订单号短码 #" + code + "：你的订单已由店主发货，当前状态为「已发货」，收到图书后可在订单详情确认收货。";
+            case ORDER_COMPLETED -> "订单号短码 #" + code + "：你已确认收货，当前状态为「已完成」，感谢惠顾，欢迎再次光临。";
+            case ORDER_CANCELLED -> "订单号短码 #" + code + "：订单已取消，库存已回补，当前状态为「已取消」。";
+        };
+    }
+
+    /** 订单号短码：取 UUID 前 8 位并转大写（不足 8 位原样使用）。 */
+    public static String shortCode(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            return "UNKNOWN";
+        }
+        String trimmed = orderId.trim();
+        String shortId = trimmed.length() <= 8 ? trimmed : trimmed.substring(0, 8);
+        return shortId.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private static int parsePage(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("页码必须是大于等于 1 的整数，请检查后重试");
+        }
+    }
+
+    private static int parseSize(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1 || value > MAX_SIZE) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("每页条数必须是 1 到 100 之间的整数，请检查后重试");
+        }
+    }
+}
