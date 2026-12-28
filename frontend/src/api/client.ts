@@ -19,6 +19,7 @@ import type {
   Faq,
   FaqPayload,
   Favorite,
+  HotKeyword,
   KbSearchResult,
   Notification,
   Order,
@@ -127,6 +128,9 @@ export const api = {
   /** 公开搜索联想：q 为 trim 后非空关键词；limit 合法 1~10（后端默认 8），固定路径不与 /books/{id} 冲突。 */
   suggestBooks: (q: string, limit = 8) =>
     request<BookSuggestion[]>(`/books/suggest?q=${encodeURIComponent(q)}&limit=${encodeURIComponent(String(limit))}`),
+  /** 公开热门搜索：近 7 天真实聚合，默认 Top 8；无数据返回 []，不塞默认词。 */
+  hotKeywords: (limit?: number) =>
+    request<HotKeyword[]>(limit === undefined ? '/books/hot-keywords' : `/books/hot-keywords?limit=${encodeURIComponent(String(limit))}`),
   /** 公开相关推荐：limit 默认 6（后端合法 1~12）；无评价书 averageRating 仍为 null。 */
   relatedBooks: (id: string, limit = 6) =>
     request<RelatedBook[]>(`/books/${encodeURIComponent(id)}/related?limit=${encodeURIComponent(String(limit))}`),

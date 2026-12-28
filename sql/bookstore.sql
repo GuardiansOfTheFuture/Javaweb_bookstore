@@ -29,6 +29,8 @@
 -- 2026-12-28 orders 新增可空 idempotency_key varchar(64)（下单幂等键）及 (user_id, idempotency_key) 唯一约束，
 -- 多行 NULL 在 MySQL/InnoDB 唯一索引下互不冲突，不带键旧下单行为完全不变；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-order-idempotency.sql。
+-- 2026-12-28 新增第 15 张表 search_log（搜索日志：只存规范化关键词/结果数/时间，不存任何个人信息）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-search-log.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -246,4 +248,17 @@ create table if not exists user_notification
     created_at datetime not null,
     read_at datetime null,
     key user_notification_user_unread_created_idx (user_id, is_read, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 搜索日志（第 15 张表）：只存规范化关键词 / 本次搜索总结果数 / 搜索时间。
+-- 绝不存 user_id、IP、User-Agent、session、referer 等任何个人信息，表里根本没有这些列。
+-- (keyword, created_at) 联合索引同时支撑 60 秒去重预查与按词分组统计；无外键、只追加。
+-- 演示数据不灌任何假搜索日志：空表 = 没人搜过，是真实空状态，热门词只由真实搜索产生。
+create table if not exists search_log
+(
+    id varchar(64) not null primary key,
+    keyword varchar(50) not null,
+    result_count int not null,
+    created_at datetime not null,
+    key search_log_keyword_created_at_idx (keyword, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

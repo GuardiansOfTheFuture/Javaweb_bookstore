@@ -50,6 +50,12 @@ export interface BookSuggestion {
   matchType: BookSuggestMatchType
 }
 
+/** GET /api/books/hot-keywords 单项：规范化关键词与近 7 天真实搜索次数（无数据时接口返回 []）。 */
+export interface HotKeyword {
+  keyword: string
+  count: number
+}
+
 export interface PageResponse<T> {
   items: T[]
   page: number

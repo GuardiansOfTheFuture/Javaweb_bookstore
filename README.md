@@ -51,7 +51,7 @@ Javaweb_bookstore/
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   ├── bookstore.sql              # MySQL 8 建库建表（14 张表 + orders 收货快照三列与 idempotency_key，生产结构基准）
+│   ├── bookstore.sql              # MySQL 8 建库建表（15 张表 + orders 收货快照三列与 idempotency_key，生产结构基准）
 │   ├── migration-2026-12-28-stock-cart.sql  # 旧库幂等迁移（book.stock + cart_item）
 │   ├── migration-2026-12-28-session-faq.sql # 旧库幂等迁移（auth_session + faq）
 │   ├── migration-2026-12-28-admin-audit.sql # 旧库幂等迁移（admin_audit_log，第 9 张表）
@@ -62,6 +62,7 @@ Javaweb_bookstore/
 │   ├── migration-2026-12-28-order-status.sql # 旧库幂等迁移（orders status + 三个流转时间戳，回填并同步 state）
 │   ├── migration-2026-12-28-notifications.sql # 旧库幂等迁移（user_notification，第 14 张表）
 │   ├── migration-2026-12-28-order-idempotency.sql # 旧库幂等迁移（orders.idempotency_key + (user_id, idempotency_key) 唯一约束）
+│   ├── migration-2026-12-28-search-log.sql # 旧库幂等迁移（search_log 搜索日志，第 15 张表，不存个人信息）
 │   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ；不含假地址/假通知）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
@@ -93,7 +94,7 @@ Javaweb_bookstore/
 
 ### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-- 库表共 14 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、收货地址簿 `user_address`、站内通知 `user_notification`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`），JPA 实体映射 + 动态查询即可，无需维护 Mapper XML；仅列表排序用到一条 `LEFT JOIN` 聚合子查询的原生 SQL（`BookSearchCustomImpl`，见「列表排序与筛选（数据库层）」），目的是让 `ORDER BY` 与分页都在数据库层完成且 H2/MySQL 通用。
+- 库表共 15 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、收货地址簿 `user_address`、站内通知 `user_notification`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`、搜索日志 `search_log`），JPA 实体映射 + 动态查询即可，无需维护 Mapper XML；仅列表排序用到一条 `LEFT JOIN` 聚合子查询的原生 SQL（`BookSearchCustomImpl`，见「列表排序与筛选（数据库层）」），目的是让 `ORDER BY` 与分页都在数据库层完成且 H2/MySQL 通用。
 - 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
 - 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
@@ -159,6 +160,8 @@ mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-status.sql
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-notifications.sql
 # 已有旧库（无 orders.idempotency_key / 下单唯一约束）：执行幂等迁移脚本，可重复执行不报错
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-idempotency.sql
+# 已有旧库（无 search_log 搜索日志表）：执行幂等迁移脚本，可重复执行不报错
+mysql -u <用户> -p bookstore < sql/migration-2026-12-28-search-log.sql
 
 # 2. 配置环境变量（切勿写入仓库）
 export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
@@ -212,6 +215,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | --- | --- | --- | --- |
 | GET | `/api/books?page=1&size=9&categoryId=&q=&sort=&inStockOnly=&minPrice=&maxPrice=` | 公开 | 书目分页/分类/关键词 + **排序与筛选**（详见下方「列表排序与筛选（数据库层）」）：`sort` 可选 `name`（默认，书名升序）/`priceAsc`/`priceDesc`/`ratingDesc`/`reviewCountDesc`，`inStockOnly=true` 只留 `stock>0`（null 未知与 0 缺货都排除），`minPrice`/`maxPrice` 为含边界的价格区间；全部可选，不传时行为与旧版完全一致；**非法 sort、负价格、非有限数字、`minPrice > maxPrice` 均返回 400 人话提示说明可选值/原因**，不静默忽略、不 500。返回 `stock`：null 未知 / 0 缺货 / >0 在售库存；每项另带真实 `averageRating`（一位小数，无评价为 null、不编造 0 分）与 `reviewCount`（无评价为 0），由一次 `GROUP BY` 批量汇总，无 N+1 |
 | GET | `/api/books/suggest?q=&limit=8` | 公开 | **搜索联想建议**（固定路径 `/books/suggest` 精确匹配优先于 `/books/{id}`，不会被当成图书 id）：`q` 缺失或 trim 后为空返回 **200 `data:[]`**（不查库、绝不全表返回）；**q 超 50 字符选定返回 400 人话**（不静默截断、不 500）。`limit` 可选默认 **8**，合法 **1~10** 整数，`0`/负数/超 10/空串/非数字/小数均 **400 人话**。匹配为**书名包含 q 或作者包含 q**（`lower` + `like`，英文大小写不敏感、中文按子串；只匹配书名/作者，不匹配简介）。排序与条数上限在**同一条数据库 JPQL 查询**内先 `ORDER BY` 再由 `PageRequest` `LIMIT` 截断，不全表拉回内存：**书名以 q 开头优先（0）→ 书名包含其次（1）→ 仅作者命中最后（2）→ 同档 `name asc, id asc` 稳定排序**。LIKE 模式沿用 `escapeLike`（`!`→`!!`、`%`→`!%`、`_`→`!_`）并配 `escape '!'`，`%` / `_` 仅按字面匹配；反斜杠 `\` 在显式 `escape '!'` 下不是转义符，也按普通字符字面匹配。每项只返回精简字段 `id`、`name`、`author`、`categoryName`、`price`、`imageUrl`（值取自现有 `book.image` 封面标识，前端经 `coverUrl` 转 `/api/images/...`）与 `matchType`（枚举仅 `TITLE`=书名命中，含书名与作者同时命中；`AUTHOR`=仅作者命中），**不含评分、库存字段**。前端 `AppNav` 桌面与移动搜索框共用 250ms 防抖联想：封面小图/书名/作者/价格/命中标签下拉展示，上下键选择、Enter 直达 `/books/{id}` 并清空收起、Esc/点击外部关闭，空输入不请求、无结果显示「没有找到相关图书」、失败静默收起不阻塞原回车搜索，请求序号防旧结果覆盖新输入 |
+| GET | `/api/books/hot-keywords?limit=8` | 公开 | **热门搜索词（近 7 天真实聚合）**：固定路径字面量优先于 `/books/{id}`（不被当成图书 id），无需登录，`ApiResponse` 包装 `[{ keyword, count }]`；窗口 `created_at >= now - 7天`（按注入 `Clock`），按规范化关键词分组计数，排序 **count 降序 → 最近一次搜索时间降序 → keyword 升序**，默认 Top 8；`limit` 采用**钳制 + 默认回退（不 400）**：越界数值钳制到 1~20，非整数/空白回退 8。无数据返回 `[]` 绝不塞默认词。记录侧仅在 `GET /api/books` 带非空 `q` 且 `page=1` 时记一次（`result_count` 取 `totalElements`），60 秒内同词去重，只存词/结果数/时间不存任何个人信息，失败隔离不影响搜索（详见下方「热门搜索词契约」） |
 | GET | `/api/books/{id}` | 公开 | 书目详情（含真实 `stock` 与同口径 `averageRating` / `reviewCount`） |
 | GET | `/api/books/{id}/related?limit=6` | 公开 | **相关推荐**：排除本书自身，候选在数据库层分三池各取上限 50 条（同作者池、同分类池、按真实平均分预排序的补齐热门池）合并去重（≤150 条，绝不全表拉回），排序为**同作者优先 → 同分类其次 → 补齐最后，组内再按真实平均分降序（无评价 `averageRating=null` 排有分之后，绝不编造 0 分）→ 评价数降序 → 书名/id 升序**。每项含 `BookDto` 全部现有字段（`averageRating` 一位小数或 null、`reviewCount`、`stock` 等）外加 `reason`，取值仅 `SAME_AUTHOR`（同作者，含同作者且同分类）/ `SAME_CATEGORY`（非同一作者但同分类）/ `POPULAR`（其他分类补齐项，如实标注不冒充同分类）。`limit` 可选默认 6，合法 1~12 整数；`0`、负数、超 12、非数字/小数/空串均 **400 人话**（提示含 `limit`），不 500；图书不存在 **404**「这本书不存在或已下架」（与详情同口径，无需登录）。评分复用一次 `aggregateByBookIds` `GROUP BY` 批量汇总，无 N+1 |
 | GET | `/api/categories` | 公开 | 分类列表 |
@@ -305,7 +309,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **全站时间时区统一（Asia/Shanghai 契约）**：后端统一注入 `TimeConfig` 的 `Clock`（`bookstore.time-zone` / `BOOKSTORE_TIME_ZONE`，默认 `Asia/Shanghai`，非法时区启动即报错），业务 `LocalDateTime` 落库与 JSON 裸时间一律为上海墙钟（DTO 类型与表结构不变，无存量迁移）；前端集中在 `api/client.ts` 用 `parseBookstoreDate` / `formatDateTime` / `formatDate` 按上海时区解析与显示，通知相对时间基于解析后的绝对时刻计算，不受服务器或浏览器所在时区影响（详见下方「全站时间时区契约」）
 - [x] **后台数据概览（真实聚合）**：新增只读 `GET /api/admin/overview`（沿用类级 `@RequireAdmin` 与 `ApiResponse`，不改表结构、不加依赖）与运营台顶部「数据概览」区（今日/累计订单与营收、图书数、用户数 6 张指标卡，四态状态计数与占比条，纯 CSS 近 7 日订单/营收切换柱状图，热销 Top5 点击书名直达图书详情，缺货/低库存/库存未知三卡点击跳库存预警）。全部数字来自真实 `orders` / `orderitem` / `book` / `user` 聚合，空数据如实显示 0 与「暂无订单数据」，概览接口失败只在概览区提示不拖垮后台（详见下方「后台数据概览契约（真实聚合）」）
 - [x] **后台图书批量导入（逐行校验 / dry-run 预检）**：`POST /api/admin/books/import` 一次提交 1~200 行图书，service 逐行手工校验（name/author 非空 ≤100 字、price >0 有限数、description ≤255、image ≤100、stock 可空或 ≥0 整数、`categoryId` 优先于精确匹配的 `categoryName`、库中已有书名跳过、同批后行重名注明与第几行重复），`books` 缺失/空/超 200 行才整批 400；好行在各自 `REQUIRES_NEW` 独立事务内入库（部分成功不回滚），`dryRun=true` 只校验不落库；运营台「图书管理」新增批量导入 CSV 区（表头 `name,author,price,categoryName,stock,description,image`、双引号含逗号字段解析、解析错误明确报行号并阻止提交、先校验/确认导入双按钮、结果报告与自动刷新图书/概览），不改表结构无需新迁移（详见下方「后台图书批量导入契约（逐行校验 / dry-run）」）
-- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行**）、CI、README
+- [x] **热门搜索词（近 7 天真实聚合）**：新增第 15 张表 `search_log`（只存规范化关键词/结果数/时间，不存任何个人信息）与公开 `GET /api/books/hot-keywords?limit=`（近 7 天真实计数、默认 Top 8、count 降序/最近时间降序/词升序、无数据返回 `[]`）；仅在 `GET /api/books` 非空 `q` 且 `page=1` 记录、60 秒去重、独立事务与双层 try/catch 失败隔离；首页三处互斥搜索区复用小组件 `HotSearchKeywords.vue` 展示「热门搜索」胶囊行，点击跳现有 `?q=` 搜索，无数据/失败整区静默隐藏不编造（详见下方「热门搜索词契约」）
+- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行、不含假搜索日志行**）、CI、README
 
 ### 首页轮播与板块数据口径
 
@@ -381,6 +386,17 @@ java -jar target/bookstore-backend-1.0.0.jar
   - **解析失败处理口径（选定「明确提示并阻止提交」）**：数据行列数与表头不一致、双引号未闭合、表头缺少必需列（`name`/`author`/`price` 与 `categoryName`/`categoryId`），或解析后数据行为 0 行、超过 200 行时，在导入区列出错误明细（标注「CSV 第 N 行（含表头）」）并**阻止提交、不发出请求**，绝不静默丢行。提交后结果区标注「结果行号不含 CSV 表头，从 1 起」，与后端 `index` 口径一致。
   - 两个操作按钮：「先校验（不导入）」传 `dryRun=true`、「确认导入」传 `dryRun=false`；请求期间两个按钮同时禁用防重复提交。结果区顶部显示成功/失败汇总与「预检报告（未落库）/正式导入报告」标识，下方逐行展示行号、成功/跳过徽标、回显书名与 message；正式导入 `successCount > 0` 后复用 `loadAll()` 自动刷新图书列表、低库存与后台数据概览。示例 CSV 中的书名均为明确标注的占位示例（非真实图书），分类名占位需店主替换为现有分类名后才可导入。
 
+### 热门搜索词契约（近 7 天真实聚合与隐私口径）
+
+- **表结构与隐私红线（第 15 张表 `search_log`）**：列为 `id varchar(64)`（UUID 字符串主键）、`keyword varchar(50) NOT NULL`、`result_count int NOT NULL`、`created_at datetime NOT NULL`，联合索引 `search_log_keyword_created_at_idx (keyword, created_at)`。**只存规范化关键词、本次结果总数、搜索时间，绝不存 user_id、IP、User-Agent、session、referer 等任何个人信息——表里根本没有这些列**。`created_at` 取注入 `Clock` 的 `LocalDateTime.now(clock).truncatedTo(MICROS)`（默认 `Asia/Shanghai` 墙钟，与全站时区契约一致），不用裸 `LocalDateTime.now()`。SQL 迁移脚本 `sql/migration-2026-12-28-search-log.sql` 为 MySQL 8 `CREATE TABLE IF NOT EXISTS` 幂等建表，`sql/bookstore.sql` 已同步；生产 `ddl-auto: none` 需执行迁移脚本，**H2 测试/演示靠 JPA `ddl-auto: create-drop` 自动建表**。`demo-seed.sql` 与 H2 `data.sql` 均**不灌假搜索日志**：空表 = 没人搜过，是真实空状态。
+- **关键词规范化**：`strip()` 去首尾空白 → `replaceAll("\\s+", " ")` 合并连续空白为单个空格 → `toLowerCase(Locale.ROOT)` 英文字母转小写；规范化后为空不记；超过 50 字**截断到 50 字再记**（仅日志关键词截断，搜索本身不因此报错或改变，`result_count` 仍是原始 q 本次搜索的真实总结果数）。聚合与展示都用规范化后的词。
+- **记录时机与可接受口径**：由 `CatalogController.listBooks` 在 `catalogService.listBooks` 成功返回后，仅当原始参数 **`page == 1` 且 `q` trim 后非空**时调用 `searchLogService.recordSearch(q, response.totalElements())`。`page≥2` 翻页不记（`page<=0` 也不记）；空 `q`/无 `q`/纯空白 `q` 不记；搜索联想 `GET /api/books/suggest` **绝不记**（打字过程不算搜索）。**如实口径**：同一搜索里改排序/筛选也会带 `q`+`page=1` 发请求，靠下面的 60 秒去重挡住即时重复；**超过 60 秒后再次搜同词算一次新搜索**，这是明确接受的口径。
+- **60 秒防刷去重**：落库前在同一事务内查询 `existsByKeywordAndCreatedAtAfter(keyword, now - 60秒)`（命中 `(keyword, created_at)` 索引的轻量 `exists` 查询），已存在则跳过，否则插入。**局限**：只靠落库前预查，未加分布式锁或关键词时间桶唯一约束，并发竞态下两个请求同时查不到时极端情况可能多记一条——作为防即时重复的去重口径可接受，不为此上重型锁。
+- **失败隔离（绝不毒化搜索事务、绝不让搜索失败）**：`SearchLogService.recordSearch` 使用独立 `TransactionTemplate`（`PROPAGATION_REQUIRES_NEW`，与 `NotificationService`/`AdminAuditService` 同款取舍）执行去重查询与插入，并把整个 `executeWithoutResult` 包在 `try/catch (Exception)` 内只 `log.warn`；调用点又在搜索的只读事务已结束后（Controller 层非事务方法中），且 Controller 调用处再包一层 `try/catch (Exception)` 双保险。因此 `search_log` 缺表、预查/写入异常、甚至 `SearchLogService` bean 自身意外抛异常，搜索接口仍照常 200 返回搜索结果。
+- **聚合接口契约 `GET /api/books/hot-keywords`**：公开无需登录，统一 `ApiResponse` 包装，`data` 为 `[{ "keyword": "...", "count": n }]`（`HotKeywordDto` record，仅这两个字段，`count` 为近 7 天该词被记录的真实次数）。固定路径字面量由 Spring MVC 精确匹配优先于 `/books/{id}`（测试专门建了 `id="hot-keywords"` 的书验证不被吞掉，原 `/books/{id}` 详情不受影响）。窗口条件 `created_at >= now - 7天`（按注入 `Clock`）；按 `keyword` 分组，JPQL 内完成 **`count(s) desc, max(s.createdAt) desc, s.keyword asc`** 排序并用 `PageRequest` 截断（数据库层完成，不全表拉回）。默认 Top 8；**`limit` 选定「数值越界钳制到 1~20 + 非整数/空白回退默认 8」口径（不返回 400）**：如 `limit=0`→1、`limit=-5`→1、`limit=50`→20，`limit=abc`/`limit=1.5`/`limit=`→8，不传→8。无数据（含窗口内无数据）返回空数组 `[]`，绝不塞默认词/演示词。
+- **前端热门词区构成与交互**：新增 `api/types.ts` 的 `HotKeyword` 类型与 `api/client.ts` 的 `api.hotKeywords(limit?)`，新建无依赖小组件 `components/HotSearchKeywords.vue`。在 `HomeView.vue` 的三处搜索框下方复用：①轮播为空时的静态 Hero 回退搜索框下、②轮播在架时的常驻紧凑搜索卡内（①②由 `heroSlides.length` 互斥，②始终位于 `!isFiltering` 分支内）、③筛选视图顶部紧凑搜索卡内（`v-else`，与前两者严格互斥）——**任何时刻页面只挂载并渲染一份**，不会同时出现两份。样式沿用墨石冷灰令牌（小字标签 `text-muted`「热门搜索」+ `rounded-full border-line bg-surface text-secondary hover:bg-mist` 胶囊，右侧小字 `text-muted` 弱化显示真实 `count`），外层 `flex-wrap` 移动端可换行、词文本 `truncate` 且按钮 `max-w-full` 不溢出。点击胶囊 `router.push({ path: '/', query: { q: keyword } })` 跳现有首页 `?q=<词>` 搜索（复用现有 URL query watch 自动回第 1 页，不新造路由）并平滑滚动至 `#catalog`。接口返回空数组或加载未完成时 `v-if="items.length"` 整区不渲染不占位；请求失败 `catch` 置空静默隐藏，不弹 toast、不刷错误。
+- **测试隔离与性能说明**：`HotKeywordsApiTest` 覆盖记录时机（page1/page2/空 q/suggest）、规范化与 50 字截断、60 秒去重与超期再记、7 天窗口与三级稳定排序、空数组、limit 钳制/回退、路由不被 `/books/{id}` 吞掉、repository/service 抛异常时记录与搜索仍正常。时间窗口测试直接向 `searchLogRepository` 写入相对注入 `Clock` 偏移不同时间的行构造，60 秒超期通过把落库行 `created_at` 回拨 61 秒验证（不用 `sleep`、不改全局 Clock）；故障隔离用 Mockito mock 抛异常验证。`search_log` 是共享内存表，测试类每条用例前后清空并用 UUID 前缀关键词隔离，不依赖其它测试残留；其它带 `q` 的既有测试只多一次轻量索引 `exists` 预查与少量独立事务写入，接口返回完全不变。
+
 ### 尚未迁移 / 已知限制（按优先级）
 
 - [ ] **忘记密码**：原「忘记密码 / 用户资料修改」中的自助找回部分；需店主先确定邮箱/短信验证码渠道口径（发信方式、验证码有效期、限流与重置凭据），本轮不做、不编造找回流程；当前忘记密码请联系店主重置（与 `demo-faq-04` 口径一致）
@@ -391,7 +407,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 14 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`，以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列和 `idempotency_key` 可空列 + `orders_user_idempotency_UQ` 唯一约束）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据**） |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 15 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log`，以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列和 `idempotency_key` 可空列 + `orders_user_idempotency_UQ` 唯一约束）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据、不含假搜索日志数据**） |
 | 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
 | 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `admin_audit_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `created_at` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
@@ -402,7 +418,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | 已有库升级（无 `orders.status` / 流转时间戳） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-status.sql`，`information_schema` 判断加四列（`status varchar(20)` + `shipped_at`/`completed_at`/`cancelled_at` 可空时间戳），仅对 `status` 为 NULL/空串的存量行回填 `state=true→SHIPPED`、其余→`PENDING` 并同步 `state` 布尔列，**重复执行不报错、不覆盖已流转的 CANCELLED/COMPLETED 状态**；新装库无需执行 |
 | 已有库升级（无 `user_notification` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-notifications.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`user_notification_user_unread_created_idx` 联合索引写在建表语句内，无需额外 ALTER），**重复执行不报错、不改已有数据**；不灌假通知行；新装库无需执行 |
 | 已有库升级（无 `orders.idempotency_key` / 下单幂等唯一约束） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-idempotency.sql`，用 `information_schema.COLUMNS` 判断加可空列 `idempotency_key varchar(64)`、用 `information_schema.STATISTICS` 判断加唯一约束 `orders_user_idempotency_UQ (user_id, idempotency_key)`，**重复执行不报错、不改已有数据**；存量行全为 NULL（InnoDB 唯一索引允许多行 NULL 共存，不会冲突），不灌假数据；新装库无需执行 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 14 张表（含 `user_favorite`、`book_review`、`user_address` 与 `user_notification`，`orders` 收货快照三列与 `idempotency_key` 及唯一约束由实体映射生成），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据**）；实体映射与索引名在 H2/MySQL 均成立 |
+| 已有库升级（无 `search_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-search-log.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`keyword, created_at` 联合索引写在建表语句内，无需额外 ALTER），**重复执行不报错、不改已有数据**；只存规范化关键词/结果数/时间不存个人信息，不灌假日志；新装库无需执行 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 15 张表（含 `user_favorite`、`book_review`、`user_address`、`user_notification` 与 `search_log`，`orders` 收货快照三列与 `idempotency_key` 及唯一约束由实体映射生成），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据、不灌假搜索日志数据**）；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
 

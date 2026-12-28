@@ -10,6 +10,7 @@ import CatalogToolbar from '@/components/CatalogToolbar.vue'
 import CategoryPills from '@/components/CategoryPills.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import HeroCarousel from '@/components/HeroCarousel.vue'
+import HotSearchKeywords from '@/components/HotSearchKeywords.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import { useToastStore } from '@/stores/toast'
@@ -260,6 +261,7 @@ function changePage(p: number) {
                 <input v-model="query" type="search" placeholder="试试「算法」「人工智能」「三体」…" class="input-field flex-1 min-w-0" />
                 <button type="submit" class="btn-primary !px-6 shrink-0">搜索</button>
               </form>
+              <HotSearchKeywords />
             </div>
           </section>
         </template>
@@ -279,6 +281,7 @@ function changePage(p: number) {
           <input id="hero-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词，如「算法」「三体」…" class="input-field !py-2.5 flex-1 min-w-0" />
           <button type="submit" class="btn-primary !py-2.5 shrink-0">搜索</button>
         </form>
+        <HotSearchKeywords />
       </section>
 
       <!-- 分类入口区：圆形图标胶囊，数量为真实分页 totalElements（取不到则不显示） -->
@@ -468,6 +471,7 @@ function changePage(p: number) {
         <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field flex-1 min-w-0" />
         <button type="submit" class="btn-primary shrink-0">搜索</button>
       </form>
+      <HotSearchKeywords />
     </section>
 
     <section id="catalog" class="mt-12 sm:mt-16 scroll-mt-24">

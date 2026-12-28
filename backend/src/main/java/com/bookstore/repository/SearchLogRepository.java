@@ -1,0 +1,23 @@
+package com.bookstore.repository;
+
+import com.bookstore.domain.SearchLogEntity;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface SearchLogRepository extends JpaRepository<SearchLogEntity, String> {
+    /** 60 秒防刷去重预查：命中 (keyword, created_at) 索引的轻量 exists 查询。 */
+    boolean existsByKeywordAndCreatedAtAfter(String keyword, LocalDateTime createdAtAfter);
+
+    /**
+     * 近 7 天热门聚合：按规范化关键词分组，count 降序 → 最近一次搜索时间降序 → keyword 升序，
+     * 排序与 Top N 截断都在数据库层完成；返回行 [keyword(String), count(Long), lastSearchedAt(LocalDateTime)]。
+     */
+    @Query("select s.keyword, count(s), max(s.createdAt) from SearchLogEntity s "
+            + "where s.createdAt >= :since group by s.keyword "
+            + "order by count(s) desc, max(s.createdAt) desc, s.keyword asc")
+    List<Object[]> findHotKeywords(@Param("since") LocalDateTime since, Pageable pageable);
+}
