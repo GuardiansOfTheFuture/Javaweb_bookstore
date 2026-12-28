@@ -1,13 +1,12 @@
 package com.bookstore.service;
 
+import com.bookstore.common.BookRatings;
 import com.bookstore.common.BusinessException;
 import com.bookstore.domain.BookReviewEntity;
 import com.bookstore.dto.BookReviewDto;
 import com.bookstore.dto.BookReviewSummaryDto;
 import com.bookstore.dto.ReviewRequests.ReviewRequest;
 import com.bookstore.repository.BookReviewRepository;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -39,13 +38,9 @@ public class BookReviewService {
         catalogService.requireBook(bookId);
         List<BookReviewEntity> rows = reviewRepository.findByBookIdOrderByUpdatedAtDescIdDesc(bookId);
         List<BookReviewDto> reviews = rows.stream().map(BookReviewDto::from).toList();
-        Double averageRating = null;
-        if (!rows.isEmpty()) {
-            long sum = rows.stream().mapToLong(BookReviewEntity::getRating).sum();
-            averageRating = BigDecimal.valueOf(sum)
-                    .divide(BigDecimal.valueOf(rows.size()), 1, RoundingMode.HALF_UP)
-                    .doubleValue();
-        }
+        long sum = rows.stream().mapToLong(BookReviewEntity::getRating).sum();
+        // 与列表/详情/收藏的批量汇总共用 BookRatings 口径（一位小数 HALF_UP，无评价 null）。
+        Double averageRating = BookRatings.average(sum, rows.size());
         return new BookReviewSummaryDto(averageRating, reviews.size(), reviews);
     }
 

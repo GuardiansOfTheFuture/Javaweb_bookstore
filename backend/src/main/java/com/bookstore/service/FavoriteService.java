@@ -22,28 +22,41 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * 与购物车失效行处理一致：后台删除图书后，读取列表时过滤掉软引用失效的收藏行并顺带清理残留，
  * 不 500、不返回幽灵书目。收藏与取消收藏均为幂等操作。
+ * 收藏项内 BookDto 的 averageRating / reviewCount 与书目列表口径一致：整份列表一次
+ * GROUP BY 批量汇总，不逐本查评价（无 N+1）。
  */
 @Service
 @Transactional
 public class FavoriteService {
     private final UserFavoriteRepository favoriteRepository;
     private final BookRepository bookRepository;
+    private final CatalogService catalogService;
 
-    public FavoriteService(UserFavoriteRepository favoriteRepository, BookRepository bookRepository) {
+    public FavoriteService(UserFavoriteRepository favoriteRepository, BookRepository bookRepository,
+                           CatalogService catalogService) {
         this.favoriteRepository = favoriteRepository;
         this.bookRepository = bookRepository;
+        this.catalogService = catalogService;
     }
 
     /** 本人收藏列表，按收藏时间倒序；失效行被过滤并从库中清理。 */
     public List<FavoriteDto> list(String userId) {
-        List<FavoriteDto> items = new ArrayList<>();
+        List<BookEntity> books = new ArrayList<>();
+        List<LocalDateTime> favoritedAt = new ArrayList<>();
         for (UserFavoriteEntity row : favoriteRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId)) {
             BookEntity book = bookRepository.findById(row.getBookId()).orElse(null);
             if (book == null) {
                 favoriteRepository.delete(row);
                 continue;
             }
-            items.add(new FavoriteDto(BookDto.from(book), row.getCreatedAt()));
+            books.add(book);
+            favoritedAt.add(row.getCreatedAt());
+        }
+        // 整份收藏列表只发一条聚合查询，保持与首页/分类/搜索卡片完全一致。
+        List<BookDto> dtos = catalogService.toDtos(books);
+        List<FavoriteDto> items = new ArrayList<>(dtos.size());
+        for (int i = 0; i < dtos.size(); i++) {
+            items.add(new FavoriteDto(dtos.get(i), favoritedAt.get(i)));
         }
         return items;
     }
@@ -66,7 +79,7 @@ public class FavoriteService {
             row.setCreatedAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
             favoriteRepository.save(row);
         }
-        return new FavoriteDto(BookDto.from(book), row.getCreatedAt());
+        return new FavoriteDto(catalogService.toDto(book), row.getCreatedAt());
     }
 
     /** 取消收藏：幂等——未收藏过也直接成功，不报错。 */

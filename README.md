@@ -27,7 +27,7 @@
 │  ├─ auth_session 落库 Bearer 会话（仅存 SHA-256 哈希，重启/多实例共享）│
 │  ├─ cart_item 落库购物车（X-Cart-Token，价格/库存实时查库）          │
 │  ├─ user_favorite 登录用户收藏（幂等，失效行读取时过滤清理）          │
-│  ├─ book_review 读者评价/评分（一人一书一条，真实平均分汇总）          │
+│  ├─ book_review 读者评价/评分（一人一书一条，列表批量汇总卡片徽标）    │
 │  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
 │  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
 │  ├─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
@@ -107,11 +107,11 @@ npm run dev
 # 打开：http://127.0.0.1:5173
 ```
 
-演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）；图书详情页下滑的「读者评价」区可打分写评价、修改或删除本人评价（详见下方「评价体验路径」）。
+演示动线：**首页浏览 → 分类/搜索 → 图书详情 → 加购物车（无需登录）→ 登录 demo/demo123456 → 提交订单 → 我的订单/明细 → 右下角 AI 荐书助手问答**；登录后用户菜单可进入「账号设置」自助修改本人资料与密码（改密后其他设备会话失效、当前设备保持登录，demo 改密后按新密码登录）；`demo` 账号还可进入「运营台」体验图书/分类/订单发货管理、库存维护与「FAQ 管理」（增删改查/启停，保存后 AI 聊天窗与知识库检索立即生效），并在「操作审计」区只读查看每次后台写操作的留痕（时间/管理员/动作/对象/摘要，按时间倒序分页，无删除按钮）；图书详情页下滑的「读者评价」区可打分写评价、修改或删除本人评价（详见下方「评价体验路径」）；给一本书评价后回首页卡片可见星级徽标。
 
 收藏体验路径：**登录 demo → 在首页卡片封面右上角或图书详情页点心形「收藏」→ 用户菜单 / 导航进入「我的收藏」→ 取消收藏或一键加入购物车**（《三体》缺货时按钮禁用并人话提示）；收藏落库，刷新页面或换设备登录后仍在，空收藏是真实空状态（演示数据不含假收藏行）。
 
-评价体验路径：**登录 demo → 图书详情页下滑到「读者评价」→ 点 5 星、写下感受并提交 → 平均分与列表即时刷新 → 改成 4 星（仍只有一条，平均分变 4.0）→ 删除我的评价后回到「还没有评价，来写第一条吧」**；未登录时该区显示引导登录提示，不白屏、不吞错。演示数据不含假评价行，无评价时 `averageRating=null`、`reviewCount=0` 是真实空状态。
+评价体验路径：**登录 demo → 图书详情页下滑到「读者评价」→ 点 5 星、写下感受并提交 → 平均分与列表即时刷新 → 改成 4 星（仍只有一条，平均分变 4.0）→ 删除我的评价后回到「还没有评价，来写第一条吧」**；未登录时该区显示引导登录提示，不白屏、不吞错。**给一本书评价后回首页，卡片上即可看到星级徽标**（首页 / 分类 / 搜索结果 / 我的收藏共用 `BookCard`，显示真实平均分一位小数与评价条数；无评价显示弱化的「暂无评分」，不编造 0 分）。演示数据不含假评价行，无评价时 `averageRating=null`、`reviewCount=0` 是真实空状态。
 
 库存三种状态演示（均为 demo 假数据）：在首页/详情/AI 检索结果卡查看《深入理解计算机系统》「库存 12」、《三体》「缺货」（加入购物车按钮禁用）、《穷查理宝典》「库存未知」；在 AI 聊天窗输入书名可看到兜底回答分别报实际数字 / 缺货 / 未知。下单成功会实时扣减已知库存；库存不足时整单失败并指出书名。
 
@@ -185,15 +185,15 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/books?page=1&size=9&categoryId=&q=` | 公开 | 书目分页/分类/关键词（返回 `stock`：null 未知 / 0 缺货 / >0 在售库存） |
-| GET | `/api/books/{id}` | 公开 | 书目详情（含真实 `stock`） |
+| GET | `/api/books?page=1&size=9&categoryId=&q=` | 公开 | 书目分页/分类/关键词（返回 `stock`：null 未知 / 0 缺货 / >0 在售库存；每项另带真实 `averageRating`（一位小数，无评价为 null、不编造 0 分）与 `reviewCount`（无评价为 0），由一次 `GROUP BY` 批量汇总，无 N+1） |
+| GET | `/api/books/{id}` | 公开 | 书目详情（含真实 `stock` 与同口径 `averageRating` / `reviewCount`） |
 | GET | `/api/categories` | 公开 | 分类列表 |
 | POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零），注册不受影响 |
 | GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
 | GET / PUT | `/api/profile` | 登录（`@RequireAuth`） | 查看/修改**本人**资料：仅 `phone` / `cellphone` / `email` / `address`（沿用 `user` 表已有字段），用户名不可改（已写入订单与 `auth_session` 快照）；目标用户只从登录会话取，请求体里伪造 `userId` / `username` / `admin` 一律忽略；Bean Validation 人话报错 |
 | POST | `/api/profile/password` `{currentPassword,newPassword}` | 登录（`@RequireAuth`） | 修改密码：校验当前密码（错则 400「当前密码不正确，请重新输入」）、新密码 6-100 字符人话报错、沿用 PBKDF2-HmacSHA256 哈希；成功后删除该用户**除当前会话外**的全部 `auth_session` 行，响应与日志均不含口令/令牌 |
 | GET/POST/PUT/DELETE | `/api/cart` `/api/cart/items` `/api/cart/items/{bookId}` | 匿名可用 | 购物车增删改查（`X-Cart-Token`，落库 `cart_item`；返回 `warnings` 提示失效书/库存不足，条目含真实 `stock`） |
-| GET | `/api/favorites` | 登录（`@RequireAuth`） | 本人收藏列表，按收藏时间倒序；每项 `FavoriteDto { book: BookDto, favoritedAt }`，`book` 含完整图书信息与真实 `stock`；图书已删除的失效行读取时过滤并顺带清理残留，不 500 |
+| GET | `/api/favorites` | 登录（`@RequireAuth`） | 本人收藏列表，按收藏时间倒序；每项 `FavoriteDto { book: BookDto, favoritedAt }`，`book` 含完整图书信息与真实 `stock` 及 `averageRating` / `reviewCount`（整份列表一次批量汇总）；图书已删除的失效行读取时过滤并顺带清理残留，不 500 |
 | POST | `/api/favorites/{bookId}` | 登录（`@RequireAuth`） | 收藏一本书，幂等（重复收藏同一本不报错、不产生重复行），返回该收藏项 `FavoriteDto`；bookId 不存在返回 404「图书不存在或已下架，无法收藏」 |
 | DELETE | `/api/favorites/{bookId}` | 登录（`@RequireAuth`） | 取消收藏，幂等（未收藏过也返回成功）；目标用户只从登录会话 `AuthContext` 取，控制器不接收请求体，绝不接受传入 userId |
 | GET | `/api/books/{bookId}/reviews` | 公开 | 读者评价列表 + 真实汇总：`{ averageRating, reviewCount, reviews }`；无评价时 `averageRating=null`（不编造 0 分）、`reviewCount=0`；每条含 `id / username / rating / content / createdAt / updatedAt`，按 `updated_at` 倒序；绝不返回 `user_id`；bookId 不存在 404「这本书不存在或已下架」 |
@@ -245,6 +245,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **登录失败限流防爆破 + 健康检查**：`login_attempt` 表按用户名落库失败次数与锁定状态（阈值 5 次 / 锁定 15 分钟，环境变量可调，成功清零，重启不丢、多实例共享），锁定期内正确口令也拒绝并人话提示等待分钟；公开 `GET /api/health` 探活含轻量库连通性检查（详见下方「限流策略」与接口表）
 - [x] **收藏 / 心愿单**：`user_favorite` 表（第 11 张）落库登录用户收藏，幂等收藏/取消收藏、真实 `stock`、失效行读取时过滤清理；`GET/POST/DELETE /api/favorites` 全部 `@RequireAuth` 且目标用户只取登录会话；Pinia `favorites` store 统一卡片 / 详情 / 「我的收藏」页三处状态，登录拉取、登出清空、刷新从后端恢复（详见下方「收藏表结构与契约」）
 - [x] **图书评价 / 评分**：`book_review` 表（第 12 张）落库读者评价，一人一书一条（可修改/删除本人行）、真实平均分与条数汇总；`GET / POST / DELETE /api/books/{bookId}/reviews` 全链路 + 详情页「读者评价」区与星级 SVG（详见下方「评价表结构与契约」）
+- [x] **图书卡片平均分徽标（列表批量汇总，杜绝 N+1）**：`BookDto` 增 `averageRating` / `reviewCount`，`BookReviewRepository.aggregateByBookIds` 一条 `GROUP BY` 批量查完一整页，由 `CatalogService` 统一回填列表 / 详情 / 收藏 / 后台书目；`BookCard` 用 inline SVG 星形徽标展示真实平均分与条数，无评价弱化占位且固定行高不跳动（详见下方「卡片评分徽标与批量汇总」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ）、CI、README
 
 ### 尚未迁移 / 已知限制（按优先级）
@@ -252,7 +253,6 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [ ] **忘记密码**：原「忘记密码 / 用户资料修改」中的自助找回部分；需店主先确定邮箱/短信验证码渠道口径（发信方式、验证码有效期、限流与重置凭据），本轮不做、不编造找回流程；当前忘记密码请联系店主重置（与 `demo-faq-04` 口径一致）
 - [ ] **订单支付、运费/退换货规则**：业务未定义，需店主确认后维护；demo FAQ 仍保留「暂未维护固定标准」口径，不编造。
 - [ ] **旧 `/client/KnowledgeSearchServlet` 地址 / 旧 JSP 退役**：新接口为 `/api/kb/search`；旧 Servlet 与 `BookStore/` 保留在仓库内继续服务旧部署，按文末「退役路线」逐步下线。
-- [ ] **图书卡片平均分徽标（本轮取舍）**：本轮选择**不做** `BookCard` 上的平均分小徽标。现有 `GET /api/books` 是分页书目接口，若逐卡再查评价会造成 N+1 请求、拖慢列表；要做得正确需先让列表接口批量带汇总（改 `BookDto` / 分页契约与缓存口径），超出本轮范围。本轮优先保证详情页评价全链路正确；平均分与星级只在详情页「读者评价」区展示，卡片不显示任何编造的口碑数字。
 
 ### 数据库迁移脚本用法
 
@@ -271,11 +271,26 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 收藏表结构（`user_favorite`，第 11 张表）：`id varchar(40) PK`、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `cart_item.book_id` / `auth_session.user_id` 一致）、`book_id varchar(40) NOT NULL`（同为软引用）、`created_at datetime NOT NULL`，唯一约束 `(user_id, book_id)`（`user_favorite_user_book_UQ`）保证同一用户对同一本书最多一行，`user_id` 索引（`user_favorite_user_id_idx`）支撑按本人查列表。H2 profile 靠实体自动建表；`sql/migration-2026-12-28-favorites.sql` 用 `CREATE TABLE IF NOT EXISTS` 幂等迁移（索引与唯一约束都写在建表语句内，无需额外 ALTER，重复执行不报错、不改已有数据）；演示数据不灌任何假收藏行，空收藏是真实空状态。
 
-**收藏接口契约**：三个接口统一 `ApiResponse`、类级 `@RequireAuth`，目标用户只从登录会话 `AuthContext` 取，控制器不接收请求体，请求体/参数里伪造 `userId` 一律无效。`GET /api/favorites` 返回 `FavoriteDto { book: BookDto, favoritedAt }` 列表，按 `created_at` 倒序（同一时刻用 id 兜底）；`book` 复用完整 `BookDto`，每次实时查库，因此 `stock` 永远真实（null 未知 / 0 缺货 / >0 在售），不缓存、不编造。后台删除图书后软引用失效的收藏行在读取列表时被过滤并顺带 `delete` 清理（与购物车失效行处理一致），不 500、不返回幽灵书目。`POST /api/favorites/{bookId}` **返回该收藏项**（`data` 为 `FavoriteDto`，`message` 为「已收藏」），重复收藏不报错、不产生重复行、收藏时间不变（幂等）；bookId 不存在返回 404「图书不存在或已下架，无法收藏」。`DELETE /api/favorites/{bookId}` 幂等，未收藏过也返回成功（`message`「已取消收藏」，`data` 为 null）。未登录访问任一接口返回 401「请先登录后再操作」。缺货书可以收藏（收藏不是下单），但「我的收藏」页沿用现有库存口径禁用加入购物车按钮并给出人话提示。
+**收藏接口契约**：三个接口统一 `ApiResponse`、类级 `@RequireAuth`，目标用户只从登录会话 `AuthContext` 取，控制器不接收请求体，请求体/参数里伪造 `userId` 一律无效。`GET /api/favorites` 返回 `FavoriteDto { book: BookDto, favoritedAt }` 列表，按 `created_at` 倒序（同一时刻用 id 兜底）；`book` 复用完整 `BookDto`，每次实时查库，因此 `stock` 永远真实（null 未知 / 0 缺货 / >0 在售）、`averageRating` / `reviewCount` 也是真实汇总（整份列表一次 `GROUP BY` 批量查，无 N+1），不缓存、不编造。后台删除图书后软引用失效的收藏行在读取列表时被过滤并顺带 `delete` 清理（与购物车失效行处理一致），不 500、不返回幽灵书目。`POST /api/favorites/{bookId}` **返回该收藏项**（`data` 为 `FavoriteDto`，`message` 为「已收藏」），重复收藏不报错、不产生重复行、收藏时间不变（幂等）；bookId 不存在返回 404「图书不存在或已下架，无法收藏」。`DELETE /api/favorites/{bookId}` 幂等，未收藏过也返回成功（`message`「已取消收藏」，`data` 为 null）。未登录访问任一接口返回 401「请先登录后再操作」。缺货书可以收藏（收藏不是下单），但「我的收藏」页沿用现有库存口径禁用加入购物车按钮并给出人话提示。
 
 评价表结构（`book_review`，第 12 张表）：`id varchar(40) PK`、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `user_favorite.user_id` / `cart_item.book_id` 一致）、`username varchar(40) NOT NULL`（**展示名快照**，发表时从登录会话 `AuthContext` 取，公开接口只回显它）、`book_id varchar(40) NOT NULL`（同为软引用）、`rating int NOT NULL`（1~5）、`content varchar(1000) NOT NULL`（去首尾空白后落库）、`created_at / updated_at datetime NOT NULL`，唯一约束 `(user_id, book_id)`（`book_review_user_book_UQ`）保证一人一书一条评价，`book_id` 索引（`book_review_book_id_idx`）支撑公开列表。H2 profile 靠实体自动建表；`sql/migration-2026-12-28-reviews.sql` 用 `CREATE TABLE IF NOT EXISTS` 幂等迁移（唯一约束与索引都写在建表语句内，重复执行不报错、不改已有数据）；演示数据不灌任何假评价行，空评价是真实空状态。
 
 **评价接口契约（一人一书 / 汇总口径）**：`GET /api/books/{bookId}/reviews` 公开，其余两个方法级 `@RequireAuth`（控制器类上不能加，否则公开 GET 也要登录）；目标用户只从登录会话 `AuthContext` 取 `userId` 与 `username` 快照，请求体只有 `{rating, content}` 且 `@JsonIgnoreProperties(ignoreUnknown = true)`，伪造 `userId` / `username` 一律忽略。`GET` 先 `requireBook` 再查评价行，bookId 不存在返回 404「这本书不存在或已下架」（含后台已删除图书）；`averageRating` 是库中真实行 `rating` 的算术平均、保留一位小数（`HALF_UP`），`reviewCount` 为真实条数，列表按 `updated_at` 倒序（同一毫秒用 id 兜底）；**无评价时 `averageRating=null`（不编造 0 分）、`reviewCount=0`、`reviews=[]`**。每条只含 `id / username / rating / content / createdAt / updatedAt`，**绝不返回 `user_id` 等内部标识**。`POST` 校验 rating 为 1~5 整数、content 去空白后 1~1000 字，非法 400 人话提示；已评价过只更新原行的 `rating / content / updated_at`（id、展示名快照、创建时间不变），不产生第二行，返回该评价；未登录 401「请先登录后再操作」。`DELETE /api/books/{bookId}/reviews/mine` 幂等且只按 `(userId, bookId)` 定位本人行，绝不删他人，也不查书目（已删图书的残留行同样可清理）。软引用保证图书被后台删除后评价行不阻塞删书，公开接口对已删图书 404 即可。前端判定「我的评价」用展示名快照与当前登录用户名比对（公开响应无 userId），不新增第四个接口；后端校验仍是准绳，前端先做 rating/content 非空校验并人话提示。
+
+**卡片评分徽标与批量汇总（无 N+1）**：`BookDto` 新增 `averageRating`（`Double`，真实算术平均保留一位小数；无评价为 null，绝不编造 0 分）与 `reviewCount`（`long`，真实条数，无评价为 0）。`BookReviewRepository.aggregateByBookIds` 是一条 JPQL 聚合查询：
+
+```sql
+SELECT r.bookId, AVG(r.rating), COUNT(r)
+FROM BookReviewEntity r
+WHERE r.bookId IN :bookIds
+GROUP BY r.bookId
+```
+
+`CatalogService` 在组装一页图书时先收集本页全部 id，**一次**调用该查询（`toDtos`；空集合直接返回，不生成 `IN ()`），再在内存里回填 `BookDto`；详情接口用 `toDto`（批量大小 1，同一路径），`FavoriteService.list` 把整份收藏的有效图书一次交给 `toDtos`，收藏成功响应与后台图书新增/修改也复用 `toDto`，口径完全统一。`withRatingSummaries` 供已组装好 DTO 的路径批量补汇总。汇总口径由 `common/BookRatings` 统一（一位小数 `HALF_UP`），详情页「读者评价」区改用它，因此卡片徽标与评价区数字一致；不改 `book_review` 表结构、不加表、不灌假评价，无评价图书的 `averageRating=null` 仍是真实空状态。
+
+前端 `BookCard` 固定一行 24px 高的 `RatingBadge`：inline SVG 星形 + 平均分一位小数 + `（N 条评价）`；无评价显示弱化的「暂无评分」，所有卡片行高一致不跳动。首页 / 分类 / 搜索结果 / 我的收藏均复用 `BookCard`，自动生效；`api/types.ts` 的 `Book` 同步新增两个字段。详情页头部**不重复放徽标**：提交评价后评价区即时刷新，而头部书目 DTO 不重新拉取，重复展示会出现瞬时数字不一致，因此详情只保留「读者评价」区的汇总数字。
+
+不带这两个字段的位置及原因：`CartDto.CartItemDto` 是购物车条目的扁平投影（只需价格 / 库存 / 数量 / 小计），**不含 `BookDto`**；`KbSearchResponse.BookHit`、`OrderDto` 的订单项同理是各自的独立投影，卡片也不在这些界面展示，故都不额外挂评分汇总，避免为每条条目再加聚合查询。
 
 会话表结构（`auth_session`）：`id varchar(64) PK`、`token_hash varchar(64) NOT NULL UNIQUE`（随机令牌的 SHA-256 十六进制摘要，**明文绝不落库**）、`user_id varchar(40) NOT NULL`（**软引用、无外键**，与 `cart_item.book_id` 一致：会话清理与用户行解耦、旧库迁移无外键负担）、`username varchar(40) NOT NULL`、`is_admin boolean NOT NULL`（登录时按 `BOOKSTORE_ADMIN_USERS` 快照入行）、`expires_at / created_at / last_seen_at datetime NOT NULL`，附 `user_id`、`expires_at` 索引。
 
@@ -316,7 +331,7 @@ cd backend && mvn -B test
 cd frontend && npm install && npm run build
 ```
 
-测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、图书评价/评分（发表后公开列表可见且 averageRating/reviewCount 真实、同用户重复发表只更新一行不新增、两用户平均分正确、rating 越界与 content 空白 400、未登录发表/删除 401、评价不存在图书 404、删除我的评价后列表消失且重复删除不报错、删我的不影响他人评价、无评价时 averageRating=null 且 reviewCount=0、公开响应不含 userId）、完整核心动线 MockMvc 集成测试。
+测试覆盖：PBKDF2 哈希校验与 demo 种子哈希兼容、旧明文登录自动升级、登录/注册边界、会话落库持久化（新 AuthService 实例重读、仅存 SHA-256 哈希、logout 失效、过期删行、多端互不影响、续期节流与登录顺带清理）、购物车金额计算与落库持久化（新服务实例重读、增删改、失效书过滤）、库存校验与下单原子扣减/整单回滚/null 库存放行、FAQ 种子检索与后台增删改查/启停/鉴权/校验、知识库检索返回真实 stock、AI 兜底回答区分「库存 N / 缺货 / 库存未知」、订单归属与管理员校验、本人资料修改（未登录 401、伪造 userId/username/admin 被忽略、另一用户行不变、字段校验人话报错）、改密（当前密码错被拒、短密码/相同密码人话报错、旧密码失效新密码可登录含 demo、其他会话失效当前会话与其他用户会话保留、口令仍为 PBKDF2 且不回显）、后台操作审计（图书新增/订单确认/FAQ 启停后审计行的 `admin_username` / `action` / `target` 正确、操作者取自会话不接收请求体伪造、非管理员与未登录查审计被拒、非法分页人话报错、`summary` 不含口令/令牌/密钥字样）、登录失败限流（连续失败达阈值后被锁、锁定期内正确口令也被拒且提示含等待分钟、成功登录清零计数、改库中 `locked_until` 模拟到期后可正常登录、可调时钟单位测试、不存在用户名与口令错误提示一致）、`GET /api/health` 返回 UP、收藏/心愿单（列表可见且含真实 stock 与 favoritedAt、按收藏时间倒序、重复收藏幂等只有一行且收藏时间不变、取消收藏后列表消失且重复取消不报错、收藏不存在图书 404、三个接口未登录 401、两用户收藏互不可见且伪造 userId 无效、图书被删后列表过滤并清理残留不 500）、单端口 SPA 嵌套路由回退（/books/:id、/category/:id、/orders/:id 刷新转发 index.html，/api 不被吞）、图书评价/评分（发表后公开列表可见且 averageRating/reviewCount 真实、同用户重复发表只更新一行不新增、两用户平均分正确、rating 越界与 content 空白 400、未登录发表/删除 401、评价不存在图书 404、删除我的评价后列表消失且重复删除不报错、删我的不影响他人评价、无评价时 averageRating=null 且 reviewCount=0、公开响应不含 userId）、图书卡片评分徽标批量汇总（列表中已评价图书 5.0/1、其余图书 null/0、两用户 5+4=4.5、详情与评价区口径一致、分类/搜索结果同样带汇总、收藏列表与收藏响应内 BookDto 带汇总、删除评价后列表立即变化；Mockito 单元级证明一页只发 1 条批量聚合查询且空页 0 条，杜绝 N+1）、完整核心动线 MockMvc 集成测试。
 
 ## 许可证
 

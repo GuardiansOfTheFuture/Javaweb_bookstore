@@ -28,12 +28,15 @@ public class AdminService {
 
     private final BookRepository bookRepository;
     private final CategoryRepository categoryRepository;
+    private final CatalogService catalogService;
     private final Path imagesDir;
 
     public AdminService(BookRepository bookRepository, CategoryRepository categoryRepository,
+                        CatalogService catalogService,
                         @Value("${bookstore.images-dir:../BookStore/WebRoot/images}") String imagesDir) {
         this.bookRepository = bookRepository;
         this.categoryRepository = categoryRepository;
+        this.catalogService = catalogService;
         this.imagesDir = Paths.get(imagesDir).toAbsolutePath().normalize();
     }
 
@@ -44,7 +47,8 @@ public class AdminService {
         BookEntity book = new BookEntity();
         book.setId(UUID.randomUUID().toString());
         apply(book, request, category);
-        return BookDto.from(bookRepository.save(book));
+        // 与书目列表/详情共用同一汇总口径（真实评价汇总，不编造）。
+        return catalogService.toDto(bookRepository.save(book));
     }
 
     @Transactional
@@ -54,7 +58,8 @@ public class AdminService {
         CategoryEntity category = requireCategory(request.categoryId());
         ensureUniqueName(request.name().trim(), id);
         apply(book, request, category);
-        return BookDto.from(bookRepository.save(book));
+        // 与书目列表/详情共用同一汇总口径（真实评价汇总，不编造）。
+        return catalogService.toDto(bookRepository.save(book));
     }
 
     @Transactional

@@ -22,6 +22,10 @@ export interface Book {
   categoryName: string | null
   /** NULL=未维护/未知, 0=缺货, >0=在售库存 */
   stock: number | null
+  /** 真实平均分（保留一位小数）；无评价时 null（不是编造的 0 分），与详情页评价区口径一致 */
+  averageRating: number | null
+  /** 真实评价条数；无评价时 0 */
+  reviewCount: number
 }
 
 export interface PageResponse<T> {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BookCover from './BookCover.vue'
 import FavoriteButton from './FavoriteButton.vue'
+import RatingBadge from './RatingBadge.vue'
 import StockBadge from './StockBadge.vue'
 import { formatPrice } from '@/api/client'
 import type { Book } from '@/api/types'
@@ -27,6 +28,10 @@ const cart = useCartStore()
         {{ book.name }}
       </RouterLink>
       <p class="text-xs text-muted mt-1.5 truncate">{{ book.author }}</p>
+      <!-- 固定高度徽标行：有评分显示星级，无评分显示弱化「暂无评分」，卡片高度不跳动 -->
+      <div class="h-6 flex items-center mt-2">
+        <RatingBadge :average-rating="book.averageRating" :review-count="book.reviewCount" />
+      </div>
       <p class="text-xs text-muted/90 line-clamp-2 mt-2.5 leading-relaxed">
         {{ book.description || '暂无简介' }}
       </p>

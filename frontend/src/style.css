@@ -82,6 +82,13 @@
   .stock-badge.unknown {
     @apply border-line bg-surface text-muted;
   }
+  /* 卡片评分徽标：星形 SVG + 真实平均分/条数；无评价时弱化占位，不编造 0 分 */
+  .rating-badge {
+    @apply inline-flex items-center gap-1 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 text-[11px] text-amber-700 dark:text-amber-300;
+  }
+  .rating-badge-empty {
+    @apply border-line bg-surface text-muted/70;
+  }
 }
 
 @keyframes shimmer {
