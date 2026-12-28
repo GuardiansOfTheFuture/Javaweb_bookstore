@@ -178,6 +178,29 @@ export interface Favorite {
   favoritedAt: string
 }
 
+/** 公开评价行：不含 userId 等内部标识，username 是发表时的展示名快照。 */
+export interface BookReview {
+  id: string
+  username: string
+  rating: number
+  content: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** 公开评价汇总：无评价时 averageRating 为 null（不是编造的 0 分）。 */
+export interface BookReviewSummary {
+  averageRating: number | null
+  reviewCount: number
+  reviews: BookReview[]
+}
+
+/** 发表/修改本人评价：只有评分与内容，绝不传 userId / username。 */
+export interface ReviewPayload {
+  rating: number
+  content: string
+}
+
 /** 后台操作审计日志（只读）：targetId 可空，如封面上传无对象 id。 */
 export interface AdminAuditLog {
   id: string

@@ -4,6 +4,8 @@ import type {
   AuthResult,
   Book,
   BookPayload,
+  BookReview,
+  BookReviewSummary,
   Cart,
   Category,
   ChangePasswordPayload,
@@ -15,6 +17,7 @@ import type {
   PageResponse,
   ProfilePayload,
   RegisterPayload,
+  ReviewPayload,
   User,
 } from './types'
 
@@ -107,6 +110,17 @@ export const api = {
     request<Favorite>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'POST' }),
   removeFavorite: (bookId: string) =>
     request<void>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'DELETE' }),
+
+  /** 读者评价：列表公开，发表/修改与删除本人评价需登录（目标用户只从后端会话取）。 */
+  reviews: (bookId: string) =>
+    request<BookReviewSummary>(`/books/${encodeURIComponent(bookId)}/reviews`),
+  saveReview: (bookId: string, payload: ReviewPayload) =>
+    request<BookReview>(`/books/${encodeURIComponent(bookId)}/reviews`, {
+      method: 'POST',
+      ...jsonBody(payload),
+    }),
+  deleteMyReview: (bookId: string) =>
+    request<void>(`/books/${encodeURIComponent(bookId)}/reviews/mine`, { method: 'DELETE' }),
 
   createOrder: (cartToken?: string) =>
     request<Order>('/orders', { method: 'POST', ...jsonBody({ cartToken }) }),

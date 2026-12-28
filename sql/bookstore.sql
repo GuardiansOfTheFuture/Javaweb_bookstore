@@ -16,6 +16,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-login-throttle.sql。
 -- 2026-12-28 新增第 11 张表 user_favorite（登录用户收藏/心愿单，幂等收藏 + 失效行清理）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-favorites.sql。
+-- 2026-12-28 新增第 12 张表 book_review（读者评价/评分，一人一书一条 + 真实汇总）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-reviews.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -162,4 +164,23 @@ create table if not exists user_favorite
     created_at datetime not null,
     constraint user_favorite_user_book_UQ unique(user_id, book_id),
     key user_favorite_user_id_idx (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 读者评价 / 评分（第 12 张表）：user_id 与 book_id 均为软引用（不建外键），
+-- 与 user_favorite / cart_item.book_id / auth_session.user_id 一致：后台删书不被评价行阻塞。
+-- username 为发表时从登录会话取的展示名快照，公开接口只回显它，绝不返回 user_id。
+-- 唯一约束保证一人一书一条评价（重复发表只更新原行，不产生第二行）；book_id 索引支撑公开列表。
+-- 演示数据不灌任何假评价行：无评价时 averageRating=null、reviewCount=0 是真实空状态。
+create table if not exists book_review
+(
+    id varchar(40) not null primary key,
+    user_id varchar(40) not null,
+    username varchar(40) not null,
+    book_id varchar(40) not null,
+    rating int not null,
+    content varchar(1000) not null,
+    created_at datetime not null,
+    updated_at datetime not null,
+    constraint book_review_user_book_UQ unique(user_id, book_id),
+    key book_review_book_id_idx (book_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

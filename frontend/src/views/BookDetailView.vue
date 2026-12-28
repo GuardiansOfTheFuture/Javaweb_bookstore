@@ -6,6 +6,7 @@ import type { Book } from '@/api/types'
 import BookCover from '@/components/BookCover.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FavoriteButton from '@/components/FavoriteButton.vue'
+import ReviewSection from '@/components/ReviewSection.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useToastStore } from '@/stores/toast'
 import { useCartStore } from '@/stores/cart'
@@ -113,5 +114,7 @@ async function addToCart(goToCart = false) {
         </p>
       </div>
     </div>
+
+    <ReviewSection v-if="book" :book-id="book.id" />
   </div>
 </template>
