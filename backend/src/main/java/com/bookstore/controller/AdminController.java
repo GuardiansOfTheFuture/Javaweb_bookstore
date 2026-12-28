@@ -107,8 +107,9 @@ public class AdminController {
 
     @GetMapping("/orders")
     public ApiResponse<List<OrderDto>> listOrders(
-            @RequestParam(required = false) Boolean state) {
-        return ApiResponse.ok(orderService.listAdminOrders(state));
+            @RequestParam(required = false) Boolean state,
+            @RequestParam(required = false) String status) {
+        return ApiResponse.ok(orderService.listAdminOrders(state, status));
     }
 
     @PostMapping("/orders/{id}/confirm")

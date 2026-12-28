@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { api, formatPrice } from '@/api/client'
+import { api, formatPrice, orderBadgeClass, orderEffectiveStatus, orderStatusLabel } from '@/api/client'
 import type { Order } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -52,10 +52,10 @@ watch(() => auth.token, load)
         class="card-surface p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4 hover:border-accent/50 hover:shadow-lift transition"
       >
         <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <span class="font-display font-semibold text-sm truncate">订单 {{ order.id.slice(0, 14) }}…</span>
-            <span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium" :class="order.state ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-accent-soft text-accent'">
-              {{ order.stateLabel }}
+            <span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">
+              {{ orderStatusLabel(order) }}
             </span>
           </div>
           <p class="text-xs text-muted mt-2">{{ new Date(order.ordertime).toLocaleString('zh-CN') }} · 共 {{ order.items.reduce((n, i) => n + i.quantity, 0) }} 本</p>

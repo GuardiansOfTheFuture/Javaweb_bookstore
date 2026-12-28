@@ -21,6 +21,9 @@
 -- 2026-12-28 新增第 13 张表 user_address（收货地址簿，增删改/设默认，软引用无外键）
 -- 与 orders 的 receiver_name / receiver_phone / shipping_address 三个可空收货快照列；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-addresses.sql。
+-- 2026-12-28 orders 新增 status（PENDING/SHIPPED/COMPLETED/CANCELLED）与 shipped_at / completed_at / cancelled_at，
+-- state 布尔列保留并同步（SHIPPED/COMPLETED=true，PENDING/CANCELLED=false）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-order-status.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -76,6 +79,10 @@ create table orders
     ordertime datetime not null,
     price double not null,
     state boolean,
+    status varchar(20) null comment 'PENDING 待发货 / SHIPPED 已发货 / COMPLETED 已完成 / CANCELLED 已取消',
+    shipped_at datetime null,
+    completed_at datetime null,
+    cancelled_at datetime null,
     user_id varchar(40),
     -- 下单收货快照（纯文本拷贝，可空）：地址簿之后改/删都不影响历史订单；历史订单为 null。
     receiver_name varchar(50) null,

@@ -21,4 +21,13 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
     @Query("update BookEntity b set b.stock = b.stock - :qty "
             + "where b.id = :bookId and b.stock >= :qty")
     int deductStockIfSufficient(@Param("bookId") String bookId, @Param("qty") int qty);
+
+    /**
+     * 原子回补库存（取消订单同事务内调用）：book 存在且 stock 非 null 才累加；
+     * stock IS NULL（库存未知）或图书行不存在时匹配 0 行、原样不动，不报错。
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update BookEntity b set b.stock = b.stock + :qty "
+            + "where b.id = :bookId and b.stock is not null")
+    int restoreStock(@Param("bookId") String bookId, @Param("qty") int qty);
 }

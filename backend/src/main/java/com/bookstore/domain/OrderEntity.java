@@ -23,9 +23,22 @@ public class OrderEntity {
     @Column(name = "price", nullable = false)
     private double price;
 
-    /** false = 待发货, true = 已发货. */
+    /** 旧兼容布尔列：与 status 保持同步（SHIPPED/COMPLETED=true，PENDING/CANCELLED=false）。 */
     @Column(name = "state")
     private Boolean state;
+
+    /** PENDING / SHIPPED / COMPLETED / CANCELLED；老行未回填时读取按 state 推导。 */
+    @Column(name = "status", length = 20)
+    private String status;
+
+    @Column(name = "shipped_at")
+    private LocalDateTime shippedAt;
+
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
@@ -49,6 +62,22 @@ public class OrderEntity {
     public void setPrice(double price) { this.price = price; }
     public Boolean getState() { return state; }
     public void setState(Boolean state) { this.state = state; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+    public LocalDateTime getShippedAt() { return shippedAt; }
+    public void setShippedAt(LocalDateTime shippedAt) { this.shippedAt = shippedAt; }
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
+
+    public OrderStatus resolvedStatus() { return OrderStatus.fromStored(status, state); }
+
+    /** 同步写 status 与旧 state 布尔列，保证两列不漂移。 */
+    public void applyStatus(OrderStatus target) {
+        this.status = target.name();
+        this.state = target.legacyStateValue();
+    }
     public UserEntity getUser() { return user; }
     public void setUser(UserEntity user) { this.user = user; }
     public String getReceiverName() { return receiverName; }

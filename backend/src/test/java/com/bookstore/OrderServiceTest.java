@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -99,15 +100,21 @@ class OrderServiceTest {
         var order = new com.bookstore.domain.OrderEntity();
         order.setId("o1");
         order.setPrice(79.0);
-        order.setState(false);
+        order.applyStatus(com.bookstore.domain.OrderStatus.PENDING);
         order.setUser(user("u1", "demo"));
         when(orderRepository.findById("o1")).thenReturn(Optional.of(order));
-        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.shipIfPending(eq("o1"), any())).thenAnswer(inv -> {
+            order.applyStatus(com.bookstore.domain.OrderStatus.SHIPPED);
+            order.setShippedAt(inv.getArgument(1));
+            return 1;
+        });
         when(orderItemRepository.findByOrderIdOrderById("o1")).thenReturn(java.util.List.of());
 
         OrderDto confirmed = orderService.confirmOrder("o1");
         assertTrue(confirmed.state());
+        assertEquals("SHIPPED", confirmed.status());
         assertEquals("已发货", confirmed.stateLabel());
+        assertTrue(confirmed.shippedAt() != null);
 
         assertEquals("o1", orderService.getOrderForUser("o1", "u1", false).id());
         assertEquals(403, assertThrows(BusinessException.class,

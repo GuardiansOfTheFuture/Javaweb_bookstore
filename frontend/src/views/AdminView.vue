@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   AUDIT_ACTION_OPTIONS,
   api,
@@ -7,8 +7,11 @@ import {
   auditTargetLabel,
   coverUrl,
   formatPrice,
+  orderBadgeClass,
+  orderEffectiveStatus,
+  orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, Book, Category, Faq, Order } from '@/api/types'
+import type { AdminAuditLog, Book, Category, Faq, Order, OrderStatus } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -21,10 +24,13 @@ const tabs: { key: Tab; label: string }[] = [
   { key: 'faqs', label: 'FAQ 管理' },
   { key: 'audit', label: '操作审计' },
 ]
-const orderTabs: { key: 'all' | 'pending' | 'shipped'; label: string }[] = [
+type OrderFilter = 'all' | OrderStatus
+const orderTabs: { key: OrderFilter; label: string }[] = [
   { key: 'all', label: '全部' },
-  { key: 'pending', label: '待发货' },
-  { key: 'shipped', label: '已发货' },
+  { key: 'PENDING', label: '待发货' },
+  { key: 'SHIPPED', label: '已发货' },
+  { key: 'COMPLETED', label: '已完成' },
+  { key: 'CANCELLED', label: '已取消' },
 ]
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -33,7 +39,7 @@ const books = ref<Book[]>([])
 const categories = ref<Category[]>([])
 const orders = ref<Order[]>([])
 const faqs = ref<Faq[]>([])
-const orderFilter = ref<'all' | 'pending' | 'shipped'>('all')
+const orderFilter = ref<OrderFilter>('all')
 const editingBookId = ref<string | null>(null)
 const editingFaqId = ref<string | null>(null)
 const saving = ref(false)
@@ -223,6 +229,7 @@ async function confirmOrder(id: string) {
     await loadAll()
   } catch (e) {
     fail(e, '确认发货失败')
+    await loadAll()
   }
 }
 
@@ -297,8 +304,8 @@ async function removeFaq(faq: Faq) {
   }
 }
 
-const filteredOrders = () => orders.value.filter(o =>
-  orderFilter.value === 'all' ? true : orderFilter.value === 'shipped' ? o.state : !o.state)
+const filteredOrders = computed(() => orders.value.filter(o =>
+  orderFilter.value === 'all' ? true : orderEffectiveStatus(o) === orderFilter.value))
 </script>
 
 <template>
@@ -419,26 +426,29 @@ const filteredOrders = () => orders.value.filter(o =>
 
       <!-- 订单管理 -->
       <div v-if="tab === 'orders'" class="mt-8">
-        <div class="flex gap-2 mb-5">
+        <div class="flex flex-wrap gap-2 mb-5">
           <button v-for="f in orderTabs" :key="f.key"
-            @click="orderFilter = f.key" class="pill" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
+            @click="orderFilter = f.key" class="pill whitespace-nowrap" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
         </div>
         <div class="space-y-3">
-          <div v-for="order in filteredOrders()" :key="order.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+          <div v-for="order in filteredOrders" :key="order.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-center gap-4">
             <div class="flex-1 min-w-0">
-              <div class="flex items-center gap-3">
+              <div class="flex flex-wrap items-center gap-3">
                 <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent truncate">{{ order.id }}</RouterLink>
-                <span class="rounded-full px-2.5 py-0.5 text-[11px]" :class="order.state ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-accent-soft text-accent'">{{ order.stateLabel }}</span>
+                <span class="rounded-full px-2.5 py-0.5 text-[11px] shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">{{ orderStatusLabel(order) }}</span>
               </div>
               <p class="text-xs text-muted mt-2">{{ order.username }} · {{ new Date(order.ordertime).toLocaleString('zh-CN') }} · {{ order.items.length }} 种图书</p>
               <p class="text-xs text-muted mt-1 truncate">{{ order.items.map(i => `《${i.bookName}》×${i.quantity}`).join('、') }}</p>
+              <p v-if="orderEffectiveStatus(order) === 'CANCELLED'" class="text-[11px] text-rose-600 dark:text-rose-400 mt-1.5">
+                已取消订单（库存已回补），不能再发货<template v-if="order.cancelledAt"> · 取消时间 {{ new Date(order.cancelledAt).toLocaleString('zh-CN') }}</template>
+              </p>
             </div>
-            <div class="flex items-center gap-4">
+            <div class="flex flex-wrap items-center gap-4">
               <span class="font-display text-lg font-semibold text-accent">¥{{ formatPrice(order.price) }}</span>
-              <button v-if="!order.state" @click="confirmOrder(order.id)" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
+              <button v-if="orderEffectiveStatus(order) === 'PENDING'" @click="confirmOrder(order.id)" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
             </div>
           </div>
-          <p v-if="!filteredOrders().length" class="text-sm text-muted text-center py-10">该状态下暂无订单</p>
+          <p v-if="!filteredOrders.length" class="text-sm text-muted text-center py-10">该状态下暂无订单</p>
         </div>
       </div>
 

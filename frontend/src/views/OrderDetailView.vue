@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, coverUrl, formatPrice } from '@/api/client'
+import {
+  api,
+  coverUrl,
+  formatDateTime,
+  formatPrice,
+  orderBadgeClass,
+  orderEffectiveStatus,
+  orderStatusLabel,
+} from '@/api/client'
 import type { Order } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import { useToastStore } from '@/stores/toast'
@@ -10,6 +18,23 @@ const route = useRoute()
 const toast = useToastStore()
 const order = ref<Order | null>(null)
 const loading = ref(true)
+const acting = ref(false)
+const actionError = ref('')
+
+const currentStatus = computed(() => (order.value ? orderEffectiveStatus(order.value) : 'PENDING'))
+const activeStepIndex = computed(() =>
+  currentStatus.value === 'COMPLETED' ? 2 : currentStatus.value === 'SHIPPED' ? 1 : 0,
+)
+
+const normalSteps = computed(() => {
+  const o = order.value
+  if (!o) return []
+  return [
+    { key: 'PENDING', title: '待发货', time: formatDateTime(o.ordertime) },
+    { key: 'SHIPPED', title: '已发货', time: formatDateTime(o.shippedAt) },
+    { key: 'COMPLETED', title: '已完成', time: formatDateTime(o.completedAt) },
+  ]
+})
 
 async function load() {
   loading.value = true
@@ -20,6 +45,54 @@ async function load() {
     toast.show(e instanceof Error ? e.message : '订单加载失败', 'error')
   } finally {
     loading.value = false
+  }
+}
+
+async function refreshQuietly() {
+  try {
+    order.value = await api.order(String(route.params.id))
+  } catch {
+    // 保留当前已展示的订单，不覆盖主要报错信息
+  }
+}
+
+function reportError(e: unknown, fallback: string) {
+  const msg = e instanceof Error ? e.message : fallback
+  actionError.value = msg
+  toast.show(msg, 'error')
+}
+
+async function cancelCurrentOrder() {
+  const o = order.value
+  if (!o || currentStatus.value !== 'PENDING' || acting.value) return
+  if (!window.confirm('确定取消该订单吗？取消后对应商品库存会自动回补到在售库存，此操作不可恢复。')) return
+  acting.value = true
+  actionError.value = ''
+  try {
+    order.value = await api.cancelOrder(o.id)
+    toast.show('订单已取消，库存已回补')
+  } catch (e) {
+    reportError(e, '取消订单失败，请稍后重试')
+    await refreshQuietly()
+  } finally {
+    acting.value = false
+  }
+}
+
+async function confirmCurrentReceipt() {
+  const o = order.value
+  if (!o || currentStatus.value !== 'SHIPPED' || acting.value) return
+  if (!window.confirm('确认已收到该订单的全部商品吗？确认后订单将变为「已完成」。')) return
+  acting.value = true
+  actionError.value = ''
+  try {
+    order.value = await api.confirmReceipt(o.id)
+    toast.show('已确认收货，订单已完成')
+  } catch (e) {
+    reportError(e, '确认收货失败，请稍后重试')
+    await refreshQuietly()
+  } finally {
+    acting.value = false
   }
 }
 
@@ -42,17 +115,75 @@ watch(() => route.params.id, load)
 
     <div v-else class="mt-8 space-y-6 animate-in">
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div class="min-w-0">
           <p class="text-[11px] uppercase tracking-[0.2em] text-accent font-medium">Order Detail</p>
           <h1 class="font-display text-2xl font-semibold mt-2">订单明细</h1>
-          <p class="text-xs text-muted mt-2">订单号 {{ order.id }}</p>
-          <p class="text-xs text-muted mt-1">下单时间 {{ new Date(order.ordertime).toLocaleString('zh-CN') }} · 账号 {{ order.username }}</p>
+          <p class="text-xs text-muted mt-2 break-all">订单号 {{ order.id }}</p>
+          <p class="text-xs text-muted mt-1">下单时间 {{ formatDateTime(order.ordertime) }} · 账号 {{ order.username }}</p>
         </div>
-        <div class="text-left sm:text-right">
-          <span class="rounded-full px-3 py-1 text-xs font-medium" :class="order.state ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-accent-soft text-accent'">
-            {{ order.stateLabel }}
+        <div class="text-left sm:text-right shrink-0">
+          <span class="rounded-full px-3 py-1 text-xs font-medium" :class="orderBadgeClass(currentStatus)">
+            {{ orderStatusLabel(order) }}
           </span>
           <p class="font-display text-3xl font-semibold text-accent mt-3">¥{{ formatPrice(order.price) }}</p>
+          <div class="mt-4 flex flex-wrap sm:justify-end gap-2">
+            <button
+              v-if="currentStatus === 'PENDING'"
+              type="button"
+              :disabled="acting"
+              @click="cancelCurrentOrder"
+              class="rounded-full border border-rose-500/40 text-rose-600 dark:text-rose-400 px-4 py-2 text-xs font-medium hover:bg-rose-500/10 transition disabled:opacity-50"
+            >{{ acting ? '处理中…' : '取消订单' }}</button>
+            <button
+              v-if="currentStatus === 'SHIPPED'"
+              type="button"
+              :disabled="acting"
+              @click="confirmCurrentReceipt"
+              class="btn-primary !px-5 !py-2 text-xs"
+            >{{ acting ? '处理中…' : '确认收货' }}</button>
+          </div>
+        </div>
+      </div>
+
+      <p v-if="actionError" class="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-5 py-3 text-sm text-rose-600 dark:text-rose-400 break-words">
+        {{ actionError }}
+      </p>
+
+      <!-- 订单状态时间线：正常链路 待发货→已发货→已完成；已取消单独展示取消时间与说明 -->
+      <div class="card-surface p-6 sm:p-8">
+        <h2 class="font-display text-lg font-semibold">订单进度</h2>
+
+        <div v-if="currentStatus === 'CANCELLED'" class="mt-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 p-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium" :class="orderBadgeClass('CANCELLED')">已取消</span>
+            <span v-if="order.cancelledAt" class="text-xs text-muted">取消时间 {{ formatDateTime(order.cancelledAt) }}</span>
+          </div>
+          <p class="text-xs text-muted mt-3 leading-relaxed">
+            该订单在发货前取消，对应商品库存已回补到在售库存，本订单不会再发货。如有其他疑问请联系店主。
+          </p>
+        </div>
+
+        <div v-else class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div v-for="(step, i) in normalSteps" :key="step.key"
+            class="rounded-2xl border p-4 transition"
+            :class="i <= activeStepIndex
+              ? 'border-accent/40 bg-accent-soft/50'
+              : 'border-line bg-transparent opacity-60'">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+                :class="i < activeStepIndex
+                  ? 'bg-emerald-500 text-white'
+                  : i === activeStepIndex
+                    ? 'bg-accent text-white'
+                    : 'bg-line text-muted'">
+                {{ i < activeStepIndex ? '✓' : i + 1 }}
+              </span>
+              <span class="font-display font-semibold text-sm">{{ step.title }}</span>
+            </div>
+            <p class="text-xs text-muted mt-2.5 pl-8">
+              {{ i <= activeStepIndex ? (step.time || '已到达该状态（历史订单未记录具体时间）') : '尚未到达' }}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -92,12 +223,12 @@ watch(() => route.params.id, load)
             <p v-else class="font-display font-medium truncate">{{ item.bookName }}</p>
             <p class="text-xs text-muted mt-1">{{ item.author }} · ¥{{ formatPrice(item.unitPrice) }} × {{ item.quantity }}</p>
           </div>
-          <p class="font-display font-semibold text-accent">¥{{ formatPrice(item.subtotal) }}</p>
+          <p class="font-display font-semibold text-accent shrink-0">¥{{ formatPrice(item.subtotal) }}</p>
         </div>
       </div>
 
       <p class="text-xs text-muted leading-relaxed">
-        说明：运费与退换货规则以订单页面和店主确认为准，本店知识库未维护固定标准；库存以书目页面显示为准（未维护时显示「库存未知」）。
+        说明：运费与退换货规则以订单页面和店主确认为准，本店知识库未维护固定标准；库存以书目页面显示为准（未维护时显示「库存未知」）。取消订单仅针对尚未发货的订单，本店未接入在线支付。
       </p>
     </div>
   </div>

@@ -104,6 +104,9 @@ export interface OrderItem {
   subtotal: number
 }
 
+/** 订单状态机四态：与后端 orders.status 一致；旧 state 布尔列同步（SHIPPED/COMPLETED=true）。 */
+export type OrderStatus = 'PENDING' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED'
+
 export interface Order {
   id: string
   ordertime: string
@@ -117,6 +120,11 @@ export interface Order {
   receiverName: string | null
   receiverPhone: string | null
   shippingAddress: string | null
+  status: OrderStatus
+  statusLabel: string
+  shippedAt: string | null
+  completedAt: string | null
+  cancelledAt: string | null
 }
 
 /** 收货地址簿行：无 userId 字段，归属只由后端登录会话决定。 */

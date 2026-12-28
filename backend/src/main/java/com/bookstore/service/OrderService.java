@@ -5,6 +5,7 @@ import com.bookstore.common.Money;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.OrderEntity;
 import com.bookstore.domain.OrderItemEntity;
+import com.bookstore.domain.OrderStatus;
 import com.bookstore.domain.UserEntity;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.OrderDto.OrderItemDto;
@@ -63,7 +64,7 @@ public class OrderService {
         OrderEntity order = new OrderEntity();
         order.setId(UUID.randomUUID().toString());
         order.setOrdertime(LocalDateTime.now());
-        order.setState(false);
+        order.applyStatus(OrderStatus.PENDING);
         order.setUser(user);
         if (snapshot != null) {
             order.setReceiverName(snapshot.receiverName());
@@ -124,21 +125,158 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderDto> listAdminOrders(Boolean state) {
-        List<OrderEntity> orders = state == null
-                ? orderRepository.findAllByOrderByOrdertimeDesc()
-                : orderRepository.findByStateOrderByOrdertimeDesc(state);
+        return listAdminOrders(state, null);
+    }
+
+    /**
+     * 后台订单筛选：status 优先（非法值 400 人话）；兼容旧 state 参数但语义修正——
+     * state=false 只查 PENDING（不混入已取消），state=true 查 SHIPPED + COMPLETED。
+     */
+    @Transactional(readOnly = true)
+    public List<OrderDto> listAdminOrders(Boolean state, String status) {
+        OrderStatus requested = OrderStatus.parseFilter(status);
+        List<OrderEntity> orders;
+        if (requested != null) {
+            orders = orderRepository.findByStatusOrderByOrdertimeDesc(requested.name());
+        } else if (state == null) {
+            orders = orderRepository.findAllByOrderByOrdertimeDesc();
+        } else if (state) {
+            orders = orderRepository.findByStatusInOrderByOrdertimeDesc(
+                    List.of(OrderStatus.SHIPPED.name(), OrderStatus.COMPLETED.name()));
+        } else {
+            orders = orderRepository.findByStatusOrderByOrdertimeDesc(OrderStatus.PENDING.name());
+        }
         return orders.stream()
                 .map(order -> toDto(order, orderItemRepository.findByOrderIdOrderById(order.getId())))
                 .toList();
     }
 
+    /** 后台发货：仅 PENDING → SHIPPED（写 shipped_at、state=true）；已 SHIPPED 幂等不改时间；其余 409。 */
     @Transactional
     public OrderDto confirmOrder(String orderId) {
         OrderEntity order = orderRepository.findById(orderId)
                 .orElseThrow(() -> BusinessException.notFound("订单不存在"));
-        order.setState(true);
-        orderRepository.save(order);
-        return toDto(order, orderItemRepository.findByOrderIdOrderById(orderId));
+        OrderStatus current = order.resolvedStatus();
+        if (current == OrderStatus.SHIPPED) {
+            return toDto(order, orderItemRepository.findByOrderIdOrderById(orderId));
+        }
+        if (current != OrderStatus.PENDING) {
+            throw BusinessException.conflict(shipConflictMessage(current));
+        }
+        int updated = orderRepository.shipIfPending(orderId, LocalDateTime.now());
+        if (updated == 0) {
+            OrderEntity fresh = orderRepository.findById(orderId)
+                    .orElseThrow(() -> BusinessException.notFound("订单不存在"));
+            OrderStatus latest = fresh.resolvedStatus();
+            if (latest == OrderStatus.SHIPPED) {
+                return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+            }
+            throw BusinessException.conflict(shipConflictMessage(latest));
+        }
+        OrderEntity fresh = orderRepository.findById(orderId)
+                .orElseThrow(() -> BusinessException.notFound("订单不存在"));
+        return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+    }
+
+    /**
+     * 用户取消订单：只能取消本人订单（他人/不存在统一 404），未登录由控制器 @RequireAuth 拦截 401。
+     * 仅 PENDING 可取消；已 CANCELLED 幂等返回（绝不重复回补）；SHIPPED/COMPLETED 返回 409 且库存不变。
+     * 并发防双回补：先用条件 UPDATE（WHERE status='PENDING'）抢占流转，抢到（返回 1）才在同一事务内回补库存；
+     * 抢不到（返回 0）重读最新状态——已取消则幂等返回，已发货/已完成则 409。
+     */
+    @Transactional
+    public OrderDto cancelOrder(String orderId, String userId) {
+        OrderEntity order = requireOwnedOrder(orderId, userId);
+        OrderStatus current = order.resolvedStatus();
+        if (current == OrderStatus.CANCELLED) {
+            return toDto(order, orderItemRepository.findByOrderIdOrderById(orderId));
+        }
+        if (current != OrderStatus.PENDING) {
+            throw BusinessException.conflict(cancelConflictMessage(current));
+        }
+
+        int updated = orderRepository.cancelIfPending(orderId, LocalDateTime.now());
+        if (updated == 0) {
+            OrderEntity fresh = orderRepository.findById(orderId)
+                    .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+            if (fresh.resolvedStatus() == OrderStatus.CANCELLED) {
+                return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+            }
+            throw BusinessException.conflict(cancelConflictMessage(fresh.resolvedStatus()));
+        }
+
+        List<OrderItemEntity> items = orderItemRepository.findByOrderIdOrderById(orderId);
+        for (OrderItemEntity item : items) {
+            Integer qty = item.getQuantity();
+            if (item.getBook() != null && qty != null && qty > 0) {
+                // stock=null 或图书行不存在时 UPDATE 命中 0 行不动；同事务内要么全回补要么整体回滚。
+                bookRepository.restoreStock(item.getBook().getId(), qty);
+            }
+        }
+        OrderEntity fresh = orderRepository.findById(orderId)
+                .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+        return toDto(fresh, items);
+    }
+
+    /** 用户确认收货：仅本人订单（他人/不存在 404）；仅 SHIPPED→COMPLETED 写 completed_at；已 COMPLETED 幂等；其余 409。 */
+    @Transactional
+    public OrderDto confirmReceipt(String orderId, String userId) {
+        OrderEntity order = requireOwnedOrder(orderId, userId);
+        OrderStatus current = order.resolvedStatus();
+        if (current == OrderStatus.COMPLETED) {
+            return toDto(order, orderItemRepository.findByOrderIdOrderById(orderId));
+        }
+        if (current != OrderStatus.SHIPPED) {
+            throw BusinessException.conflict(receiptConflictMessage(current));
+        }
+        int updated = orderRepository.completeIfShipped(orderId, LocalDateTime.now());
+        if (updated == 0) {
+            OrderEntity fresh = orderRepository.findById(orderId)
+                    .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+            if (fresh.resolvedStatus() == OrderStatus.COMPLETED) {
+                return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+            }
+            throw BusinessException.conflict(receiptConflictMessage(fresh.resolvedStatus()));
+        }
+        OrderEntity fresh = orderRepository.findById(orderId)
+                .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+        return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+    }
+
+    private static final String OWNERSHIP_MESSAGE = "订单不存在或不属于你，请核对订单号";
+
+    private OrderEntity requireOwnedOrder(String orderId, String userId) {
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+        if (userId == null || !userId.equals(order.getUserId())) {
+            throw BusinessException.notFound(OWNERSHIP_MESSAGE);
+        }
+        return order;
+    }
+
+    private String cancelConflictMessage(OrderStatus status) {
+        return switch (status) {
+            case SHIPPED -> "订单已发货，不能取消；如有问题请联系店主处理";
+            case COMPLETED -> "订单已完成，不能取消";
+            case CANCELLED -> "订单已取消";
+            default -> "当前订单状态不允许取消，请刷新后重试";
+        };
+    }
+
+    private String shipConflictMessage(OrderStatus status) {
+        return switch (status) {
+            case CANCELLED -> "订单已取消（库存已回补），不能确认发货";
+            case COMPLETED -> "订单已完成（用户已确认收货），不能重复发货";
+            default -> "当前订单状态不允许发货，请刷新后重试";
+        };
+    }
+
+    private String receiptConflictMessage(OrderStatus status) {
+        return switch (status) {
+            case PENDING -> "订单还未发货，请等店主发货后再确认收货";
+            case CANCELLED -> "订单已取消，无法确认收货";
+            default -> "当前订单状态不允许确认收货，请刷新后重试";
+        };
     }
 
     private OrderDto toDto(OrderEntity order, List<OrderItemEntity> items) {
@@ -153,10 +291,13 @@ public class OrderService {
                     book == null ? null : book.getImage(),
                     unit, qty, subtotal);
         }).toList();
-        boolean state = Boolean.TRUE.equals(order.getState());
+        OrderStatus status = order.resolvedStatus();
+        boolean state = status.legacyStateValue();
         return new OrderDto(order.getId(), order.getOrdertime(), order.getPrice(),
-                state, state ? "已发货" : "待发货",
+                state, status.label(),
                 order.getUserId(), order.getUser() == null ? "" : order.getUser().getUsername(),
-                itemDtos, order.getReceiverName(), order.getReceiverPhone(), order.getShippingAddress());
+                itemDtos, order.getReceiverName(), order.getReceiverPhone(), order.getShippingAddress(),
+                status.name(), status.label(),
+                order.getShippedAt(), order.getCompletedAt(), order.getCancelledAt());
     }
 }

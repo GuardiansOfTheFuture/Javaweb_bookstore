@@ -26,6 +26,9 @@ MERGE INTO book (id, name, author, price, image, description, category_id, stock
 MERGE INTO "user" (id, username, password, phone, cellphone, email, address) KEY(id) VALUES ('demo-user-01', 'demo', 'pbkdf2$120000$ZGVtby1zYWx0LTIwMjYhIQ==$CQGAmHOI/LXFSnyxhHjY8qUGDDkx6s567tg0NT2LZU4=', '010-00000000', '13800000000', 'demo@example.com', '演示地址·书店路 1 号');
 MERGE INTO orders (id, ordertime, price, state, user_id) KEY(id) VALUES ('demo-order-01', TIMESTAMP '2026-12-20 10:30:00', 147.0, TRUE, 'demo-user-01');
 MERGE INTO orders (id, ordertime, price, state, user_id) KEY(id) VALUES ('demo-order-02', TIMESTAMP '2026-12-26 15:00:00', 79.0, FALSE, 'demo-user-01');
+-- 只按既有 state 回填 status 与迁移规则一致（true→SHIPPED，false→PENDING），不新增/编造任何演示订单状态。
+UPDATE orders SET status = CASE WHEN state = TRUE THEN 'SHIPPED' ELSE 'PENDING' END
+WHERE id IN ('demo-order-01', 'demo-order-02') AND (status IS NULL OR status = '');
 MERGE INTO orderitem (id, quantity, price, order_id, book_id) KEY(id) VALUES ('demo-item-01', 1, 89.0, 'demo-order-01', 'demo-book-01');
 MERGE INTO orderitem (id, quantity, price, order_id, book_id) KEY(id) VALUES ('demo-item-02', 1, 58.0, 'demo-order-01', 'demo-book-03');
 MERGE INTO orderitem (id, quantity, price, order_id, book_id) KEY(id) VALUES ('demo-item-03', 1, 79.0, 'demo-order-02', 'demo-book-12');

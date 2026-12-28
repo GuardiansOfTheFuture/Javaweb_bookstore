@@ -53,4 +53,20 @@ public class OrderController {
         var session = AuthContext.require();
         return ApiResponse.ok(orderService.getOrderForUser(id, session.userId(), session.admin()));
     }
+
+    /** 取消本人订单：PENDING 取消并同事务回补库存，已取消幂等返回，已发货/已完成 409。 */
+    @PostMapping("/{id}/cancel")
+    @RequireAuth
+    public ApiResponse<OrderDto> cancel(@PathVariable String id) {
+        return ApiResponse.ok("订单已取消，库存已回补",
+                orderService.cancelOrder(id, AuthContext.require().userId()));
+    }
+
+    /** 确认收货：仅本人 SHIPPED 订单转为 COMPLETED；已 COMPLETED 幂等返回。 */
+    @PostMapping("/{id}/confirm-receipt")
+    @RequireAuth
+    public ApiResponse<OrderDto> confirmReceipt(@PathVariable String id) {
+        return ApiResponse.ok("已确认收货，订单已完成",
+                orderService.confirmReceipt(id, AuthContext.require().userId()));
+    }
 }

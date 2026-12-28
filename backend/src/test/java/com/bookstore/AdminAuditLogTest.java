@@ -67,9 +67,10 @@ class AdminAuditLogTest {
         createdFaqIds.clear();
         createdBookIds.forEach(id -> bookRepository.findById(id).ifPresent(bookRepository::delete));
         createdBookIds.clear();
-        // demo-order-02 原本是待发货（FALSE），确认发货的测试后恢复原状态。
+        // demo-order-02 原本是待发货（PENDING / state=FALSE），确认发货的测试后连同 status/shippedAt 一并恢复。
         orderRepository.findById("demo-order-02").ifPresent(order -> {
-            order.setState(false);
+            order.applyStatus(com.bookstore.domain.OrderStatus.PENDING);
+            order.setShippedAt(null);
             orderRepository.save(order);
         });
         sessionRepository.findAll().stream()

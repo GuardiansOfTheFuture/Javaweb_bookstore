@@ -17,6 +17,7 @@ import type {
   Favorite,
   KbSearchResult,
   Order,
+  OrderStatus,
   PageResponse,
   ProfilePayload,
   RegisterPayload,
@@ -148,6 +149,12 @@ export const api = {
     }),
   myOrders: () => request<Order[]>('/orders'),
   order: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),
+  /** 取消本人订单：PENDING 取消并回补库存；已取消幂等返回；已发货/已完成 409 由后端人话报错。 */
+  cancelOrder: (id: string) =>
+    request<Order>(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  /** 确认收货：仅本人 SHIPPED 订单转为 COMPLETED；已 COMPLETED 幂等返回。 */
+  confirmReceipt: (id: string) =>
+    request<Order>(`/orders/${encodeURIComponent(id)}/confirm-receipt`, { method: 'POST' }),
 
   kbSearch: (q: string, limit = 5) =>
     request<KbSearchResult>(`/kb/search?q=${encodeURIComponent(q)}&limit=${limit}`),
@@ -173,8 +180,18 @@ export const api = {
     form.append('file', file)
     return request<{ filename: string }>('/admin/books/covers', { method: 'POST', body: form })
   },
-  adminOrders: (state?: boolean) =>
-    request<Order[]>(`/admin/orders${state === undefined ? '' : `?state=${state}`}`),
+  /** 后台订单筛选：优先用 status（四态之一），旧布尔 state 参数仍兼容（false=PENDING，true=SHIPPED+COMPLETED）。 */
+  adminOrders: (params: { status?: OrderStatus | ''; state?: boolean } | boolean = {}) => {
+    const sp = new URLSearchParams()
+    if (typeof params === 'boolean') {
+      sp.set('state', String(params))
+    } else {
+      if (params.status) sp.set('status', params.status)
+      if (params.state !== undefined) sp.set('state', String(params.state))
+    }
+    const query = sp.toString()
+    return request<Order[]>(`/admin/orders${query ? `?${query}` : ''}`)
+  },
   confirmOrder: (id: string) =>
     request<Order>(`/admin/orders/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
 
@@ -256,4 +273,41 @@ export function stockLabel(stock: number | null | undefined): string {
 export function stockTone(stock: number | null | undefined): 'in' | 'out' | 'unknown' {
   if (stock === null || stock === undefined) return 'unknown'
   return stock === 0 ? 'out' : 'in'
+}
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING: '待发货',
+  SHIPPED: '已发货',
+  COMPLETED: '已完成',
+  CANCELLED: '已取消',
+}
+
+/** 兼容历史数据：后端 status 缺失时按旧 state 推导（true=已发货，false=待发货）。 */
+export function orderEffectiveStatus(order: { state?: boolean; status?: string | null }): OrderStatus {
+  if (order.status === 'PENDING' || order.status === 'SHIPPED'
+    || order.status === 'COMPLETED' || order.status === 'CANCELLED') {
+    return order.status
+  }
+  return order.state ? 'SHIPPED' : 'PENDING'
+}
+
+export function orderStatusLabel(order: { state?: boolean; status?: string | null; statusLabel?: string }): string {
+  return order.statusLabel || ORDER_STATUS_LABELS[orderEffectiveStatus(order)]
+}
+
+/** 四态徽标配色区分：待发货琥珀、已发货天蓝、已完成翠绿、已取消玫红（兼容深浅色模式）。 */
+export function orderBadgeClass(status: OrderStatus): string {
+  switch (status) {
+    case 'PENDING': return 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+    case 'SHIPPED': return 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+    case 'COMPLETED': return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+    case 'CANCELLED': return 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+    default: return 'bg-accent-soft text-accent'
+  }
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return ''
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleString('zh-CN')
 }
