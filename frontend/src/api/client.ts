@@ -387,8 +387,39 @@ export function orderBadgeClass(status: OrderStatus): string {
   }
 }
 
+export const BOOKSTORE_TIME_ZONE = 'Asia/Shanghai'
+const TIMEZONE_SUFFIX = /(?:[zZ]|[+-]\d{2}:?\d{2})$/
+
+/** 后端 LocalDateTime 裸时间按 Asia/Shanghai 墙钟解析；已带 Z/±hh:mm 偏移的不重复补偏移。 */
+export function parseBookstoreDate(value: string | null | undefined): Date | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const text = value.trim()
+  const iso = TIMEZONE_SUFFIX.test(text)
+    ? text
+    : text.includes('T')
+      ? `${text}+08:00`
+      : `${text}T00:00:00+08:00`
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return ''
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString('zh-CN')
+  const d = parseBookstoreDate(value)
+  return d
+    ? d.toLocaleString('zh-CN', { timeZone: BOOKSTORE_TIME_ZONE, hour12: false })
+    : value
+}
+
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return ''
+  const d = parseBookstoreDate(value)
+  return d
+    ? d.toLocaleDateString('zh-CN', {
+        timeZone: BOOKSTORE_TIME_ZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      })
+    : value
 }

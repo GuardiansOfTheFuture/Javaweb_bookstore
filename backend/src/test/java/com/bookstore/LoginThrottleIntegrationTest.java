@@ -16,6 +16,7 @@ import com.bookstore.repository.LoginAttemptRepository;
 import com.bookstore.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -39,6 +40,7 @@ class LoginThrottleIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private Clock clock;
     @Autowired private LoginAttemptRepository attempts;
     @Autowired private UserRepository users;
 
@@ -92,7 +94,7 @@ class LoginThrottleIntegrationTest {
         LoginAttemptEntity row = attempts.findById(username).orElseThrow();
         assertEquals(5, row.getFailureCount());
         assertNotNull(row.getLockedUntil());
-        assertTrue(row.getLockedUntil().isAfter(LocalDateTime.now()));
+        assertTrue(row.getLockedUntil().isAfter(LocalDateTime.now(clock)));
         assertNotNull(row.getLastFailedAt());
 
         MvcResult correct = login(username, PASSWORD);
@@ -122,7 +124,7 @@ class LoginThrottleIntegrationTest {
     void expiredLockAllowsNormalLoginWithoutWaiting() throws Exception {
         fail(5);
         LoginAttemptEntity row = attempts.findById(username).orElseThrow();
-        row.setLockedUntil(LocalDateTime.now().minusMinutes(1)); // 直接改库中锁定时间模拟到期
+        row.setLockedUntil(LocalDateTime.now(clock).minusMinutes(1)); // 直接改库中锁定时间模拟到期
         attempts.save(row);
 
         MvcResult ok = login(username, PASSWORD);

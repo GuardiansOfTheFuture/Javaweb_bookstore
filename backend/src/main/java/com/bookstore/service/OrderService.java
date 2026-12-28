@@ -15,7 +15,9 @@ import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.OrderItemRepository;
 import com.bookstore.repository.OrderRepository;
 import com.bookstore.repository.UserRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +49,7 @@ public class OrderService {
     private final NotificationService notificationService;
     /** 幂等下单显式物理事务模板：null（纯 Mockito 旧单测）时直接同步执行，保持旧单测无 Spring 上下文行为。 */
     private final TransactionTemplate createTxTemplate;
+    private final Clock clock;
 
     private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
 
@@ -64,11 +67,19 @@ public class OrderService {
                 notificationService, null);
     }
 
-    @Autowired
     public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
                         CartService cartService, BookRepository bookRepository,
                         UserRepository userRepository, NotificationService notificationService,
                         PlatformTransactionManager transactionManager) {
+        this(orderRepository, orderItemRepository, cartService, bookRepository, userRepository,
+                notificationService, transactionManager, Clock.system(ZoneId.of("Asia/Shanghai")));
+    }
+
+    @Autowired
+    public OrderService(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
+                        CartService cartService, BookRepository bookRepository,
+                        UserRepository userRepository, NotificationService notificationService,
+                        PlatformTransactionManager transactionManager, Clock clock) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.cartService = cartService;
@@ -76,6 +87,7 @@ public class OrderService {
         this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.createTxTemplate = transactionManager == null ? null : new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     /**
@@ -202,7 +214,7 @@ public class OrderService {
 
         OrderEntity order = new OrderEntity();
         order.setId(UUID.randomUUID().toString());
-        order.setOrdertime(LocalDateTime.now());
+        order.setOrdertime(LocalDateTime.now(clock));
         order.applyStatus(OrderStatus.PENDING);
         order.setUser(user);
         order.setIdempotencyKey(idempotencyKey);
@@ -312,7 +324,7 @@ public class OrderService {
         if (current != OrderStatus.PENDING) {
             throw BusinessException.conflict(shipConflictMessage(current));
         }
-        int updated = orderRepository.shipIfPending(orderId, LocalDateTime.now());
+        int updated = orderRepository.shipIfPending(orderId, LocalDateTime.now(clock));
         if (updated == 0) {
             OrderEntity fresh = orderRepository.findById(orderId)
                     .orElseThrow(() -> BusinessException.notFound("订单不存在"));
@@ -346,7 +358,7 @@ public class OrderService {
             throw BusinessException.conflict(cancelConflictMessage(current));
         }
 
-        int updated = orderRepository.cancelIfPending(orderId, LocalDateTime.now());
+        int updated = orderRepository.cancelIfPending(orderId, LocalDateTime.now(clock));
         if (updated == 0) {
             OrderEntity fresh = orderRepository.findById(orderId)
                     .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
@@ -382,7 +394,7 @@ public class OrderService {
         if (current != OrderStatus.SHIPPED) {
             throw BusinessException.conflict(receiptConflictMessage(current));
         }
-        int updated = orderRepository.completeIfShipped(orderId, LocalDateTime.now());
+        int updated = orderRepository.completeIfShipped(orderId, LocalDateTime.now(clock));
         if (updated == 0) {
             OrderEntity fresh = orderRepository.findById(orderId)
                     .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));

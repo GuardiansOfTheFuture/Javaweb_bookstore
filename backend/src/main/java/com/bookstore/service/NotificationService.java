@@ -6,11 +6,14 @@ import com.bookstore.domain.NotificationType;
 import com.bookstore.domain.UserNotificationEntity;
 import com.bookstore.dto.NotificationDto;
 import com.bookstore.repository.UserNotificationRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -34,10 +37,19 @@ public class NotificationService {
     private final UserNotificationRepository repository;
     /** 通知写入使用独立事务（同 AdminAuditService），失败只 warn 不拖垮订单主流程。 */
     private final TransactionTemplate notifyTransactionTemplate;
+    private final Clock clock;
 
+    /** 兼容既有纯单元测试的 2 参构造；Spring 生产/集成环境走下方注入统一 Clock 的构造器。 */
     public NotificationService(UserNotificationRepository repository,
                                PlatformTransactionManager transactionManager) {
+        this(repository, transactionManager, Clock.system(ZoneId.of("Asia/Shanghai")));
+    }
+
+    @Autowired
+    public NotificationService(UserNotificationRepository repository,
+                               PlatformTransactionManager transactionManager, Clock clock) {
         this.repository = repository;
+        this.clock = clock;
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.notifyTransactionTemplate = template;
@@ -69,7 +81,7 @@ public class NotificationService {
             entity.setContent(buildContent(type, orderId));
             entity.setRelatedOrderId(orderId);
             entity.setIsRead(false);
-            entity.setCreatedAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+            entity.setCreatedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
             entity.setReadAt(null);
             notifyTransactionTemplate.execute(status -> {
                 repository.save(entity);
@@ -106,7 +118,7 @@ public class NotificationService {
                 .orElseThrow(() -> BusinessException.notFound(NOT_FOUND_MESSAGE));
         if (!Boolean.TRUE.equals(row.getIsRead())) {
             row.setIsRead(true);
-            row.setReadAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+            row.setReadAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
             repository.save(row);
         }
         return NotificationDto.from(row);
@@ -116,7 +128,7 @@ public class NotificationService {
     @Transactional
     public long markAllRead(String userId) {
         return repository.markAllUnreadAsRead(userId,
-                LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+                LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
     }
 
     private static String buildContent(NotificationType type, String orderId) {

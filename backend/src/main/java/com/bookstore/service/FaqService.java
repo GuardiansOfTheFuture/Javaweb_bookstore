@@ -5,6 +5,7 @@ import com.bookstore.domain.FaqEntity;
 import com.bookstore.dto.AdminRequests.FaqRequest;
 import com.bookstore.dto.FaqDto;
 import com.bookstore.repository.FaqRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -17,9 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FaqService {
     private final FaqRepository faqRepository;
+    private final Clock clock;
 
-    public FaqService(FaqRepository faqRepository) {
+    public FaqService(FaqRepository faqRepository, Clock clock) {
         this.faqRepository = faqRepository;
+        this.clock = clock;
     }
 
     public List<FaqDto> listAll() {
@@ -29,7 +32,7 @@ public class FaqService {
 
     @Transactional
     public FaqDto create(FaqRequest request) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         FaqEntity entity = new FaqEntity();
         entity.setId(UUID.randomUUID().toString());
         apply(entity, request);
@@ -46,7 +49,7 @@ public class FaqService {
         if (request.enabled() != null) {
             entity.setEnabled(request.enabled());
         }
-        entity.setUpdatedAt(LocalDateTime.now());
+        entity.setUpdatedAt(LocalDateTime.now(clock));
         return FaqDto.from(faqRepository.save(entity));
     }
 
@@ -65,7 +68,7 @@ public class FaqService {
     public FaqDto setEnabled(String id, boolean enabled) {
         FaqEntity entity = require(id);
         entity.setEnabled(enabled);
-        entity.setUpdatedAt(LocalDateTime.now());
+        entity.setUpdatedAt(LocalDateTime.now(clock));
         return FaqDto.from(faqRepository.save(entity));
     }
 

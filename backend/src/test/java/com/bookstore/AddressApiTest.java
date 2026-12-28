@@ -22,6 +22,7 @@ import com.bookstore.repository.UserAddressRepository;
 import com.bookstore.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -52,6 +53,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class AddressApiTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private Clock clock;
     @Autowired private UserAddressRepository addressRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private AuthSessionRepository sessionRepository;
@@ -316,7 +318,7 @@ class AddressApiTest {
         JsonNode oldest = createAddress(demo, addr("最早 1 号"));
         JsonNode middle = createAddress(demo, addr("中间 2 号"));
         JsonNode newest = createAddress(demo, addr("最新 3 号", true));
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         setCreatedAt(oldest.path("id").asText(), now.minusDays(3));
         setCreatedAt(middle.path("id").asText(), now.minusDays(2));
         setCreatedAt(newest.path("id").asText(), now.minusDays(1));

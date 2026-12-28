@@ -14,6 +14,7 @@ import com.bookstore.repository.BookReviewRepository;
 import com.bookstore.repository.CategoryRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -43,6 +44,7 @@ class BookRelatedApiTest {
     @Autowired private BookRepository bookRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private BookReviewRepository reviewRepository;
+    @Autowired private Clock clock;
 
     private final List<String> createdReviewIds = new ArrayList<>();
     private final List<String> createdBookIds = new ArrayList<>();
@@ -256,7 +258,7 @@ class BookRelatedApiTest {
 
     private void review(String bookId, int rating) {
         String token = UUID.randomUUID().toString().replace("-", "");
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         BookReviewEntity review = new BookReviewEntity();
         review.setId("rel-r-" + token.substring(0, 24));
         review.setBookId(bookId);

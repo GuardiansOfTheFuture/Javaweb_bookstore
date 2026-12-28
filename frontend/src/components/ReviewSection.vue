@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '@/api/client'
+import { api, formatDate, parseBookstoreDate } from '@/api/client'
 import type { BookReview, BookReviewSummary } from '@/api/types'
 import StarRating from '@/components/StarRating.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -38,11 +38,9 @@ function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback
 }
 
-/** 后端 LocalDateTime 的 ISO 字符串；解析失败时静默不显示，不白屏。 */
+/** 后端 LocalDateTime 按上海墙钟解析取日期；解析失败时静默不显示，不白屏。 */
 function dateText(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
+  return parseBookstoreDate(value) ? formatDate(value) : ''
 }
 
 function syncForm() {

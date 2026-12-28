@@ -7,6 +7,7 @@ import com.bookstore.domain.AdminAuditLogEntity;
 import com.bookstore.dto.AdminAuditLogDto;
 import com.bookstore.repository.AdminAuditLogRepository;
 import com.bookstore.security.AuthSession;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -28,10 +29,12 @@ public class AdminAuditService {
     private final AdminAuditLogRepository repository;
     /** 独立事务，确保审计写入与业务事务彻底隔离（见 record 注释）。 */
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     public AdminAuditService(AdminAuditLogRepository repository,
-                             PlatformTransactionManager transactionManager) {
+                             PlatformTransactionManager transactionManager, Clock clock) {
         this.repository = repository;
+        this.clock = clock;
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.transactionTemplate = template;
@@ -61,7 +64,7 @@ public class AdminAuditService {
             entity.setTargetType(limit(targetType, 40));
             entity.setTargetId(targetId == null ? null : limit(targetId, 64));
             entity.setSummary(limit(summary == null ? "" : summary, 500));
-            entity.setCreatedAt(LocalDateTime.now());
+            entity.setCreatedAt(LocalDateTime.now(clock));
             transactionTemplate.execute(status -> {
                 repository.save(entity);
                 return null;

@@ -8,6 +8,7 @@ import com.bookstore.dto.AddressRequests.AddressRequest;
 import com.bookstore.dto.ShippingSnapshot;
 import com.bookstore.repository.UserAddressRepository;
 import com.bookstore.repository.UserRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -33,10 +34,12 @@ public class AddressService {
 
     private final UserAddressRepository addressRepository;
     private final UserRepository userRepository;
+    private final Clock clock;
 
-    public AddressService(UserAddressRepository addressRepository, UserRepository userRepository) {
+    public AddressService(UserAddressRepository addressRepository, UserRepository userRepository, Clock clock) {
         this.addressRepository = addressRepository;
         this.userRepository = userRepository;
+        this.clock = clock;
     }
 
     /** 本人地址列表：默认地址排第一，其余按 created_at 倒序（同一时刻用 id 倒序兜底，稳定可复现）。 */
@@ -236,8 +239,8 @@ public class AddressService {
         return a.compareTo(b);
     }
 
-    private static LocalDateTime now() {
-        return LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
     }
 
     private record Cleaned(String receiver, String phone, String province, String city,

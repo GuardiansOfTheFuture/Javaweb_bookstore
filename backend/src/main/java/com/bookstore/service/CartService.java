@@ -8,6 +8,7 @@ import com.bookstore.dto.CartDto;
 import com.bookstore.dto.CartDto.CartItemDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CartItemRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,10 +37,18 @@ public class CartService {
 
     private final BookRepository bookRepository;
     private final CartItemRepository cartItemRepository;
+    private final Clock clock;
 
+    /** 兼容既有纯单元测试；Spring 注入走下方带 Clock 的构造器。 */
     public CartService(BookRepository bookRepository, CartItemRepository cartItemRepository) {
+        this(bookRepository, cartItemRepository, Clock.system(ZoneId.of("Asia/Shanghai")));
+    }
+
+    @Autowired
+    public CartService(BookRepository bookRepository, CartItemRepository cartItemRepository, Clock clock) {
         this.bookRepository = bookRepository;
         this.cartItemRepository = cartItemRepository;
+        this.clock = clock;
     }
 
     public CartDto getCart(String token) {
@@ -79,7 +89,7 @@ public class CartService {
             throw BusinessException.badRequest("《" + book.getName() + "》库存只有 " + stock
                     + " 本，购物车中已有 " + current + " 本，无法再加入 " + quantity + " 本");
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         if (row == null) {
             row = new CartItemEntity();
             row.setId(UUID.randomUUID().toString());
@@ -117,7 +127,7 @@ public class CartService {
                         + " 本，无法设置为 " + quantity + " 本");
             }
             row.setQuantity(quantity);
-            row.setUpdatedAt(LocalDateTime.now());
+            row.setUpdatedAt(LocalDateTime.now(clock));
             cartItemRepository.save(row);
         }
         return buildCart(effective, rowsOf(effective));
@@ -201,7 +211,6 @@ public class CartService {
             }
         }
         return latest != null
-                && System.currentTimeMillis() - latest.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        > TTL_MS;
+                && clock.millis() - latest.atZone(clock.getZone()).toInstant().toEpochMilli() > TTL_MS;
     }
 }

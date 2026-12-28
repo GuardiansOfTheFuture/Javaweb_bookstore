@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import type { Book } from '@/api/types'
+import { formatDateTime, parseBookstoreDate } from '@/api/client'
 import BookCard from '@/components/BookCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
@@ -14,11 +15,9 @@ function cancel(book: Book) {
   void favorites.remove(book.id)
 }
 
-/** 收藏时间是后端 LocalDateTime 的 ISO 字符串；解析失败时静默不显示，不白屏。 */
+/** 收藏时间按上海墙钟解析显示；解析失败时静默不显示，不白屏。 */
 function favoritedAtText(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString('zh-CN', { hour12: false })
+  return parseBookstoreDate(value) ? formatDateTime(value) : ''
 }
 </script>
 

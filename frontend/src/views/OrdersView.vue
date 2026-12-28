@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { api, formatPrice, orderBadgeClass, orderEffectiveStatus, orderStatusLabel } from '@/api/client'
+import { api, formatDateTime, formatPrice, orderBadgeClass, orderEffectiveStatus, orderStatusLabel } from '@/api/client'
 import type { Order } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -58,7 +58,7 @@ watch(() => auth.token, load)
               {{ orderStatusLabel(order) }}
             </span>
           </div>
-          <p class="text-xs text-muted mt-2">{{ new Date(order.ordertime).toLocaleString('zh-CN') }} · 共 {{ order.items.reduce((n, i) => n + i.quantity, 0) }} 本</p>
+          <p class="text-xs text-muted mt-2">{{ formatDateTime(order.ordertime) }} · 共 {{ order.items.reduce((n, i) => n + i.quantity, 0) }} 本</p>
           <p class="text-xs text-muted mt-1 truncate">{{ order.items.map(i => `《${i.bookName}》`).join('、') }}</p>
         </div>
         <div class="flex items-center justify-between sm:justify-end gap-5">

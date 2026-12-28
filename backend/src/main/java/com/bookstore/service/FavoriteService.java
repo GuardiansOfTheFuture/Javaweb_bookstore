@@ -7,6 +7,7 @@ import com.bookstore.dto.BookDto;
 import com.bookstore.dto.FavoriteDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.UserFavoriteRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -31,12 +32,14 @@ public class FavoriteService {
     private final UserFavoriteRepository favoriteRepository;
     private final BookRepository bookRepository;
     private final CatalogService catalogService;
+    private final Clock clock;
 
     public FavoriteService(UserFavoriteRepository favoriteRepository, BookRepository bookRepository,
-                           CatalogService catalogService) {
+                           CatalogService catalogService, Clock clock) {
         this.favoriteRepository = favoriteRepository;
         this.bookRepository = bookRepository;
         this.catalogService = catalogService;
+        this.clock = clock;
     }
 
     /** 本人收藏列表，按收藏时间倒序；失效行被过滤并从库中清理。 */
@@ -76,7 +79,7 @@ public class FavoriteService {
             row.setUserId(userId);
             row.setBookId(book.getId());
             // 截断到微秒：与 MySQL datetime(6)/H2 落库精度一致，幂等重复收藏返回同一 favoritedAt
-            row.setCreatedAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+            row.setCreatedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
             favoriteRepository.save(row);
         }
         return new FavoriteDto(catalogService.toDto(book), row.getCreatedAt());

@@ -7,6 +7,7 @@ import com.bookstore.dto.BookReviewDto;
 import com.bookstore.dto.BookReviewSummaryDto;
 import com.bookstore.dto.ReviewRequests.ReviewRequest;
 import com.bookstore.repository.BookReviewRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -27,10 +28,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class BookReviewService {
     private final BookReviewRepository reviewRepository;
     private final CatalogService catalogService;
+    private final Clock clock;
 
-    public BookReviewService(BookReviewRepository reviewRepository, CatalogService catalogService) {
+    public BookReviewService(BookReviewRepository reviewRepository, CatalogService catalogService, Clock clock) {
         this.reviewRepository = reviewRepository;
         this.catalogService = catalogService;
+        this.clock = clock;
     }
 
     /** 公开评价列表 + 真实汇总；bookId 不存在返回 404 人话提示。 */
@@ -54,7 +57,7 @@ public class BookReviewService {
         String content = cleanContent(request == null ? null : request.content());
 
         BookReviewEntity row = reviewRepository.findByUserIdAndBookId(userId, bookId).orElse(null);
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
         if (row == null) {
             row = new BookReviewEntity();
             row.setId(UUID.randomUUID().toString());

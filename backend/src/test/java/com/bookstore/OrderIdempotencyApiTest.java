@@ -24,6 +24,7 @@ import com.bookstore.repository.UserNotificationRepository;
 import com.bookstore.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,6 +51,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class OrderIdempotencyApiTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private Clock clock;
     @Autowired private BookRepository bookRepository;
     @Autowired private CartItemRepository cartItemRepository;
     @Autowired private OrderItemRepository orderItemRepository;
@@ -465,7 +467,7 @@ class OrderIdempotencyApiTest {
     private OrderEntity bareOrder(UserEntity user, String key) {
         OrderEntity o = new OrderEntity();
         o.setId(UUID.randomUUID().toString());
-        o.setOrdertime(LocalDateTime.now());
+        o.setOrdertime(LocalDateTime.now(clock));
         o.setPrice(10.0);
         o.applyStatus(OrderStatus.PENDING);
         o.setUser(user);

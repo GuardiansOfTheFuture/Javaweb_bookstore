@@ -19,6 +19,7 @@ import com.bookstore.repository.CategoryRepository;
 import com.bookstore.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -43,6 +44,7 @@ import org.springframework.test.web.servlet.MvcResult;
 class BookReviewApiTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private Clock clock;
     @Autowired private BookReviewRepository reviewRepository;
     @Autowired private BookRepository bookRepository;
     @Autowired private CategoryRepository categoryRepository;
@@ -200,7 +202,7 @@ class BookReviewApiTest {
         assertEquals(4.0, both.path("averageRating").asDouble(), 0.0001, "(5+3)/2=4.0");
 
         // 确定地拉开 updated_at，验证按 updated_at 倒序（不受同一毫秒影响）。
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         for (BookReviewEntity row : reviewRepository.findAll()) {
             if (!BOOK.equals(row.getBookId())) continue;
             row.setUpdatedAt("demo-user-01".equals(row.getUserId()) ? now.minusDays(1) : now);

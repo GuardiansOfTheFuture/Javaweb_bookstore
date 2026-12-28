@@ -14,6 +14,7 @@ import com.bookstore.repository.AuthSessionRepository;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.security.AuthService;
 import com.bookstore.security.AuthSession;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -34,6 +35,7 @@ import org.springframework.test.context.ActiveProfiles;
 class SessionPersistenceTest {
     @Autowired private UserRepository userRepository;
     @Autowired private AuthSessionRepository sessionRepository;
+    @Autowired private Clock clock;
 
     private Set<String> initialSessionIds;
     private final List<String> createdUserIds = new ArrayList<>();
@@ -58,7 +60,7 @@ class SessionPersistenceTest {
     }
 
     private AuthService newService() {
-        return new AuthService(userRepository, sessionRepository, "demo", 12);
+        return new AuthService(userRepository, sessionRepository, "demo", 12, clock);
     }
 
     private LoginRequest demoLogin() {
@@ -103,7 +105,7 @@ class SessionPersistenceTest {
         String token = newService().login(demoLogin()).token();
         String hash = AuthService.hashToken(token);
         AuthSessionEntity row = sessionRepository.findByTokenHash(hash).orElseThrow();
-        row.setExpiresAt(LocalDateTime.now().minusMinutes(1));
+        row.setExpiresAt(LocalDateTime.now(clock).minusMinutes(1));
         sessionRepository.save(row);
 
         assertNull(newService().authenticate(token), "expired token fails authentication");
@@ -154,11 +156,11 @@ class SessionPersistenceTest {
         assertEquals(0, Duration.between(initialSeen, row.getLastSeenAt()).toMillis());
 
         // Less than half of the 12h TTL left: next authentication renews once.
-        row.setExpiresAt(LocalDateTime.now().plusHours(2));
+        row.setExpiresAt(LocalDateTime.now(clock).plusHours(2));
         sessionRepository.save(row);
         assertNotNull(newService().authenticate(token));
         row = sessionRepository.findByTokenHash(hash).orElseThrow();
-        assertTrue(row.getExpiresAt().isAfter(LocalDateTime.now().plusHours(10)),
+        assertTrue(row.getExpiresAt().isAfter(LocalDateTime.now(clock).plusHours(10)),
                 "sliding renewal extends expires_at by a full TTL");
         assertTrue(row.getLastSeenAt().isAfter(initialSeen));
 
@@ -170,9 +172,9 @@ class SessionPersistenceTest {
         stale.setUserId("demo-user-01");
         stale.setUsername("demo");
         stale.setAdmin(true);
-        stale.setCreatedAt(LocalDateTime.now().minusDays(2));
-        stale.setLastSeenAt(LocalDateTime.now().minusDays(1));
-        stale.setExpiresAt(LocalDateTime.now().minusHours(1));
+        stale.setCreatedAt(LocalDateTime.now(clock).minusDays(2));
+        stale.setLastSeenAt(LocalDateTime.now(clock).minusDays(1));
+        stale.setExpiresAt(LocalDateTime.now(clock).minusHours(1));
         sessionRepository.save(stale);
 
         newService().login(demoLogin());

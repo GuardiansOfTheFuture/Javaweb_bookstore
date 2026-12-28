@@ -6,6 +6,7 @@ import {
   auditActionLabel,
   auditTargetLabel,
   coverUrl,
+  formatDateTime,
   formatPrice,
   orderBadgeClass,
   orderEffectiveStatus,
@@ -162,8 +163,7 @@ function applyAuditFilter() {
 }
 
 function formatAuditTime(value: string): string {
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString('zh-CN')
+  return formatDateTime(value)
 }
 
 // 切到「操作审计」/「库存预警」标签时拉取最新数据（含刚完成的后台操作/补货）。
@@ -620,10 +620,10 @@ const filteredOrders = computed(() => orders.value.filter(o =>
                 <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent-muted truncate">{{ order.id }}</RouterLink>
                 <span class="rounded-full px-2.5 py-0.5 text-[11px] shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">{{ orderStatusLabel(order) }}</span>
               </div>
-              <p class="text-xs text-muted mt-2">{{ order.username }} · {{ new Date(order.ordertime).toLocaleString('zh-CN') }} · {{ order.items.length }} 种图书</p>
+              <p class="text-xs text-muted mt-2">{{ order.username }} · {{ formatDateTime(order.ordertime) }} · {{ order.items.length }} 种图书</p>
               <p class="text-xs text-muted mt-1 truncate">{{ order.items.map(i => `《${i.bookName}》×${i.quantity}`).join('、') }}</p>
               <p v-if="orderEffectiveStatus(order) === 'CANCELLED'" class="text-[11px] text-accent-muted mt-1.5">
-                已取消订单（库存已回补），不能再发货<template v-if="order.cancelledAt"> · 取消时间 {{ new Date(order.cancelledAt).toLocaleString('zh-CN') }}</template>
+                已取消订单（库存已回补），不能再发货<template v-if="order.cancelledAt"> · 取消时间 {{ formatDateTime(order.cancelledAt) }}</template>
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-4">

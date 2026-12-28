@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, formatDateTime } from '@/api/client'
+import { api, formatDateTime, parseBookstoreDate } from '@/api/client'
 import type { Notification } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import { useNotificationsStore } from '@/stores/notifications'
@@ -121,8 +121,8 @@ function iconBadgeClass(type: string): string {
 }
 
 function relativeTime(value: string): string {
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return value || ''
+  const d = parseBookstoreDate(value)
+  if (!d) return value || ''
   const diff = Date.now() - d.getTime()
   if (diff < 60 * 1000) return '刚刚'
   if (diff < 60 * 60 * 1000) return `${Math.max(1, Math.floor(diff / 60000))} 分钟前`

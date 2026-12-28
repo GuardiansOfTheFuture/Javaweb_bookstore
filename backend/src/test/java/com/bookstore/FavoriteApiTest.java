@@ -19,6 +19,7 @@ import com.bookstore.repository.UserFavoriteRepository;
 import com.bookstore.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -43,6 +44,7 @@ import org.springframework.test.web.servlet.MvcResult;
 class FavoriteApiTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private Clock clock;
     @Autowired private UserFavoriteRepository favoriteRepository;
     @Autowired private BookRepository bookRepository;
     @Autowired private CategoryRepository categoryRepository;
@@ -139,7 +141,7 @@ class FavoriteApiTest {
                 .andExpect(jsonPath("$.data.book.stock").value(0));
 
         // 确定地拉开收藏时间，验证列表按收藏时间倒序（不受同一毫秒影响）。
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         for (UserFavoriteEntity row : favoriteRepository.findAll()) {
             if (!"demo-user-01".equals(row.getUserId())) continue;
             row.setCreatedAt("demo-book-01".equals(row.getBookId()) ? now.minusDays(1) : now);

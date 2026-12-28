@@ -23,6 +23,7 @@ import com.bookstore.repository.UserRepository;
 import com.bookstore.service.NotificationService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +47,7 @@ import org.springframework.test.web.servlet.MvcResult;
 class NotificationApiTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
+    @Autowired private Clock clock;
     @Autowired private UserNotificationRepository notificationRepository;
     @Autowired private BookRepository bookRepository;
     @Autowired private CartItemRepository cartItemRepository;
@@ -408,7 +410,7 @@ class NotificationApiTest {
     @Test
     void pagingIsCreatedAtDescAndUnreadOnlyFiltersCorrectly() throws Exception {
         TestUser user = registerUser("ntf-page");
-        LocalDateTime base = LocalDateTime.now().minusMinutes(10);
+        LocalDateTime base = LocalDateTime.now(clock).minusMinutes(10);
         List<String> expectedDescIds = new ArrayList<>();
         // 依次创建 n0..n4，时间递增；预期倒序为 n4, n3, n2, n1, n0
         List<String> ids = new ArrayList<>();

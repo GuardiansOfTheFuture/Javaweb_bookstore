@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,14 +48,28 @@ public class AuthService {
     private final AuthSessionRepository sessionRepository;
     private final Set<String> adminUsernames;
     private final Duration ttl;
+    private final Clock clock;
 
+    /** 兼容既有纯 Mockito 单测；Spring 注入走下方带 Clock 的构造器。 */
     public AuthService(
             UserRepository userRepository,
             AuthSessionRepository sessionRepository,
             @Value("${bookstore.admin-usernames:}") String adminUsernames,
             @Value("${bookstore.auth.token-ttl-hours:12}") long ttlHours) {
+        this(userRepository, sessionRepository, adminUsernames, ttlHours,
+                Clock.system(ZoneId.of("Asia/Shanghai")));
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            AuthSessionRepository sessionRepository,
+            @Value("${bookstore.admin-usernames:}") String adminUsernames,
+            @Value("${bookstore.auth.token-ttl-hours:12}") long ttlHours,
+            Clock clock) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
+        this.clock = clock;
         this.adminUsernames = Arrays.stream(adminUsernames.split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
         this.ttl = Duration.ofHours(Math.max(1, ttlHours));
@@ -106,7 +122,7 @@ public class AuthService {
         if (entity == null) {
             return null;
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         if (!entity.getExpiresAt().isAfter(now)) {
             sessionRepository.delete(entity);
             return null;
@@ -119,7 +135,7 @@ public class AuthService {
             sessionRepository.save(entity);
         }
         return new AuthSession(token, entity.getUserId(), entity.getUsername(),
-                entity.isAdmin(), entity.getExpiresAt().atZone(ZoneId.systemDefault()).toInstant());
+                entity.isAdmin(), entity.getExpiresAt().atZone(clock.getZone()).toInstant());
     }
 
     @Transactional
@@ -180,7 +196,7 @@ public class AuthService {
     private AuthResult issueSession(UserEntity user) {
         boolean admin = adminUsernames.contains(user.getUsername());
         String token = randomToken();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         AuthSessionEntity session = new AuthSessionEntity();
         session.setId(UUID.randomUUID().toString());
@@ -198,7 +214,7 @@ public class AuthService {
 
     /** 顺带清理：登录时删除该用户已过期的会话行，无需定时任务框架。 */
     private void cleanupExpiredSessions(String userId) {
-        var expired = sessionRepository.findByUserIdAndExpiresAtBefore(userId, LocalDateTime.now());
+        var expired = sessionRepository.findByUserIdAndExpiresAtBefore(userId, LocalDateTime.now(clock));
         if (!expired.isEmpty()) {
             sessionRepository.deleteAll(expired);
         }
