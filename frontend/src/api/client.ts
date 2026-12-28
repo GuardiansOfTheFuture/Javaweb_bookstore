@@ -23,6 +23,7 @@ import type {
   ProfilePayload,
   RegisterPayload,
   ReviewPayload,
+  StockAlert,
   User,
 } from './types'
 
@@ -195,6 +196,17 @@ export const api = {
     }),
   deleteBook: (id: string) =>
     request<void>(`/admin/books/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** 后台低库存预警：不传 threshold 用服务端默认阈值（默认 5）；stock=null 库存未知只计数不预警。 */
+  lowStockAlerts: (threshold?: number) => {
+    const query = threshold === undefined ? '' : `?threshold=${threshold}`
+    return request<StockAlert>(`/admin/books/low-stock${query}`)
+  },
+  /** 一键补货：quantity 必须为 1~9999 整数；库存未知（null）的后端 400 拒绝，不编造库存。 */
+  restockBook: (id: string, quantity: number) =>
+    request<Book>(`/admin/books/${encodeURIComponent(id)}/restock`, {
+      method: 'POST',
+      ...jsonBody({ quantity }),
+    }),
   uploadCover: (file: File) => {
     const form = new FormData()
     form.append('file', file)
@@ -256,6 +268,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   BOOK_CREATE: '新增图书',
   BOOK_UPDATE: '修改图书',
   BOOK_DELETE: '删除图书',
+  BOOK_RESTOCK: '图书补货',
   COVER_UPLOAD: '上传封面',
   ORDER_CONFIRM: '确认发货',
   FAQ_CREATE: '新增 FAQ',

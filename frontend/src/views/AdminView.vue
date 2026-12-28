@@ -11,14 +11,15 @@ import {
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, Book, Category, Faq, Order, OrderStatus } from '@/api/types'
+import type { AdminAuditLog, Book, Category, Faq, Order, OrderStatus, StockAlert } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
-type Tab = 'books' | 'categories' | 'orders' | 'faqs' | 'audit'
+type Tab = 'books' | 'stock' | 'categories' | 'orders' | 'faqs' | 'audit'
 const tabs: { key: Tab; label: string }[] = [
   { key: 'books', label: '图书管理' },
+  { key: 'stock', label: '库存预警' },
   { key: 'categories', label: '分类管理' },
   { key: 'orders', label: '订单管理' },
   { key: 'faqs', label: 'FAQ 管理' },
@@ -39,6 +40,12 @@ const books = ref<Book[]>([])
 const categories = ref<Category[]>([])
 const orders = ref<Order[]>([])
 const faqs = ref<Faq[]>([])
+const stockAlerts = ref<StockAlert | null>(null)
+const stockLoading = ref(false)
+const restockingId = ref<string | null>(null)
+/** 每本预警书各自的补货数量输入，默认 10，提交前校验 1~9999 整数 */
+const restockQty = reactive<Record<string, string>>({})
+const lowStockCount = computed(() => stockAlerts.value?.total ?? 0)
 const orderFilter = ref<OrderFilter>('all')
 const editingBookId = ref<string | null>(null)
 const editingFaqId = ref<string | null>(null)
@@ -77,16 +84,21 @@ function fail(e: unknown, fallback: string) {
 
 async function loadAll() {
   try {
-    const [b, c, o, f] = await Promise.all([
+    const [b, c, o, f, s] = await Promise.all([
       api.adminBooks(1, 100),
       api.adminCategories(),
       api.adminOrders(),
       api.adminFaqs(),
+      api.lowStockAlerts(),
     ])
     books.value = b.items
     categories.value = c
     orders.value = o
     faqs.value = f
+    stockAlerts.value = s
+    for (const book of s.items) {
+      if (restockQty[book.id] === undefined) restockQty[book.id] = '10'
+    }
     if (!bookForm.categoryId && c.length) bookForm.categoryId = c[0].id
   } catch (e) {
     fail(e, '后台数据加载失败')
@@ -130,8 +142,47 @@ function formatAuditTime(value: string): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString('zh-CN')
 }
 
-// 切到「操作审计」标签时拉取最新记录（含刚完成的后台操作）。
-watch(tab, (value) => { if (value === 'audit') loadAuditLogs() })
+// 切到「操作审计」/「库存预警」标签时拉取最新数据（含刚完成的后台操作/补货）。
+watch(tab, (value) => {
+  if (value === 'audit') loadAuditLogs()
+  if (value === 'stock') loadLowStock()
+})
+
+async function loadLowStock() {
+  stockLoading.value = true
+  try {
+    const res = await api.lowStockAlerts()
+    stockAlerts.value = res
+    for (const book of res.items) {
+      if (restockQty[book.id] === undefined) restockQty[book.id] = '10'
+    }
+  } catch (e) {
+    fail(e, '低库存预警加载失败')
+  } finally {
+    stockLoading.value = false
+  }
+}
+
+async function restockBook(book: Book) {
+  const raw = String(restockQty[book.id] ?? '10').trim()
+  const quantity = Number(raw)
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+    toast.show('补货数量需填写 1 到 9999 之间的整数', 'error')
+    return
+  }
+  if (!window.confirm(`确定为《${book.name}》补货 +${quantity} 本吗？`)) return
+  restockingId.value = book.id
+  try {
+    const updated = await api.restockBook(book.id, quantity)
+    toast.show(`《${updated.name}》已补货 +${quantity} 本，当前库存 ${updated.stock}`)
+    await loadAll()
+  } catch (e) {
+    fail(e, '补货失败')
+    await loadLowStock()
+  } finally {
+    restockingId.value = null
+  }
+}
 
 function resetBookForm() {
   editingBookId.value = null
@@ -329,11 +380,22 @@ const filteredOrders = computed(() => orders.value.filter(o =>
           class="rounded-full px-5 py-2 text-sm transition whitespace-nowrap shrink-0"
           :class="tab === t.key ? 'bg-accent text-white' : 'text-muted hover:text-accent'">
           {{ t.label }}
+          <span v-if="t.key === 'stock' && lowStockCount > 0"
+            class="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-medium text-white">{{ lowStockCount }}</span>
         </button>
       </div>
 
       <!-- 图书管理 -->
       <div v-if="tab === 'books'" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div v-if="lowStockCount > 0" class="lg:col-span-12 card-surface px-5 py-4 border-l-2 border-amber-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-display font-semibold text-sm text-amber-600 dark:text-amber-400">低库存预警：{{ lowStockCount }} 本图书需要补货</p>
+            <p class="text-xs text-muted mt-1 break-words">
+              缺货 {{ stockAlerts?.outOfStockCount ?? 0 }} 本 · 低库存 {{ stockAlerts?.lowStockCount ?? 0 }} 本（阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}）· 另有 {{ stockAlerts?.unknownCount ?? 0 }} 本库存未知不计入预警
+            </p>
+          </div>
+          <button type="button" @click="tab = 'stock'" class="btn-primary !px-4 !py-2 text-xs shrink-0">去处理</button>
+        </div>
         <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveBook">
           <h2 class="font-display text-lg font-semibold">{{ editingBookId ? '编辑图书' : '添加新书' }}</h2>
           <div>
@@ -395,6 +457,63 @@ const filteredOrders = computed(() => orders.value.filter(o =>
               <button @click="editBook(book)" class="text-xs text-muted hover:text-accent">编辑</button>
               <button @click="removeBook(book.id)" class="text-xs text-muted hover:text-red-500">删除</button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 库存预警：只列 stock 非 null 且 <= 阈值；stock=null 单独计数不计入预警 -->
+      <div v-if="tab === 'stock'" class="mt-8">
+        <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-5">
+          <div class="min-w-0">
+            <h2 class="font-display text-lg font-semibold">低库存预警</h2>
+            <p class="text-xs text-muted mt-1 break-words">
+              口径：已维护库存且 ≤ 预警阈值（默认 {{ stockAlerts?.threshold ?? 5 }}），0 为缺货单列；库存未知（空）不计入预警，也绝不编造库存。
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs shrink-0">
+            <span class="rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 px-3 py-1">缺货 {{ stockAlerts?.outOfStockCount ?? 0 }}</span>
+            <span class="rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-3 py-1">低库存 {{ stockAlerts?.lowStockCount ?? 0 }}</span>
+            <span class="rounded-full bg-surface border border-line text-muted px-3 py-1">库存未知 {{ stockAlerts?.unknownCount ?? 0 }}</span>
+            <span class="rounded-full bg-accent-soft text-accent px-3 py-1">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div v-for="book in stockAlerts?.items ?? []" :key="book.id" class="card-surface p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
+              <img v-if="coverUrl(book.image)" :src="coverUrl(book.image)" :alt="book.name" class="w-full h-full object-cover" />
+              <div v-else class="w-full h-full flex items-center justify-center font-display text-accent text-sm">书</div>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-display font-semibold text-sm break-words">{{ book.name }}</p>
+                <span class="rounded-full px-2.5 py-0.5 text-[11px] shrink-0"
+                  :class="book.stock === 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'">
+                  {{ book.stock === 0 ? '缺货' : '低库存' }}
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                <span class="text-xs text-muted break-words">{{ book.author }} · {{ book.categoryName || '未分类' }}</span>
+                <StockBadge :stock="book.stock" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <input v-model="restockQty[book.id]" type="number" min="1" max="9999" step="1"
+                class="input-field !w-24 !py-1.5 text-sm" :aria-label="`《${book.name}》补货数量`" />
+              <button type="button" @click="restockBook(book)" :disabled="restockingId === book.id"
+                class="btn-primary !px-4 !py-2 text-xs whitespace-nowrap">
+                {{ restockingId === book.id ? '补货中…' : '一键补货' }}
+              </button>
+            </div>
+          </div>
+
+          <p v-if="stockLoading && !stockAlerts" class="text-sm text-muted text-center py-10">正在加载库存预警…</p>
+          <div v-else-if="!(stockAlerts?.items?.length)" class="card-surface px-6 py-12 text-center">
+            <p class="text-3xl mb-3">✅</p>
+            <h3 class="font-display text-lg font-semibold">当前没有低库存或缺货图书</h3>
+            <p class="text-xs text-muted mt-2">
+              已维护库存的图书均高于预警阈值{{ (stockAlerts?.unknownCount ?? 0) > 0 ? `（另有 ${stockAlerts?.unknownCount} 本库存未知不计入预警）` : '' }}。
+            </p>
           </div>
         </div>
       </div>

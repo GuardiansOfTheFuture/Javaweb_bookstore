@@ -292,3 +292,14 @@ export interface AdminAuditLog {
   summary: string
   createdAt: string
 }
+
+/** 后台低库存预警：仅 stock 非 null 且 <= threshold 计入 items；stock=null 只统计 unknownCount，不编造。 */
+export interface StockAlert {
+  threshold: number
+  total: number
+  outOfStockCount: number
+  lowStockCount: number
+  unknownCount: number
+  /** 明细按 stock 升序、同库存按书名/id 升序；每项为完整 Book（含真实 stock 与评分汇总） */
+  items: Book[]
+}

@@ -9,10 +9,12 @@ import com.bookstore.dto.AdminRequests.BookRequest;
 import com.bookstore.dto.AdminRequests.CategoryRequest;
 import com.bookstore.dto.AdminRequests.FaqEnabledRequest;
 import com.bookstore.dto.AdminRequests.FaqRequest;
+import com.bookstore.dto.AdminRequests.RestockRequest;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.CategoryDto;
 import com.bookstore.dto.FaqDto;
 import com.bookstore.dto.OrderDto;
+import com.bookstore.dto.StockAlertDto;
 import com.bookstore.service.AdminAuditService;
 import com.bookstore.service.AdminService;
 import com.bookstore.service.CatalogService;
@@ -95,6 +97,26 @@ public class AdminController {
         auditService.record("BOOK_DELETE", "BOOK", id,
                 bookName == null ? "删除图书 " + id : "删除图书《" + bookName + "》");
         return ApiResponse.ok("图书已删除", null);
+    }
+
+    /**
+     * 低库存预警列表：stock 非 null 且 <= threshold（默认取 BOOKSTORE_LOW_STOCK_THRESHOLD，默认 5）；
+     * stock = null 库存未知只统计数量、不计入预警。非法 threshold 400 人话。
+     */
+    @GetMapping("/books/low-stock")
+    public ApiResponse<StockAlertDto> lowStockAlerts(
+            @RequestParam(required = false) String threshold) {
+        return ApiResponse.ok(adminService.lowStockAlerts(threshold));
+    }
+
+    /** 一键补货：条件 UPDATE 原子累加库存；库存未知（null）400 拒绝，图书不存在 404。 */
+    @PostMapping("/books/{id}/restock")
+    public ApiResponse<BookDto> restockBook(@PathVariable String id,
+                                            @Valid @RequestBody RestockRequest request) {
+        BookDto book = adminService.restockBook(id, request.quantity());
+        auditService.record("BOOK_RESTOCK", "BOOK", id,
+                "图书《" + book.name() + "》补货 +" + request.quantity() + "，当前库存 " + book.stock());
+        return ApiResponse.ok("补货成功，当前库存 " + book.stock(), book);
     }
 
     @PostMapping("/books/covers")

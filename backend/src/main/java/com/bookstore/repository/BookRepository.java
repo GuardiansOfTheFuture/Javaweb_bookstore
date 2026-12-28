@@ -1,6 +1,7 @@
 package com.bookstore.repository;
 
 import com.bookstore.domain.BookEntity;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -30,4 +31,19 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
     @Query("update BookEntity b set b.stock = b.stock + :qty "
             + "where b.id = :bookId and b.stock is not null")
     int restoreStock(@Param("bookId") String bookId, @Param("qty") int qty);
+
+    /**
+     * 后台一键补货：原子累加库存（stock 非 null 才累加，库存未知不编造成 0 再加）。
+     * 与 restoreStock 语义一致，但 clearAutomatically 清一级缓存，确保紧随其后的重读拿到最新库存。
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update BookEntity b set b.stock = b.stock + :qty "
+            + "where b.id = :bookId and b.stock is not null")
+    int increaseStockIfKnown(@Param("bookId") String bookId, @Param("qty") int qty);
+
+    /** 低库存预警明细：仅 stock 非 null 且 <= threshold，按库存升序、书名升序、id 升序稳定排序。 */
+    List<BookEntity> findByStockIsNotNullAndStockLessThanEqualOrderByStockAscNameAscIdAsc(int threshold);
+
+    /** 库存未知（stock = null）的图书数量：单独统计提示，不计入预警。 */
+    long countByStockIsNull();
 }

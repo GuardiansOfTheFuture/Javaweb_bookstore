@@ -41,6 +41,8 @@ bookstore:
   images-dir: ${BOOKSTORE_IMAGES_DIR:../BookStore/WebRoot/images}
   # 是否把 frontend/dist 作为 SPA 静态站点托管（生产单端口部署时开启）
   spa-enabled: ${BOOKSTORE_SPA_ENABLED:true}
+  # 后台低库存预警默认阈值：stock 非 null 且 <= 阈值即预警（0=仅缺货）；stock=null 库存未知不计入
+  low-stock-threshold: ${BOOKSTORE_LOW_STOCK_THRESHOLD:5}
   cors-origins: ${BOOKSTORE_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   auth:
     token-ttl-hours: ${BOOKSTORE_AUTH_TTL_HOURS:12}

@@ -57,4 +57,12 @@ public final class AdminRequests {
             @NotNull(message = "请指定启用状态")
             Boolean enabled
     ) {}
+
+    /** 后台一键补货：数量必须为正整数（1~9999），非法值 400 人话，不静默当成 0。 */
+    public record RestockRequest(
+            @NotNull(message = "请输入补货数量")
+            @Min(value = 1, message = "补货数量必须大于 0")
+            @Max(value = 9999, message = "单次补货数量不能超过 9999")
+            Integer quantity
+    ) {}
 }
