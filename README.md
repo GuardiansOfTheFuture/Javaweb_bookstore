@@ -86,7 +86,7 @@ Javaweb_bookstore/
 │       ├── api/                   # 类型化 fetch 客户端与 TS 类型
 │       ├── stores/                # Pinia: auth / cart / favorites / notifications / theme / toast
 │       ├── router/                # Vue Router（history 模式）
-│       ├── components/            # 玻璃导航（含通知铃铛未读徽标）、封面墙卡片、收藏心形按钮、星级、评价区、骨架屏、空态、AI 聊天窗等
+│       ├── components/            # 玻璃导航（含通知铃铛未读徽标）、自研首页轮播 HeroCarousel、封面墙卡片、收藏心形按钮、星级、评价区、骨架屏、空态、AI 聊天窗等
 │       └── views/                 # 首页/分类/详情/购物车/登录/注册/账号设置/我的收藏/收货地址/消息通知/订单/明细/后台/404
 └── BookStore/                     # 旧工程（Servlet 3.0 / JSP / GBK，退役中）
 ```
@@ -294,7 +294,21 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **后台低库存预警 + 一键补货**：新增 `GET /api/admin/books/low-stock?threshold=`（只列 `stock` 非 null 且 ≤ 阈值，0 缺货单列、`stock=null` 库存未知只计数不预警、明细按库存升序）与 `POST /api/admin/books/{id}/restock`（1~9999 正整数校验、条件 UPDATE 原子累加、库存未知 409 拒绝、图书不存在 404），后端写 `BOOK_RESTOCK` 审计；运营台新增「库存预警」标签（预警数徽标、缺货/低库存/库存未知/阈值统计、逐本数量输入 + 一键补货二次确认、图书管理页预警横幅），不改表结构无需新迁移（详见下方「后台低库存预警与一键补货契约」）
 - [x] **图书详情「相关推荐」（同分类优先 + 同作者加权 + 真实评分排序）**：公开 `GET /api/books/{id}/related?limit=`（默认 6，1~12 整数，非法 400 人话，不存在 404）；同作者/同分类/热门补齐三池在数据库层各限 50 条后合并去重，复用 `CatalogService.toDtos` 一次 `GROUP BY` 批量回填真实 `averageRating`/`reviewCount`（无评价 `averageRating=null` 排有分之后，不编造、无 N+1）；按同作者 > 同分类 > `POPULAR` 补齐排序，每项带 `SAME_AUTHOR`/`SAME_CATEGORY`/`POPULAR` 标签（同作者且同分类归 `SAME_AUTHOR`）；详情页底部新增「相关推荐」卡片网格（同作者/同分类/热门推荐人话标签，复用封面/`RatingBadge`/`StockBadge`，路由参数变化重拉详情+评价+推荐，骨架屏/单书空态/失败提示不白屏），不改表结构无需新迁移（详见下方「相关推荐契约」）
 - [x] **搜索联想建议（输入即提示，点选直达详情）**：公开 `GET /api/books/suggest?q=&limit=8`（精确路由优先于 `/books/{id}`；空/缺失 q 返回 200 空数组，超 50 字与非法 limit（非 1~10 整数）均 400 人话；书名/作者大小写不敏感子串匹配，LIKE `!`/`%`/`_` 用 `escape '!'` 转义、`\` 按普通字符字面匹配，数据库内完成前缀 > 书名包含 > 仅作者三档排序 + `name,id` 稳定兜底与 limit 截断；精简 DTO 含 `matchType=TITLE|AUTHOR` 与 `imageUrl`，不带评分/库存）；`AppNav` 桌面与移动搜索框接入 250ms 防抖下拉、键盘上下/Enter/Esc、点击外部关闭、空态提示、失败静默收起与防竞态，回车未选建议仍跳首页列表搜索（详见接口表 `/api/books/suggest` 行）
+- [x] **首页轮播图与杂志式板块充实**：新增自研无依赖 `HeroCarousel.vue`（5 秒自动播放、悬停/聚焦/触摸暂停、箭头/指示点/触摸滑动/键盘左右键切换、`prefers-reduced-motion` 停自动播放、`aria-roledescription`/`aria-label`/`aria-live` 无障碍），真实图书与分类专题交错 slide，封面/书名/作者/价格/真实评分/分类名展示；首页新增分类入口、高评分榜（无评价改「编辑推荐」口径）、横向滚动书单、3 个分类专题块与真实服务说明条；全部复用 `/api/books` 与 `/api/categories`，**未新增后端接口**（详见下方「首页轮播与板块数据口径」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行**）、CI、README
+
+### 首页轮播与板块数据口径
+
+- **数据全部来自现有公开接口，未加后端接口**：`/api/categories` 取分类，`/api/books` 用 `sort=ratingDesc` / `reviewCountDesc`、`categoryId`、`size` 取书目。`loadDiscovery()` 内每个板块单独 `try/catch` 并经 `safeBooks` 兜底：任一板块接口失败或返回空数组时**该板块静默隐藏**，不弹错误 toast、不影响原「全部书目」列表（原搜索 / 分类胶囊 / 排序筛选 / 分页 / AI 聊天窗全部保留）。
+- **Hero 轮播 slide 口径**：候选取 `sort=ratingDesc&size=12`（失败或空则回退 `reviewCountDesc`），同批候选中**有真实 `image` 封面的优先排前**，取前 3 本做图书 slide；前 2 个成功取到书目的分类做分类专题 slide（各取 `categoryId + sort=ratingDesc&size=4`），按「书 → 分类 → 书 → 分类 → 书」交错合成最多 5 张（数据不足按实际张数展示，≥1 张即渲染）。每张展示真实封面（`BookCover` 自带图片加载失败色块封面占位）、书名、作者、`¥` 价格与分类名；**`averageRating` 为 null 时完全不渲染评分行内容**（固定行高不跳版），非 null 才显示一位小数与真实 `reviewCount`。**全片不写任何促销折扣、活动时效、销量、「限时」字样**。轮播无数据时回退原静态 Hero 文案与搜索框，不白屏；轮播在架时下方另有一条常驻搜索栏。
+- **轮播交互与无障碍**：自实现无第三方轮播库。递归 `setTimeout` 每 **5 秒**切一张；鼠标悬停、内部焦点（`focusin`/`focusout`）、触摸按住期间暂停，离开后重新计满 5 秒恢复；左右箭头、底部指示点可点击；移动端 `touchstart/move/end` 横向位移 ≥45px 且大于纵向位移时切换；根容器可聚焦并响应 `ArrowLeft` / `ArrowRight`。固定轨道高度（移动 560px / 桌面 430px）+ `translate3d` 过渡不跳版；带 `role="region"`、`aria-roledescription="carousel"`、slide `role="group"`、`aria-roledescription="slide"`、隐藏文本 `aria-live="polite"` 播报当前页，非当前 slide 内部链接/按钮 `tabindex=-1`；`prefers-reduced-motion: reduce` 时不启动自动播放且切换过渡时长为 0。点击非按钮/链接区域或主按钮跳图书详情 `/books/{id}` 或对应分类（`categoryId` 写回首页 query）。
+- **首页其余板块口径**：
+  - **分类入口区**：圆形图标胶囊展示真实分类名；分类数因 `/api/categories` 本身不含 count，另用 `/api/books?categoryId={id}&size=1` 的真实 `totalElements` 显示「N 本书」，取不到就不显示数量。点击清空旧 `q` 写入 `categoryId` 并滚动到书目区。
+  - **高评分榜（深绿杂志块）**：`sort=ratingDesc&size=5` 后仅保留 `averageRating !== null && reviewCount > 0` 的图书展示大序号 `01–05`、封面、书名/作者、真实星级均分与评价数；若一本有评分的书都没有，自动改用 `reviewCountDesc&size=5` 并切换标题为「编辑推荐书单」，不显示任何编造分数；列表为空整块隐藏。
+  - **编辑推荐 / 热门书单**：`sort=reviewCountDesc&size=8` 横向滚动卡行（移动端可横滑），直接复用 `BookCard`（评分徽标、真实库存三态、收藏与加购物车逻辑完全沿用）。
+  - **主题书架（3 个专题块）**：取分类列表前 3 个分类各取 4 本（失败或空分类跳过），卡片陈列分类名、真实 `description`（无描述时只写引导文案）、前 3 本封面错落陈列与真实 `totalElements`，「查看全部」清空 `q` 跳该分类。
+  - **服务说明条**：只陈述已有真实功能（AI 助手先查知识库、收藏心愿单、站内通知、收货地址簿与下单快照），不写包邮、运费、退换期限等未定义承诺。
+- **带搜索词/分类筛选时的口径**：`route.query` 存在非空 `q`（trim 后）或 `categoryId` 即视为**筛选视图**——隐藏轮播、分类入口、榜单、横滑书单、专题块与服务条，只保留顶部紧凑搜索条（含「返回完整首页」）与「全部书目」工具栏/网格/分页，避免筛选结果被首页板块淹没。仅切换排序、仅看有货或价格区间（不带 `q`/`categoryId`）仍保留完整首页板块。
 
 ### 尚未迁移 / 已知限制（按优先级）
 
