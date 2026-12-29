@@ -485,6 +485,19 @@ export interface ReviewsParams {
   rating?: number | null
 }
 
+/** 「我的评价」列表行：实时书名/作者/封面 + 本人评分/内容/时间，不含 userId。 */
+export interface MyReview {
+  id: string
+  bookId: string
+  bookName: string
+  author: string
+  image: string | null
+  rating: number
+  content: string
+  createdAt: string
+  updatedAt: string
+}
+
 /** 发表/修改本人评价：只有评分与内容，绝不传 userId / username。 */
 export interface ReviewPayload {
   rating: number

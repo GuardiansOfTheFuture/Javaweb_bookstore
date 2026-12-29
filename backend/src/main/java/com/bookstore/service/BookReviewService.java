@@ -2,18 +2,26 @@ package com.bookstore.service;
 
 import com.bookstore.common.BookRatings;
 import com.bookstore.common.BusinessException;
+import com.bookstore.common.PageResponse;
+import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.BookReviewEntity;
 import com.bookstore.dto.BookReviewDto;
 import com.bookstore.dto.BookReviewSummaryDto;
+import com.bookstore.dto.MyReviewDto;
 import com.bookstore.dto.ReviewRequests.ReviewRequest;
+import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookReviewRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -31,11 +39,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class BookReviewService {
     private final BookReviewRepository reviewRepository;
+    private final BookRepository bookRepository;
     private final CatalogService catalogService;
     private final Clock clock;
 
-    public BookReviewService(BookReviewRepository reviewRepository, CatalogService catalogService, Clock clock) {
+    public BookReviewService(BookReviewRepository reviewRepository, BookRepository bookRepository,
+                             CatalogService catalogService, Clock clock) {
         this.reviewRepository = reviewRepository;
+        this.bookRepository = bookRepository;
         this.catalogService = catalogService;
         this.clock = clock;
     }
@@ -85,6 +96,51 @@ public class BookReviewService {
         return new BookReviewSummaryDto(averageRating, (int) reviewCount, reviews,
                 safePage, safeSize, result.getTotalElements(), result.getTotalPages(),
                 mine, distribution);
+    }
+
+
+    /**
+     * 「我的评价」服务端分页 + 关键词搜索（GET /api/profile/reviews，与收藏/到货提醒分页同一口径）：
+     * - page/size 钳制一致（page≥1、size 1~50），非数字在控制器绑定阶段 400 人话；
+     * - q trim 后非空才生效：小写 + escapeLike 转义（!/%/_，同口径）拼 %pattern%，
+     *   按书名/作者/评价内容不区分大小写模糊匹配；空=不筛选；
+     * - 筛选/排序（updated_at desc, id desc）/分页全在数据库层（仓储 EXISTS JOIN 图书表），
+     *   totalElements 为筛选后条数；本页图书一次批量取回组装实时书名/作者/封面，无 N+1；
+     * - 读取前先清理失效行（图书已删除），失效行不进列表与 total，不返回幽灵书；
+     *   DTO 不含 userId，归属只由登录会话决定。
+     */
+    @Transactional
+    public PageResponse<MyReviewDto> listMinePage(String userId, int page, int size, String q) {
+        if (userId == null || userId.isBlank()) {
+            throw BusinessException.unauthorized("请先登录后再操作");
+        }
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        reviewRepository.deleteStaleByUserId(userId);
+        String keyword = q == null ? "" : q.trim();
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<BookReviewEntity> result = reviewRepository.findPageByUserId(userId,
+                pattern != null, pattern, PageRequest.of(safePage - 1, safeSize));
+        List<BookReviewEntity> rows = result.getContent();
+        Map<String, BookEntity> booksById = bookRepository
+                .findAllById(rows.stream().map(BookReviewEntity::getBookId).toList())
+                .stream().collect(Collectors.toMap(BookEntity::getId, Function.identity()));
+        List<MyReviewDto> items = new ArrayList<>(rows.size());
+        for (BookReviewEntity row : rows) {
+            BookEntity book = booksById.get(row.getBookId());
+            if (book == null) {
+                // 理论上已被 EXISTS + 清理挡住；并发删书时跳过该行，不 500、不返回幽灵书。
+                continue;
+            }
+            items.add(MyReviewDto.of(row, book.getName(), book.getAuthor(), book.getImage()));
+        }
+        return PageResponse.of(items, safePage, safeSize, result.getTotalElements());
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与 FavoriteService.escapeLike 同一口径，防止 %/_/! 通配注入。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /** rating 筛选解析：空=不筛选；只接受 1~5 整数原文，小数/非数字/越界一律 400 人话。 */

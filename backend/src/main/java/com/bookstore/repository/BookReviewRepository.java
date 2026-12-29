@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -70,4 +71,40 @@ public interface BookReviewRepository extends JpaRepository<BookReviewEntity, St
             GROUP BY r.bookId
             """)
     List<Object[]> aggregateByBookIds(@Param("bookIds") Collection<String> bookIds);
+
+    /**
+     * 清理本人失效评价行（图书已被后台删除，软引用无外键）：读取「我的评价」前先删残留，
+     * 与收藏/到货提醒 deleteStaleByUserId 同一口径，不返回幽灵书、不 500。
+     */
+    @Modifying
+    @Query("delete from BookReviewEntity r where r.userId = :userId"
+            + " and not exists (select b.id from BookEntity b where b.id = r.bookId)")
+    int deleteStaleByUserId(@Param("userId") String userId);
+
+    /**
+     * 「我的评价」服务端分页 + 关键词搜索（JPQL，H2 与 MySQL 8 通用，与收藏/到货提醒分页同一模式）：
+     * - 只查本人评价（userId 由服务层取登录态）；
+     * - 经 EXISTS 子查询 JOIN 图书表：图书已删除的失效行连接不到，自然不进列表与 total
+     *   （服务层读取前还会 deleteStaleByUserId 清理残留）；
+     * - q 已由服务层 trim + 小写 + escapeLike 转义并拼好 %pattern%：匹配书名、作者或评价内容子串
+     *   （大小写不敏感，转义符 '!' 防 %/_ 通配注入）；hasPattern 布尔开关避免对 null
+     *   参数做 is null 类型推断；
+     * - updatedAt 倒序 + id 倒序稳定兜底，分页由 Pageable 交数据库 LIMIT/OFFSET，
+     *   countQuery 与数据查询共用同一 WHERE，totalElements 为筛选后条数。
+     */
+    @Query(value = "select r from BookReviewEntity r where r.userId = :userId"
+            + " and exists (select b.id from BookEntity b where b.id = r.bookId"
+            + "   and (:hasPattern = false or lower(b.name) like :pattern escape '!'"
+            + "     or lower(b.author) like :pattern escape '!'"
+            + "     or lower(r.content) like :pattern escape '!'))"
+            + " order by r.updatedAt desc, r.id desc",
+            countQuery = "select count(r) from BookReviewEntity r where r.userId = :userId"
+                    + " and exists (select b.id from BookEntity b where b.id = r.bookId"
+                    + "   and (:hasPattern = false or lower(b.name) like :pattern escape '!'"
+                    + "     or lower(b.author) like :pattern escape '!'"
+                    + "     or lower(r.content) like :pattern escape '!'))")
+    Page<BookReviewEntity> findPageByUserId(@Param("userId") String userId,
+                                            @Param("hasPattern") boolean hasPattern,
+                                            @Param("pattern") String pattern,
+                                            Pageable pageable);
 }

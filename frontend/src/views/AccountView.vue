@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, formatDateTime, parseBookstoreDate } from '@/api/client'
-import type { ProfilePayload, StockAlertSubscription, User } from '@/api/types'
+import type { MyReview, ProfilePayload, StockAlertSubscription, User } from '@/api/types'
 import BookCover from '@/components/BookCover.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import StockBadge from '@/components/StockBadge.vue'
@@ -150,6 +150,127 @@ function formatAlertTime(value: string | null | undefined): string {
   return parseBookstoreDate(value) ? formatDateTime(value) : ''
 }
 
+
+const REVIEWS_PAGE_SIZE = 12
+
+const reviewsLoading = ref(true)
+const reviewsLoadedOnce = ref(false)
+const myReviews = ref<MyReview[]>([])
+const reviewsError = ref('')
+const reviewsPage = ref(1)
+const reviewsTotalElements = ref(0)
+const reviewsTotalPages = ref(0)
+const reviewsKeywordInput = ref('')
+const reviewsAppliedQ = ref('')
+const deletingBookId = ref<string | null>(null)
+
+let reviewsRequestSeq = 0
+
+/**
+ * 我的评价同为个人中心内的区块，搜索/页码同步 URL query 时用 reviewQ/reviewPage 专名，
+ * 与到货提醒的 alertQ/alertPage 互不干扰（各自 sync 时保留对方参数）。
+ */
+function parseReviewsQuery() {
+  const q = typeof route.query.reviewQ === 'string' ? route.query.reviewQ.trim() : ''
+  const rawPage = typeof route.query.reviewPage === 'string'
+    ? Number.parseInt(route.query.reviewPage, 10)
+    : NaN
+  return { q, page: Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1 }
+}
+
+function applyReviewsQueryToState() {
+  const parsed = parseReviewsQuery()
+  reviewsAppliedQ.value = parsed.q
+  reviewsKeywordInput.value = parsed.q
+  reviewsPage.value = parsed.page
+}
+
+function syncReviewsQuery() {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key !== 'reviewQ' && key !== 'reviewPage' && typeof value === 'string') query[key] = value
+  }
+  if (reviewsAppliedQ.value) query.reviewQ = reviewsAppliedQ.value
+  if (reviewsPage.value > 1) query.reviewPage = String(reviewsPage.value)
+  void router.replace({ path: route.path, query })
+}
+
+async function loadMyReviews() {
+  if (!auth.isAuthenticated) return
+  const seq = ++reviewsRequestSeq
+  reviewsLoading.value = true
+  try {
+    const res = await api.myReviews(reviewsPage.value, REVIEWS_PAGE_SIZE, reviewsAppliedQ.value)
+    if (seq !== reviewsRequestSeq) return
+    // 页码超出总页数（如删除评价后总数变少）：回退到最后一页重拉，不停在空页
+    if (res.totalElements > 0 && res.items.length === 0 && reviewsPage.value > res.totalPages) {
+      reviewsPage.value = Math.max(1, res.totalPages)
+      syncReviewsQuery()
+      await loadMyReviews()
+      return
+    }
+    myReviews.value = res.items
+    reviewsTotalElements.value = res.totalElements
+    reviewsTotalPages.value = res.totalPages
+    reviewsLoadedOnce.value = true
+    reviewsError.value = ''
+  } catch (e) {
+    if (seq !== reviewsRequestSeq) return
+    // 失败保留旧列表不白屏，只人话报错（首次失败走区块内错误态 + 重试）
+    reviewsError.value = e instanceof Error ? e.message : '我的评价加载失败，请稍后重试'
+  } finally {
+    if (seq === reviewsRequestSeq) reviewsLoading.value = false
+  }
+}
+
+/** 显式触发搜索（回车/点按钮，与到货提醒口径一致，不做逐键请求）：回第 1 页。 */
+function submitReviewsSearch() {
+  if (reviewsLoading.value) return
+  reviewsAppliedQ.value = reviewsKeywordInput.value.trim()
+  reviewsPage.value = 1
+  syncReviewsQuery()
+  void loadMyReviews()
+}
+
+function clearReviewsSearch() {
+  if (reviewsLoading.value) return
+  reviewsKeywordInput.value = ''
+  if (!reviewsAppliedQ.value) return
+  reviewsAppliedQ.value = ''
+  reviewsPage.value = 1
+  syncReviewsQuery()
+  void loadMyReviews()
+}
+
+function goReviewsPage(target: number) {
+  if (reviewsLoading.value || target < 1 || target > reviewsTotalPages.value || target === reviewsPage.value) return
+  reviewsPage.value = target
+  syncReviewsQuery()
+  void loadMyReviews()
+}
+
+const showReviewsEmptyNone = computed(
+  () => reviewsLoadedOnce.value && reviewsTotalElements.value === 0 && !reviewsAppliedQ.value,
+)
+const showReviewsEmptyNoMatch = computed(
+  () => reviewsLoadedOnce.value && reviewsTotalElements.value === 0 && reviewsAppliedQ.value !== '',
+)
+
+async function deleteMyReview(item: MyReview) {
+  if (deletingBookId.value) return
+  deletingBookId.value = item.bookId
+  try {
+    await api.deleteMyReview(item.bookId)
+    toast.show('已删除我的评价')
+    // 刷新当前页（页被删空时 loadMyReviews 自动退一页）
+    await loadMyReviews()
+  } catch (e) {
+    toast.show(e instanceof Error ? e.message : '删除评价失败，请稍后重试', 'error')
+  } finally {
+    deletingBookId.value = null
+  }
+}
+
 async function load() {
   loading.value = true
   profileError.value = ''
@@ -224,9 +345,10 @@ async function changePassword() {
 
 onMounted(async () => {
   applyAlertsQueryToState()
+  applyReviewsQueryToState()
   // 先等会话恢复完成再决定是否拉取资料，避免刷新时带着过期 token 请求后闪错误条。
   await auth.ensureSession()
-  if (auth.isAuthenticated) await Promise.all([load(), loadStockAlerts()])
+  if (auth.isAuthenticated) await Promise.all([load(), loadStockAlerts(), loadMyReviews()])
 })
 
 // 会话过期或 401 被清除时回到登录页，并带上返回地址；重新登录/换号后重拉到货提醒。
@@ -236,21 +358,32 @@ watch(() => auth.token, (token) => {
     alertsLoadedOnce.value = false
     alertsTotalElements.value = 0
     alertsTotalPages.value = 0
+    myReviews.value = []
+    reviewsLoadedOnce.value = false
+    reviewsTotalElements.value = 0
+    reviewsTotalPages.value = 0
     router.replace({ name: 'login', query: { redirect: '/account' } })
   } else {
     void loadStockAlerts()
+    void loadMyReviews()
   }
 })
 
-// 浏览器前进/后退等外部 query 变化时同步到货提醒状态重拉；与当前状态一致（自家 sync 触发）则跳过防循环
+// 浏览器前进/后退等外部 query 变化时同步到货提醒/我的评价状态重拉；与当前状态一致（自家 sync 触发）则跳过防循环
 watch(
   () => route.query,
   () => {
     if (route.path !== '/account') return
     const parsed = parseAlertsQuery()
-    if (parsed.q === alertsAppliedQ.value && parsed.page === alertsPage.value) return
-    applyAlertsQueryToState()
-    void loadStockAlerts()
+    if (parsed.q !== alertsAppliedQ.value || parsed.page !== alertsPage.value) {
+      applyAlertsQueryToState()
+      void loadStockAlerts()
+    }
+    const parsedReviews = parseReviewsQuery()
+    if (parsedReviews.q !== reviewsAppliedQ.value || parsedReviews.page !== reviewsPage.value) {
+      applyReviewsQueryToState()
+      void loadMyReviews()
+    }
   },
 )
 </script>
@@ -436,6 +569,103 @@ watch(
         unit="本"
         :disabled="alertsLoading"
         @change="goAlertsPage"
+      />
+    </section>
+
+    <!-- 我的评价：与到货提醒同一 card-surface 体系，全宽置于下方 -->
+    <section v-if="!loading && auth.isAuthenticated" class="card-surface p-6 sm:p-8 mt-6">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl font-semibold">我的评价</h2>
+          <p class="text-xs text-muted mt-1">集中查看自己写过的全部评价，点书名或封面可回到图书详情修改。</p>
+        </div>
+        <span v-if="reviewsLoadedOnce" class="text-xs text-muted">共 {{ reviewsTotalElements }} 条</span>
+      </div>
+
+      <!-- 关键词搜索：书名/作者/评价内容，搜索回第 1 页，状态同步 URL query（reviewQ/reviewPage） -->
+      <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-5" @submit.prevent="submitReviewsSearch">
+        <label for="my-review-search-input" class="sr-only">搜索我的评价的书名、作者或评价内容</label>
+        <input
+          id="my-review-search-input"
+          v-model="reviewsKeywordInput"
+          type="search"
+          placeholder="搜索书名、作者或评价内容…"
+          class="input-field !border-brand flex-1 min-w-0"
+        />
+        <button type="submit" :disabled="reviewsLoading" class="btn-primary !px-6 shrink-0">搜索</button>
+        <button
+          v-if="reviewsKeywordInput || reviewsAppliedQ"
+          type="button"
+          :disabled="reviewsLoading"
+          class="btn-ghost shrink-0"
+          @click="clearReviewsSearch"
+        >清除</button>
+      </form>
+
+      <p v-if="reviewsError && reviewsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
+        {{ reviewsError }}（已保留上次加载的列表）
+        <button type="button" class="underline underline-offset-2 ml-1" @click="loadMyReviews">重新加载</button>
+      </p>
+
+      <div v-if="reviewsLoading && !reviewsLoadedOnce" class="mt-5 space-y-3">
+        <div v-for="n in 2" :key="n" class="skeleton h-20 rounded-xl"></div>
+      </div>
+
+      <div v-else-if="reviewsError && !reviewsLoadedOnce" class="mt-5 rounded-xl bg-canvas px-5 py-6 text-center">
+        <p class="text-sm text-muted">{{ reviewsError }}</p>
+        <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadMyReviews">重新加载</button>
+      </div>
+
+      <div v-else-if="showReviewsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+        <p class="text-sm font-medium text-ink">没有匹配的评价</p>
+        <p class="text-xs text-muted mt-2 leading-relaxed">你的评价里没有书名、作者或内容包含「{{ reviewsAppliedQ }}」的，换个关键词试试。</p>
+        <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearReviewsSearch">清除搜索</button>
+      </div>
+
+      <div v-else-if="showReviewsEmptyNone" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+        <p class="text-sm font-medium text-ink">还没有写过评价</p>
+        <p class="text-xs text-muted mt-2 leading-relaxed">读完一本书后，在图书详情页的「读者评价」里写下你的看法，就会收在这里。</p>
+        <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>
+      </div>
+
+      <ul v-else-if="myReviews.length" class="mt-5 divide-y divide-line border border-line rounded-xl overflow-hidden">
+        <li v-for="item in myReviews" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-start gap-3 sm:gap-4 p-3.5 sm:p-4 bg-surface">
+          <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block">
+            <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
+          </RouterLink>
+          <div class="flex-1 min-w-0 basis-48">
+            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-brand-text transition line-clamp-2 break-words">
+              {{ item.bookName }}
+            </RouterLink>
+            <p class="text-[11px] text-muted mt-0.5">{{ item.author }}</p>
+            <p class="mt-1.5 text-sm tracking-wide" :aria-label="`评分 ${item.rating} 星`">
+              <span class="text-brand-text">{{ '★'.repeat(item.rating) }}</span><span class="text-line">{{ '★'.repeat(5 - item.rating) }}</span>
+              <span class="text-xs text-muted ml-1.5">{{ item.rating }} 星</span>
+            </p>
+            <p class="text-sm text-ink mt-1.5 leading-relaxed break-words">{{ item.content }}</p>
+            <p class="text-[11px] text-muted mt-1.5 leading-relaxed">
+              发表于 {{ formatAlertTime(item.createdAt) || item.createdAt }}
+              <template v-if="item.updatedAt !== item.createdAt"> · 更新于 {{ formatAlertTime(item.updatedAt) || item.updatedAt }}</template>
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn-wine-line shrink-0 ml-auto"
+            :disabled="deletingBookId === item.bookId"
+            :aria-label="`删除对《${item.bookName}》的评价`"
+            @click="deleteMyReview(item)"
+          >{{ deletingBookId === item.bookId ? '删除中…' : '删除评价' }}</button>
+        </li>
+      </ul>
+
+      <PaginationBar
+        v-if="myReviews.length"
+        :page="reviewsPage"
+        :total-pages="reviewsTotalPages"
+        :total-elements="reviewsTotalElements"
+        unit="条"
+        :disabled="reviewsLoading"
+        @change="goReviewsPage"
       />
     </section>
   </div>

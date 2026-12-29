@@ -8,6 +8,7 @@ import type {
   BookPreview,
   KnowledgeOverview,
   MyOrdersParams,
+  MyReview,
   AdminOrdersParams,
   PreviewChapterPayload,
   AuthResult,
@@ -252,6 +253,17 @@ export const api = {
     }),
   deleteMyReview: (bookId: string) =>
     request<void>(`/books/${encodeURIComponent(bookId)}/reviews/mine`, { method: 'DELETE' }),
+  /**
+   * 我的评价：服务端分页（每页 12）+ q 书名/作者/评价内容搜索，totalElements 为筛选后条数；
+   * 需登录，目标用户只从后端登录会话取，不传 userId。
+   */
+  myReviews: (page = 1, size = 12, q = '') => {
+    const sp = new URLSearchParams()
+    sp.set('page', String(page))
+    sp.set('size', String(size))
+    if (q.trim()) sp.set('q', q.trim())
+    return request<PageResponse<MyReview>>(`/profile/reviews?${sp.toString()}`)
+  },
 
   /** 收货地址簿（全部需登录；目标用户只从后端登录会话取，不传 userId）。 */
   addresses: () => request<Address[]>('/addresses'),
