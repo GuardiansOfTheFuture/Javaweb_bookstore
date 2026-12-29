@@ -39,6 +39,7 @@ import type {
   RelatedBook,
   RegisterPayload,
   ReviewPayload,
+  ReviewsParams,
   StockAlert,
   StockAlertStatus,
   StockAlertSubscription,
@@ -210,9 +211,20 @@ export const api = {
     request<StockAlertStatus>(`/books/${encodeURIComponent(bookId)}/stock-alert`, { method: 'DELETE' }),
   stockAlertSubscriptions: () => request<StockAlertSubscription[]>('/profile/stock-alerts'),
 
-  /** 读者评价：列表公开，发表/修改与删除本人评价需登录（目标用户只从后端会话取）。 */
-  reviews: (bookId: string) =>
-    request<BookReviewSummary>(`/books/${encodeURIComponent(bookId)}/reviews`),
+  /**
+   * 读者评价：列表公开（服务端分页 + 可选星级筛选，汇总全量口径、mine 靠可选登录态），
+   * 发表/修改与删除本人评价需登录（目标用户只从后端会话取）。
+   */
+  reviews: (bookId: string, params: ReviewsParams = {}) => {
+    const sp = new URLSearchParams()
+    if (params.page) sp.set('page', String(params.page))
+    if (params.size) sp.set('size', String(params.size))
+    if (params.rating) sp.set('rating', String(params.rating))
+    const query = sp.toString()
+    return request<BookReviewSummary>(
+      `/books/${encodeURIComponent(bookId)}/reviews${query ? `?${query}` : ''}`,
+    )
+  },
   saveReview: (bookId: string, payload: ReviewPayload) =>
     request<BookReview>(`/books/${encodeURIComponent(bookId)}/reviews`, {
       method: 'POST',

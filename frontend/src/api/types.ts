@@ -460,11 +460,29 @@ export interface BookReview {
   updatedAt: string
 }
 
-/** 公开评价汇总：无评价时 averageRating 为 null（不是编造的 0 分）。 */
+/**
+ * 公开评价汇总 + 服务端分页：averageRating / reviewCount / ratingDistribution 为全量真实口径
+ * （不受星级筛选与分页影响，无评价时 averageRating 为 null、不是编造的 0 分）；
+ * reviews 只含当前页，totalElements 为筛选后条数；mine 为登录且本人已评价时的本人评价
+ * （不含 userId），未登录/未评价为 null；ratingDistribution 键 "1"~"5" 为各星级真实条数。
+ */
 export interface BookReviewSummary {
   averageRating: number | null
   reviewCount: number
   reviews: BookReview[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+  mine: BookReview | null
+  ratingDistribution: Record<string, number>
+}
+
+/** GET /api/books/{bookId}/reviews 可选参数：page 默认 1、size 默认 10（后端钳制 page≥1、size 1~50）；rating 空=全部星级。 */
+export interface ReviewsParams {
+  page?: number
+  size?: number
+  rating?: number | null
 }
 
 /** 发表/修改本人评价：只有评分与内容，绝不传 userId / username。 */

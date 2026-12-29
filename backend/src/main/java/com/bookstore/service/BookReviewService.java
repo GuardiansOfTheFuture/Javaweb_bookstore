@@ -10,8 +10,12 @@ import com.bookstore.repository.BookReviewRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 图书评价/评分。目标用户由控制器从 AuthContext（登录会话）传入 userId 与 username 快照，
  * 服务不接受任何可选择其他用户的参数，公开响应也不含 userId。
  *
- * 汇总口径：averageRating / reviewCount 全部按 book_review 真实行计算，无评价时
- * averageRating=null、reviewCount=0；图书被后台删除后软引用失效，公开接口先查书目再返回 404，
- * 残留评价行不阻塞删书（无外键）。
+ * 汇总口径：averageRating / reviewCount / ratingDistribution 全部按 book_review 真实行全量计算
+ * （数据库聚合，不受星级筛选与分页影响），无评价时 averageRating=null、reviewCount=0；
+ * 图书被后台删除后软引用失效，公开接口查书目不存在返回 404，残留评价行不阻塞删书（无外键）。
  */
 @Service
 @Transactional
@@ -36,15 +40,69 @@ public class BookReviewService {
         this.clock = clock;
     }
 
-    /** 公开评价列表 + 真实汇总；bookId 不存在返回 404 人话提示。 */
-    public BookReviewSummaryDto list(String bookId) {
+    /**
+     * 公开评价分页 + 星级筛选 + 全量真实汇总（GET /api/books/{bookId}/reviews）：
+     * - page/size 沿用图书/订单既有钳制（page≥1、size 1~50），超限钳制不报错；
+     *   非数字在控制器绑定阶段由统一异常处理返回人话 400；
+     * - rating 可选 1~5 整数（空=不筛选），0/6/小数/非数字等非法值 400 人话、不静默忽略；
+     * - 筛选/排序（updated_at 倒序 + id 倒序）/分页全在数据库层，totalElements 为筛选后条数；
+     * - averageRating / reviewCount / ratingDistribution 走全量聚合查询，不受筛选与分页影响，
+     *   与列表/详情/收藏徽标共用 BookRatings 口径（一位小数 HALF_UP，无评价 averageRating=null）；
+     * - currentUserId 为可选登录态（控制器手动解析 Bearer，无/无效 token 为 null 不 401）：
+     *   登录且本人已评价时 mine 返回本人评价（不含 userId），否则 null；他人评价绝不串入 mine；
+     * - bookId 不存在 404 人话（参数非法 400 先于 404，与 page/size 绑定失败口径一致）。
+     */
+    @Transactional(readOnly = true)
+    public BookReviewSummaryDto list(String bookId, String currentUserId, int page, int size, String rating) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        Integer ratingFilter = parseRatingFilter(rating);
         catalogService.requireBook(bookId);
-        List<BookReviewEntity> rows = reviewRepository.findByBookIdOrderByUpdatedAtDescIdDesc(bookId);
-        List<BookReviewDto> reviews = rows.stream().map(BookReviewDto::from).toList();
-        long sum = rows.stream().mapToLong(BookReviewEntity::getRating).sum();
-        // 与列表/详情/收藏的批量汇总共用 BookRatings 口径（一位小数 HALF_UP，无评价 null）。
-        Double averageRating = BookRatings.average(sum, rows.size());
-        return new BookReviewSummaryDto(averageRating, reviews.size(), reviews);
+
+        Page<BookReviewEntity> result = reviewRepository.findPageByBookId(bookId,
+                ratingFilter != null, ratingFilter == null ? 0 : ratingFilter,
+                PageRequest.of(safePage - 1, safeSize));
+        List<BookReviewDto> reviews = result.getContent().stream().map(BookReviewDto::from).toList();
+
+        Object[] aggregate = reviewRepository.aggregateByBookId(bookId).get(0);
+        long reviewCount = ((Number) aggregate[0]).longValue();
+        long ratingSum = aggregate[1] == null ? 0 : ((Number) aggregate[1]).longValue();
+        Double averageRating = BookRatings.average(ratingSum, reviewCount);
+
+        Map<String, Long> distribution = new LinkedHashMap<>();
+        for (int star = 1; star <= 5; star++) {
+            distribution.put(String.valueOf(star), 0L);
+        }
+        for (Object[] row : reviewRepository.distributionByBookId(bookId)) {
+            distribution.put(String.valueOf(((Number) row[0]).intValue()),
+                    ((Number) row[1]).longValue());
+        }
+
+        BookReviewDto mine = currentUserId == null ? null
+                : reviewRepository.findByUserIdAndBookId(currentUserId, bookId)
+                        .map(BookReviewDto::from).orElse(null);
+
+        return new BookReviewSummaryDto(averageRating, (int) reviewCount, reviews,
+                safePage, safeSize, result.getTotalElements(), result.getTotalPages(),
+                mine, distribution);
+    }
+
+    /** rating 筛选解析：空=不筛选；只接受 1~5 整数原文，小数/非数字/越界一律 400 人话。 */
+    private Integer parseRatingFilter(String rating) {
+        if (rating == null || rating.isBlank()) {
+            return null;
+        }
+        String trimmed = rating.trim();
+        int value;
+        try {
+            value = Integer.parseInt(trimmed);
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("星级筛选只能是 1 到 5 星，请重新选择");
+        }
+        if (value < 1 || value > 5) {
+            throw BusinessException.badRequest("星级筛选只能是 1 到 5 星，请重新选择");
+        }
+        return value;
     }
 
     /**

@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, formatDate, parseBookstoreDate } from '@/api/client'
 import type { BookReview, BookReviewSummary } from '@/api/types'
+import PaginationBar from '@/components/PaginationBar.vue'
 import StarRating from '@/components/StarRating.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -14,25 +15,39 @@ const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
 
+const PAGE_SIZE = 10
+
 const summary = ref<BookReviewSummary | null>(null)
 const loading = ref(true)
+const refreshing = ref(false)
 const busy = ref(false)
 const error = ref('')
 const rating = ref(0)
 const content = ref('')
+const page = ref(1)
+const ratingFilter = ref<number | null>(null)
 
-/** 公开响应不含 userId，用展示名快照与登录用户名比对定位「我的评价」。 */
-const myReview = computed<BookReview | null>(() => {
-  const username = auth.user?.username
-  if (!username || !summary.value) return null
-  return summary.value.reviews.find((r) => r.username === username) ?? null
-})
+/** 本人评价只认服务端 mine（按登录会话定位，不含 userId），不再在当前页按 username 猜。 */
+const myReview = computed<BookReview | null>(() => summary.value?.mine ?? null)
 
 const averageText = computed(() => {
   const value = summary.value?.averageRating
   return value === null || value === undefined ? '—' : value.toFixed(1)
 })
 const reviews = computed<BookReview[]>(() => summary.value?.reviews ?? [])
+
+/** 星级筛选胶囊：全部 + 5→1 星，条数取后端全量 ratingDistribution 真实值（全部取 reviewCount）。 */
+const ratingOptions = computed<Array<{ value: number | null; label: string; count: number }>>(() => {
+  const distribution = summary.value?.ratingDistribution ?? {}
+  return [
+    { value: null, label: '全部', count: summary.value?.reviewCount ?? 0 },
+    ...[5, 4, 3, 2, 1].map((star) => ({
+      value: star,
+      label: `${star} 星`,
+      count: distribution[String(star)] ?? 0,
+    })),
+  ]
+})
 
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback
@@ -48,26 +63,64 @@ function syncForm() {
   content.value = myReview.value?.content ?? ''
 }
 
-function setRating(n: number) {
-  rating.value = n
-}
-
-async function load() {
-  loading.value = true
+/**
+ * 拉当前筛选/页码的评价。首次加载（无旧数据）走骨架屏；翻页/切筛选/发表后刷新保留旧列表，
+ * 失败时人话报错且不清空旧列表。syncForm 只在首次加载、换书、发表/删除后回填编辑框，
+ * 翻页切筛选不打扰正在输入的内容。
+ */
+async function load(options: { syncForm?: boolean } = {}) {
+  if (summary.value) refreshing.value = true
+  else loading.value = true
   error.value = ''
   try {
-    summary.value = await api.reviews(props.bookId)
-    syncForm()
+    summary.value = await api.reviews(props.bookId, {
+      page: page.value,
+      size: PAGE_SIZE,
+      rating: ratingFilter.value,
+    })
+    // 后端钳制后的页码为准（超页时列表为空但页码如实回显，分页条仍可点回）。
+    page.value = summary.value.page
+    if (options.syncForm) syncForm()
   } catch (e) {
     error.value = message(e, '评价暂时加载不出来，请稍后重试')
-    summary.value = null
+    if (!summary.value) summary.value = null
   } finally {
     loading.value = false
+    refreshing.value = false
   }
 }
 
-onMounted(load)
-watch(() => props.bookId, load)
+function selectRatingFilter(value: number | null) {
+  if (ratingFilter.value === value || refreshing.value) return
+  ratingFilter.value = value
+  page.value = 1
+  void load()
+}
+
+function goPage(next: number) {
+  if (next === page.value || refreshing.value) return
+  page.value = next
+  void load()
+}
+
+onMounted(() => load({ syncForm: true }))
+watch(
+  () => props.bookId,
+  () => {
+    page.value = 1
+    ratingFilter.value = null
+    summary.value = null
+    void load({ syncForm: true })
+  },
+)
+// 登录态变化后 mine 口径随之变化（登录出现本人评价、退出变 null），回第 1 页同步。
+watch(
+  () => auth.isAuthenticated,
+  () => {
+    page.value = 1
+    void load({ syncForm: true })
+  },
+)
 
 async function submit() {
   if (!auth.isAuthenticated) {
@@ -95,7 +148,9 @@ async function submit() {
   try {
     await api.saveReview(props.bookId, { rating: rating.value, content: text })
     toast.show(editing ? '评价已更新' : '评价已发布，感谢分享')
-    await load()
+    // 本人评价 updated_at 最新排最前：刷新当前筛选第 1 页，并同步 mine 与全量汇总。
+    page.value = 1
+    await load({ syncForm: true })
   } catch (e) {
     toast.show(message(e, '评价保存失败，请稍后重试'), 'error')
   } finally {
@@ -109,7 +164,8 @@ async function removeMine() {
   try {
     await api.deleteMyReview(props.bookId)
     toast.show('已删除我的评价')
-    await load()
+    page.value = 1
+    await load({ syncForm: true })
   } catch (e) {
     toast.show(message(e, '删除评价失败，请稍后重试'), 'error')
   } finally {
@@ -124,7 +180,7 @@ async function removeMine() {
     <h2 id="reviews-heading" class="font-display text-2xl sm:text-3xl font-semibold mt-2">读者评价</h2>
     <p class="text-sm text-muted mt-2 leading-relaxed">评分来自登录用户的真实评价，一人一书只保留一条，可随时修改或删除。</p>
 
-    <!-- 汇总：平均分大字 + 星级 + 真实条数；无评价时不编造 0 分 -->
+    <!-- 汇总：平均分大字 + 星级 + 真实条数（全量口径，不随星级筛选/分页变小）；无评价时不编造 0 分 -->
     <div class="card-surface mt-6 p-5 sm:p-7 flex flex-wrap items-center gap-x-8 gap-y-5">
       <div class="flex items-baseline gap-1">
         <span class="font-display text-5xl sm:text-6xl font-semibold text-ink tabular-nums">{{ averageText }}</span>
@@ -147,13 +203,13 @@ async function removeMine() {
       </div>
     </div>
 
-    <div v-else-if="error" class="card-surface mt-6 px-6 py-8 text-center">
+    <div v-else-if="error && !summary" class="card-surface mt-6 px-6 py-8 text-center">
       <p class="text-sm text-muted">{{ error }}</p>
-      <button type="button" class="btn-ghost mt-4" @click="load">重新加载</button>
+      <button type="button" class="btn-ghost mt-4" @click="load({ syncForm: true })">重新加载</button>
     </div>
 
-    <template v-else>
-      <!-- 写/改自己的评价 -->
+    <template v-else-if="summary">
+      <!-- 写/改自己的评价（回填来自服务端 mine） -->
       <div class="card-surface mt-6 p-5 sm:p-6">
         <template v-if="auth.isAuthenticated">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -162,7 +218,7 @@ async function removeMine() {
           </div>
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <span class="text-xs text-muted">我的评分</span>
-            <StarRating :value="rating" interactive :disabled="busy" size="lg" @select="setRating" />
+            <StarRating :value="rating" interactive :disabled="busy" size="lg" @select="rating = $event" />
             <span class="text-xs text-muted">{{ rating ? `${rating} 星` : '还未选择' }}</span>
           </div>
           <textarea
@@ -191,8 +247,36 @@ async function removeMine() {
         </template>
       </div>
 
-      <!-- 评价列表 / 真实空状态 -->
-      <div v-if="reviews.length === 0" class="card-surface mt-6 px-6 py-12 text-center">
+      <!-- 星级筛选胶囊：条数为全量真实分布，切筛选回第 1 页 -->
+      <div v-if="summary.reviewCount > 0" class="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label="按星级筛选评价">
+        <button
+          v-for="option in ratingOptions"
+          :key="option.label"
+          type="button"
+          :disabled="refreshing"
+          :aria-pressed="ratingFilter === option.value"
+          class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition disabled:opacity-50"
+          :class="ratingFilter === option.value
+            ? 'border-jd-red bg-jd-red-soft text-jd-red-text'
+            : 'border-line bg-surface text-ink hover:border-jd-red/50'"
+          @click="selectRatingFilter(option.value)"
+        >
+          {{ option.label }}<span class="ml-1 text-[11px] text-muted">{{ option.count }}</span>
+        </button>
+      </div>
+
+      <!-- 翻页/切筛选失败：保留旧列表，只提示人话错误 -->
+      <p v-if="error" class="mt-4 text-sm text-jd-red-text" role="alert">{{ error }}</p>
+
+      <!-- 评价列表 / 真实空状态（区分无评价与该星级无评价） -->
+      <div v-if="reviews.length === 0 && ratingFilter !== null && summary.reviewCount > 0"
+        class="card-surface mt-6 px-6 py-12 text-center">
+        <p class="font-display text-base font-medium">没有 {{ ratingFilter }} 星的评价</p>
+        <p class="text-xs text-muted mt-2">换个星级看看，或清除筛选查看全部 {{ summary.reviewCount }} 条评价。</p>
+        <button type="button" class="btn-ghost mt-4" :disabled="refreshing" @click="selectRatingFilter(null)">清除筛选</button>
+      </div>
+
+      <div v-else-if="reviews.length === 0" class="card-surface mt-6 px-6 py-12 text-center">
         <div class="inline-flex text-muted/45" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4"
             stroke-linejoin="round" fill="none">
@@ -203,21 +287,31 @@ async function removeMine() {
         <p class="text-xs text-muted mt-2">这里只会显示真实读者写下的内容，不会预置任何示例口碑。</p>
       </div>
 
-      <ul v-else class="mt-6 space-y-3">
-        <li v-for="r in reviews" :key="r.id" class="card-surface p-5 animate-in">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
-              <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-mist text-secondary text-xs font-medium">
-                {{ r.username.slice(0, 1).toUpperCase() }}
-              </span>
-              <span class="text-sm font-medium">{{ r.username }}</span>
-              <StarRating :value="r.rating" size="sm" />
+      <template v-else>
+        <ul class="mt-6 space-y-3" :aria-busy="refreshing">
+          <li v-for="r in reviews" :key="r.id" class="card-surface p-5 animate-in">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-mist text-secondary text-xs font-medium">
+                  {{ r.username.slice(0, 1).toUpperCase() }}
+                </span>
+                <span class="text-sm font-medium">{{ r.username }}</span>
+                <StarRating :value="r.rating" size="sm" />
+              </div>
+              <span class="text-[11px] text-muted">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>
             </div>
-            <span class="text-[11px] text-muted">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>
-          </div>
-          <p class="text-sm leading-7 text-ink/85 mt-3 whitespace-pre-wrap break-words">{{ r.content }}</p>
-        </li>
-      </ul>
+            <p class="text-sm leading-7 text-ink/85 mt-3 whitespace-pre-wrap break-words">{{ r.content }}</p>
+          </li>
+        </ul>
+        <PaginationBar
+          :page="page"
+          :total-pages="summary.totalPages"
+          :total-elements="summary.totalElements"
+          unit="条"
+          :disabled="refreshing"
+          @change="goPage"
+        />
+      </template>
     </template>
   </section>
 </template>
