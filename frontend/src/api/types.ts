@@ -166,6 +166,14 @@ export interface Order {
   cancelledAt: string | null
 }
 
+/** GET /api/orders（我的订单）可选参数：page 默认 1、size 默认 10（后端钳制 page≥1、size 1~50）；status 空=全部；q 为订单号/书名关键词。 */
+export interface MyOrdersParams {
+  page?: number
+  size?: number
+  status?: OrderStatus | ''
+  q?: string
+}
+
 /** 批量确认发货逐单结果类型：SHIPPED=本次真正流转，ALREADY_SHIPPED=此前已发货幂等跳过，FAILED=失败。 */
 export type OrderConfirmBatchOutcome = 'SHIPPED' | 'ALREADY_SHIPPED' | 'FAILED'
 

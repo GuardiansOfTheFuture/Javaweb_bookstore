@@ -94,7 +94,8 @@ class ApiIntegrationTest {
 
         mvc.perform(get("/api/orders").header("Authorization", auth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(3));
+                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.items.length()").value(3));
 
         mvc.perform(get("/api/orders/" + orderId).header("Authorization", auth))
                 .andExpect(status().isOk())

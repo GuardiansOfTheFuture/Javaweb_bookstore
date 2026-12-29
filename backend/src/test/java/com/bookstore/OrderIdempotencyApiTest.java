@@ -186,7 +186,7 @@ class OrderIdempotencyApiTest {
     private long myOrderCount(String auth) throws Exception {
         MvcResult res = mvc.perform(get("/api/orders").header("Authorization", auth))
                 .andExpect(status().isOk()).andReturn();
-        return data(res).size();
+        return data(res).path("totalElements").asLong();
     }
 
     private long unreadCount(String auth) throws Exception {

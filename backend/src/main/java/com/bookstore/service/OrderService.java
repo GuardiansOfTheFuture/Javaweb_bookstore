@@ -2,6 +2,7 @@ package com.bookstore.service;
 
 import com.bookstore.common.BusinessException;
 import com.bookstore.common.Money;
+import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.OrderEntity;
 import com.bookstore.domain.NotificationType;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,6 +40,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -288,11 +292,47 @@ public class OrderService {
         return toDto(order, items);
     }
 
+    /**
+     * 「我的订单」服务端分页 + 状态筛选 + 关键词搜索（GET /api/orders 新契约）：
+     * - page/size 沿用 CatalogService.listBooks 既有钳制（page≥1、size 1~50），超限钳制不报错；
+     *   非数字等非法值在控制器参数绑定阶段由统一异常处理返回人话 400；
+     * - status 复用管理员筛选同一解析 OrderStatus.parseFilter（空=不筛选，大小写敏感的四态名，
+     *   非法值 400 人话、不静默忽略）；历史行 status 为 null 时在仓储查询内按 state 推导归类
+     *   （state=false/null→PENDING、state=true→SHIPPED，与 resolvedStatus 同口径）；
+     * - q trim 后非空才生效：小写 + escapeLike 转义（!/%/_，与图书搜索同一口径）拼 %pattern%，
+     *   匹配订单号或任一书名子串（仓储 EXISTS 子查询，一单多行同词只出现一次，total 同口径）；
+     * - 筛选/排序/分页全在数据库层（ordertime 倒序 + id 倒序兜底），本页明细一次批量取数组装，无逐单 N+1；
+     * - 响应复用图书列表 PageResponse（items/page/size/totalElements/totalPages），items 仍为完整 OrderDto。
+     */
     @Transactional(readOnly = true)
-    public List<OrderDto> listMyOrders(String userId) {
-        return orderRepository.findByUser_IdOrderByOrdertimeDesc(userId).stream()
-                .map(order -> toDto(order, orderItemRepository.findByOrderIdOrderById(order.getId())))
+    public PageResponse<OrderDto> listMyOrders(String userId, int page, int size, String status, String q) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        OrderStatus requested = OrderStatus.parseFilter(status);
+        String keyword = q == null ? "" : q.trim();
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<OrderEntity> result = orderRepository.findMyOrders(userId,
+                requested != null, requested == null ? null : requested.name(),
+                pattern != null, pattern,
+                PageRequest.of(safePage - 1, safeSize));
+        List<OrderEntity> orders = result.getContent();
+        Map<String, List<OrderItemEntity>> itemsByOrder = new LinkedHashMap<>();
+        if (!orders.isEmpty()) {
+            List<String> orderIds = orders.stream().map(OrderEntity::getId).toList();
+            for (OrderItemEntity item : orderItemRepository.findByOrderIdsWithBook(orderIds)) {
+                itemsByOrder.computeIfAbsent(item.getOrder().getId(), k -> new ArrayList<>()).add(item);
+            }
+        }
+        List<OrderDto> items = orders.stream()
+                .map(order -> toDto(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
                 .toList();
+        return PageResponse.of(items, safePage, safeSize, result.getTotalElements());
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与 BookSearchCustomImpl.escapeLike 同一口径，防止 %/_/! 通配注入。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     @Transactional(readOnly = true)

@@ -7,6 +7,7 @@ import type {
   AdminOverview,
   BookPreview,
   KnowledgeOverview,
+  MyOrdersParams,
   PreviewChapterPayload,
   AuthResult,
   Book,
@@ -240,7 +241,17 @@ export const api = {
       ...jsonBody({ cartToken, addressId: addressId || undefined }),
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
-  myOrders: () => request<Order[]>('/orders'),
+  /** 我的订单：服务端分页 + status 筛选 + q 关键词（订单号/书名）；空参数不拼，返回 PageResponse<Order>。 */
+  myOrders: (params: MyOrdersParams = {}) => {
+    const sp = new URLSearchParams()
+    if (params.page) sp.set('page', String(params.page))
+    if (params.size) sp.set('size', String(params.size))
+    if (params.status) sp.set('status', params.status)
+    const keyword = params.q?.trim()
+    if (keyword) sp.set('q', keyword)
+    const query = sp.toString()
+    return request<PageResponse<Order>>(`/orders${query ? `?${query}` : ''}`)
+  },
   order: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),
   /** 取消本人订单：PENDING 取消并回补库存；已取消幂等返回；已发货/已完成 409 由后端人话报错。 */
   cancelOrder: (id: string) =>

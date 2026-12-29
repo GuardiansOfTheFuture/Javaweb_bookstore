@@ -1,6 +1,7 @@
 package com.bookstore.repository;
 
 import com.bookstore.domain.OrderItemEntity;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +17,15 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Stri
      */
     @Query(value = "select quantity, book_id from orderitem where order_id = :orderId order by id", nativeQuery = true)
     List<Object[]> findBuyAgainLines(@Param("orderId") String orderId);
+
+    /**
+     * 「我的订单」分页组装用：本页全部订单的明细一次批量取出（left join fetch 图书），禁止逐单 N+1。
+     * left join 使图书行已删除的明细 book 为 null（DTO 显示「（图书已删除）」），不抛懒加载异常；
+     * 按 order id、明细 id 升序，服务层分组后每单明细顺序与单笔查询一致。
+     */
+    @Query("select oi from OrderItemEntity oi left join fetch oi.book "
+            + "where oi.order.id in :orderIds order by oi.order.id asc, oi.id asc")
+    List<OrderItemEntity> findByOrderIdsWithBook(@Param("orderIds") Collection<String> orderIds);
 
     /** 热销聚合一次性取出明细并 fetch join 关联图书/订单，避免逐单查明细 N+1；内连接自动跳过图书为空的行。 */
     @Query("select oi from OrderItemEntity oi join fetch oi.order join fetch oi.book")

@@ -1,6 +1,7 @@
 package com.bookstore.controller;
 
 import com.bookstore.common.ApiResponse;
+import com.bookstore.common.PageResponse;
 import com.bookstore.config.AuthContext;
 import com.bookstore.config.RequireAuth;
 import com.bookstore.dto.BuyAgainDto;
@@ -9,13 +10,13 @@ import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.ShippingSnapshot;
 import com.bookstore.service.AddressService;
 import com.bookstore.service.OrderService;
-import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -51,9 +52,19 @@ public class OrderController {
                 orderService.createOrder(session.userId(), token, snapshot, normalizedKey));
     }
 
+    /**
+     * 我的订单：服务端分页（page 默认 1、size 默认 10，钳制口径与图书列表一致）+ 可选 status 四态筛选
+     * + 可选 q 关键词（订单号/书名子串）。只查本人订单，userId 只取登录态、不接受前端传 userId；
+     * 未登录由类级 @RequireAuth 拦截 401，非法 status / 非数字 page、size 返回人话 400。
+     */
     @GetMapping
-    public ApiResponse<List<OrderDto>> listMine() {
-        return ApiResponse.ok(orderService.listMyOrders(AuthContext.require().userId()));
+    public ApiResponse<PageResponse<OrderDto>> listMine(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.ok(orderService.listMyOrders(
+                AuthContext.require().userId(), page, size, status, q));
     }
 
     @GetMapping("/{id}")
