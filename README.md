@@ -34,7 +34,7 @@
 │  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
 │  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
 │  ├─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
-│  │    + AiChatService (RAG，Key 仅读 BOOKSTORE_AI_API_KEY，无 Key 兜底)│
+│  │    + AiChatService (千问3.5 RAG+Next降级+Embedding语义召回，Token 仅读 DATABRICKS_TOKEN，无 Token 兜底)│
 │  ├─ admin_audit_log 只追加审计（独立事务写，失败只 warn 不拖垮后台）  │
 │  ├─ login_attempt 登录失败限流（按用户名落库，重启不丢/多实例共享）   │
 │  └─ GET /api/health 公开探活（select 1 探库，库不通 503 人话提示）   │
@@ -187,10 +187,10 @@ export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allo
 export BOOKSTORE_DB_USER="<你的用户名>"
 export BOOKSTORE_DB_PASSWORD="<你的口令>"
 export BOOKSTORE_ADMIN_USERS="<管理员用户名,逗号分隔>"
-# 可选 AI：不设置则 AI 对话走检索结果兜底
-export BOOKSTORE_AI_API_KEY="<你的模型 Key>"
-export BOOKSTORE_AI_BASE_URL="https://api.openai.com/v1"
-export BOOKSTORE_AI_MODEL="gpt-4o-mini"
+# 可选 AI（千问 via Databricks）：不设置 Token 则走知识库检索兜底、不发外部请求
+export DATABRICKS_TOKEN="<你的 Databricks PAT>"   # 兼容旧名 BOOKSTORE_AI_API_KEY
+# export BOOKSTORE_AI_BASE_URL="https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints"  # 默认值可不设
+# export BOOKSTORE_AI_MODEL="databricks-qwen35-122b-a10b"  # 默认值可不设
 
 # 3. 构建前端并由后端单端口托管（也可分开部署）
 cd frontend && npm install && npm run build && cd ..
@@ -217,9 +217,12 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_AUTH_TTL_HOURS` | `12` | Bearer 会话令牌有效期（落库 `auth_session`，仅存 SHA-256 哈希；剩余有效期不足一半时滑动续期） |
 | `BOOKSTORE_LOGIN_MAX_FAILURES` | `5` | 登录失败限流阈值：同一用户名连续失败达此次数后锁定（落库 `login_attempt`，成功登录清零） |
 | `BOOKSTORE_LOGIN_LOCK_MINUTES` | `15` | 登录失败锁定时长（分钟）；锁定期内即使口令正确也拒绝并提示大约还需等待的分钟数 |
-| `BOOKSTORE_AI_API_KEY` | 空 | 模型 Key，**只从环境变量读取，绝不写入仓库**；默认空为「知识库模式」，不发任何外部模型请求、只查本店书目与 FAQ，配了 Key 才走模型且仍只依据检索结果 |
-| `BOOKSTORE_AI_BASE_URL` / `BOOKSTORE_AI_MODEL` | `https://api.openai.com/v1` / `gpt-4o-mini` | OpenAI 兼容接口与模型 |
-| `BOOKSTORE_AI_TIMEOUT` | `10` | 模型请求超时秒数 |
+| `DATABRICKS_TOKEN`（兼容 `BOOKSTORE_AI_API_KEY`） | 空 | Databricks PAT，**只从环境变量读取，绝不写入仓库/日志**；默认空为「知识库模式」，不发任何外部模型/Embedding 请求、只查本店书目与 FAQ，配了 Token 才走千问且仍只依据检索结果 |
+| `BOOKSTORE_AI_BASE_URL` | `https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints` | Databricks serving-endpoints（OpenAI 兼容，Bearer PAT） |
+| `BOOKSTORE_AI_MODEL` | `databricks-qwen35-122b-a10b` | 对话主模型（千问 3.5） |
+| `BOOKSTORE_AI_FALLBACK_MODEL` | `databricks-qwen3-next-80b-a3b-instruct` | 主模型失败/空答自动降级的备选模型（千问 3 Next），再失败回知识库兜底 |
+| `BOOKSTORE_AI_EMBEDDING_MODEL` / `BOOKSTORE_AI_EMBEDDING_ENABLED` | `databricks-qwen3-embedding-0-6b` / `true` | 千问 3 Embedding 语义召回补充（关键词命中排前、余弦阈值 0.35、向量按内容哈希缓存）；无 Token 时自动关闭 |
+| `BOOKSTORE_AI_TIMEOUT` | `30` | 模型/Embedding 请求超时秒数 |
 | `BOOKSTORE_IMAGES_DIR` | `../BookStore/WebRoot/images` | 封面上传/读取目录；演示封面同时打包在 `backend/src/main/resources/covers/`，目录缺失时 `/api/images` 自动回退打包封面，不依赖启动目录。封面来源见 `docs/cover-sources.md` |
 | `BOOKSTORE_FRONTEND_DIR` | `../frontend/dist` | 生产静态 SPA 目录 |
 | `BOOKSTORE_SPA_ENABLED` | `true` | 是否启用 SPA history 回退 |

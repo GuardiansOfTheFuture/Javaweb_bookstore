@@ -52,8 +52,15 @@ bookstore:
     login-max-failures: ${BOOKSTORE_LOGIN_MAX_FAILURES:5}
     login-lock-minutes: ${BOOKSTORE_LOGIN_LOCK_MINUTES:15}
   ai:
-    # 仅从环境变量读取；为空时 AI 对话接口退化为「检索结果兜底」，不调用外部模型
-    api-key: ${BOOKSTORE_AI_API_KEY:}
-    base-url: ${BOOKSTORE_AI_BASE_URL:https://api.openai.com/v1}
-    model: ${BOOKSTORE_AI_MODEL:gpt-4o-mini}
-    timeout-seconds: ${BOOKSTORE_AI_TIMEOUT:10}
+    # 千问（Databricks serving-endpoints，OpenAI 兼容）：
+    # Token 只从环境变量读取——优先 DATABRICKS_TOKEN，兼容旧名 BOOKSTORE_AI_API_KEY；
+    # 两者都空时 AI 对话退化为知识库检索兜底，绝不发任何外部请求，Token 绝不写仓库。
+    api-key: ${DATABRICKS_TOKEN:${BOOKSTORE_AI_API_KEY:}}
+    base-url: ${BOOKSTORE_AI_BASE_URL:https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints}
+    # 对话主模型：千问 3.5；失败/空答自动降级千问 3 Next；再失败回知识库兜底
+    model: ${BOOKSTORE_AI_MODEL:databricks-qwen35-122b-a10b}
+    fallback-model: ${BOOKSTORE_AI_FALLBACK_MODEL:databricks-qwen3-next-80b-a3b-instruct}
+    # 向量检索：千问 3 Embedding 做语义召回补充（关键词命中永远排前）
+    embedding-model: ${BOOKSTORE_AI_EMBEDDING_MODEL:databricks-qwen3-embedding-0-6b}
+    embedding-enabled: ${BOOKSTORE_AI_EMBEDDING_ENABLED:true}
+    timeout-seconds: ${BOOKSTORE_AI_TIMEOUT:30}

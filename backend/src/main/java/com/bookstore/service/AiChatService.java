@@ -17,14 +17,18 @@ import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
  * AI chat grounded strictly in this bookstore's own knowledge base
- * (live book rows + enabled faq rows). The model API key is read ONLY from
- * BOOKSTORE_AI_API_KEY (via application.yml) and defaults to empty:
+ * (live book rows + enabled faq rows). Default provider is Databricks
+ * serving-endpoints (OpenAI-compatible): primary model
+ * databricks-qwen35-122b-a10b, fallback databricks-qwen3-next-80b-a3b-instruct
+ * when the primary errors or returns blank. The token is read ONLY from
+ * DATABRICKS_TOKEN / BOOKSTORE_AI_API_KEY (via application.yml) and defaults to empty:
  * with no key the service NEVER makes any external model request and answers
  * directly from knowledge-base retrieval results. On zero hits it says so
  * honestly and attaches up to 3 real in-store books as separate recommendations
@@ -54,15 +58,18 @@ public class AiChatService {
     private final String apiKey;
     private final String baseUrl;
     private final String model;
+    private final String fallbackModel;
     private final Duration timeout;
 
+    @Autowired
     public AiChatService(
             KnowledgeSearchService searchService,
             BookRepository bookRepository,
             ObjectMapper objectMapper,
             @Value("${bookstore.ai.api-key:}") String apiKey,
-            @Value("${bookstore.ai.base-url:https://api.openai.com/v1}") String baseUrl,
-            @Value("${bookstore.ai.model:gpt-4o-mini}") String model,
+            @Value("${bookstore.ai.base-url:https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints}") String baseUrl,
+            @Value("${bookstore.ai.model:databricks-qwen35-122b-a10b}") String model,
+            @Value("${bookstore.ai.fallback-model:databricks-qwen3-next-80b-a3b-instruct}") String fallbackModel,
             @Value("${bookstore.ai.timeout-seconds:10}") long timeoutSeconds) {
         this.searchService = searchService;
         this.bookRepository = bookRepository;
@@ -70,8 +77,31 @@ public class AiChatService {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
         this.model = model;
+        this.fallbackModel = fallbackModel == null ? "" : fallbackModel.trim();
         this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
-        this.httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
+        this.httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(timeout).build();
+    }
+
+    /** Test constructor with an injected (mock) HttpClient — no real network. */
+    AiChatService(KnowledgeSearchService searchService, BookRepository bookRepository,
+                  ObjectMapper objectMapper, String apiKey, String baseUrl, String model,
+                  String fallbackModel, long timeoutSeconds, HttpClient httpClient) {
+        this.searchService = searchService;
+        this.bookRepository = bookRepository;
+        this.objectMapper = objectMapper;
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
+        this.model = model;
+        this.fallbackModel = fallbackModel == null ? "" : fallbackModel.trim();
+        this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
+        this.httpClient = httpClient;
+    }
+
+    /** Compatibility constructor (no fallback model) for existing tests. */
+    public AiChatService(KnowledgeSearchService searchService, BookRepository bookRepository,
+                         ObjectMapper objectMapper, String apiKey, String baseUrl, String model,
+                         long timeoutSeconds) {
+        this(searchService, bookRepository, objectMapper, apiKey, baseUrl, model, "", timeoutSeconds);
     }
 
     public ChatResponse chat(String message) {
@@ -85,14 +115,17 @@ public class AiChatService {
             return new ChatResponse(fallback, "retrieval-fallback",
                     hits.query(), hits.books(), hits.faqs(), recommendations, previews);
         }
-        try {
-            String answer = callModel(hits);
-            if (answer != null && !answer.isBlank()) {
-                return new ChatResponse(answer.trim(), "rag",
-                        hits.query(), hits.books(), hits.faqs(), recommendations, previews);
+        for (String candidate : candidateModels()) {
+            try {
+                String answer = callModel(hits, candidate);
+                if (answer != null && !answer.isBlank()) {
+                    return new ChatResponse(answer.trim(), "rag",
+                            hits.query(), hits.books(), hits.faqs(), recommendations, previews);
+                }
+                log.warn("AI model {} returned no answer, trying next", candidate);
+            } catch (Exception e) {
+                log.warn("AI model {} call failed, trying next: {}", candidate, e.getMessage());
             }
-        } catch (Exception e) {
-            log.warn("AI model call failed, answering from bookstore knowledge base: {}", e.getMessage());
         }
         return new ChatResponse(fallback, "retrieval-fallback",
                 hits.query(), hits.books(), hits.faqs(), recommendations, previews);
@@ -120,13 +153,20 @@ public class AiChatService {
         return trimmed.length() <= 80 ? trimmed : trimmed.substring(0, 80) + "…";
     }
 
-    private String callModel(KbSearchResponse hits) throws Exception {
+    private List<String> candidateModels() {
+        List<String> models = new ArrayList<>();
+        if (model != null && !model.isBlank()) models.add(model.trim());
+        if (!fallbackModel.isBlank() && !models.contains(fallbackModel)) models.add(fallbackModel);
+        return models;
+    }
+
+    private String callModel(KbSearchResponse hits, String modelName) throws Exception {
         List<KbSearchResponse.PreviewHit> previews = hits.previews() == null ? List.of() : hits.previews();
         String grounding = objectMapper.writeValueAsString(
                 Map.of("books", hits.books(), "faqs", hits.faqs(),
                         "previews", previews, "summary", hits.message()));
         String body = objectMapper.writeValueAsString(Map.of(
-                "model", model,
+                "model", modelName,
                 "temperature", 0.2,
                 "messages", List.of(
                         Map.of("role", "system", "content", SYSTEM_PROMPT),

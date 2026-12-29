@@ -18,6 +18,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
@@ -32,6 +35,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class KnowledgeSearchService {
+    private static final Logger log = LoggerFactory.getLogger(KnowledgeSearchService.class);
+    /** 语义补充阈值：余弦低于此值不召回，避免无关书混入命中。 */
+    static final double SEMANTIC_THRESHOLD = 0.35;
+    private static final int SEMANTIC_CANDIDATE_LIMIT = 200;
     public static final int MAX_QUERY_LENGTH = 100;
     public static final int DEFAULT_LIMIT = 5;
     public static final int MAX_LIMIT = 20;
@@ -69,19 +76,32 @@ public class KnowledgeSearchService {
     private final BookRepository bookRepository;
     private final KnowledgeBase knowledgeBase;
     private final BookPreviewChapterRepository previewRepository;
+    private final EmbeddingClient embeddingClient;
+    /** 向量缓存：key=bookId/faq问题，内容哈希变化自动失效（后台改书/改 FAQ 后重算）。 */
+    private final Map<String, CachedVector> vectorCache = new ConcurrentHashMap<>();
 
-    /** 兼容只测书目与 FAQ 的纯单元测试构造器（不检索试读章节）。 */
+    private record CachedVector(int contentHash, double[] vector) {}
+
+    /** 兼容只测书目与 FAQ 的纯单元测试构造器（不检索试读章节、无向量）。 */
     public KnowledgeSearchService(BookRepository bookRepository, KnowledgeBase knowledgeBase) {
-        this(bookRepository, knowledgeBase, null);
+        this(bookRepository, knowledgeBase, null, null);
+    }
+
+    public KnowledgeSearchService(BookRepository bookRepository,
+                                  KnowledgeBase knowledgeBase,
+                                  BookPreviewChapterRepository previewRepository) {
+        this(bookRepository, knowledgeBase, previewRepository, null);
     }
 
     @Autowired
     public KnowledgeSearchService(BookRepository bookRepository,
                                   KnowledgeBase knowledgeBase,
-                                  BookPreviewChapterRepository previewRepository) {
+                                  BookPreviewChapterRepository previewRepository,
+                                  EmbeddingClient embeddingClient) {
         this.bookRepository = bookRepository;
         this.knowledgeBase = knowledgeBase;
         this.previewRepository = previewRepository;
+        this.embeddingClient = embeddingClient;
     }
 
     public KbSearchResponse search(String query, int limit) {
@@ -90,6 +110,10 @@ public class KnowledgeSearchService {
         List<String> terms = deriveTerms(normalized);
         List<BookHit> books = searchBooks(terms, effectiveLimit);
         List<FaqHit> faqs = knowledgeBase.searchFaqs(terms, effectiveLimit);
+        // 向量语义补充（千问 Embedding）：无 Token/失败时原样返回关键词结果，不发外部请求。
+        SemanticResult semantic = semanticSupplement(normalized, books, faqs, effectiveLimit);
+        books = semantic.books();
+        faqs = semantic.faqs();
         List<PreviewHit> previews = searchPreviews(terms, effectiveLimit);
 
         String message;
@@ -103,6 +127,100 @@ public class KnowledgeSearchService {
                     + " 条常见问题、" + previews.size() + " 处试读章节（可免费试读前10%）。";
         }
         return new KbSearchResponse(normalized, message, books, faqs, previews);
+    }
+
+    private record SemanticResult(List<BookHit> books, List<FaqHit> faqs) {}
+
+    /**
+     * 语义召回补充：query 与全店图书/FAQ 文本做向量余弦，阈值以上且关键词未命中的
+     * 追加到命中尾部（关键词命中永远排前）。价格/库存仍取 book 表实时行，FAQ 原文引用，
+     * 不产生任何新事实。任何失败都回退纯关键词结果。
+     */
+    private SemanticResult semanticSupplement(String query, List<BookHit> books, List<FaqHit> faqs, int limit) {
+        if (embeddingClient == null || !embeddingClient.enabled()) {
+            return new SemanticResult(books, faqs);
+        }
+        try {
+            List<BookEntity> allBooks = bookRepository.findAll(PageRequest.of(0, SEMANTIC_CANDIDATE_LIMIT)).getContent();
+            List<KnowledgeBase.FaqEntry> allFaqs = knowledgeBase.allFaqs();
+            Map<String, String> textsByKey = new LinkedHashMap<>();
+            for (BookEntity book : allBooks) {
+                textsByKey.put("book:" + book.getId(),
+                        nullToEmpty(book.getName()) + " " + nullToEmpty(book.getAuthor()) + " " + nullToEmpty(book.getDescription()));
+            }
+            for (KnowledgeBase.FaqEntry faq : allFaqs) {
+                textsByKey.put("faq:" + faq.question(),
+                        faq.question() + " " + String.join(" ", faq.keywords()) + " " + faq.answer());
+            }
+            Map<String, double[]> vectors = embedWithCache(query, textsByKey);
+            double[] queryVector = vectors.get("__query__");
+            if (queryVector == null) {
+                return new SemanticResult(books, faqs);
+            }
+            Set<String> hitBookIds = books.stream().map(BookHit::id).collect(Collectors.toSet());
+            List<BookHit> mergedBooks = new ArrayList<>(books);
+            allBooks.stream()
+                    .filter(book -> !hitBookIds.contains(book.getId()))
+                    .map(book -> Map.entry(book, EmbeddingClient.cosine(queryVector, vectors.get("book:" + book.getId()))))
+                    .filter(entry -> entry.getValue() >= SEMANTIC_THRESHOLD)
+                    .sorted(Map.Entry.<BookEntity, Double>comparingByValue().reversed())
+                    .limit(Math.max(0, limit - mergedBooks.size()))
+                    .forEach(entry -> {
+                        BookEntity book = entry.getKey();
+                        mergedBooks.add(new BookHit(book.getId(), book.getName(), book.getAuthor(),
+                                book.getPrice(), book.getStock(), snippet(book.getDescription()),
+                                (int) Math.round(entry.getValue() * 10)));
+                    });
+            Set<String> hitQuestions = faqs.stream().map(FaqHit::question).collect(Collectors.toSet());
+            List<FaqHit> mergedFaqs = new ArrayList<>(faqs);
+            allFaqs.stream()
+                    .filter(faq -> !hitQuestions.contains(faq.question()))
+                    .map(faq -> Map.entry(faq, EmbeddingClient.cosine(queryVector, vectors.get("faq:" + faq.question()))))
+                    .filter(entry -> entry.getValue() >= SEMANTIC_THRESHOLD)
+                    .sorted(Map.Entry.<KnowledgeBase.FaqEntry, Double>comparingByValue().reversed())
+                    .limit(Math.max(0, limit - mergedFaqs.size()))
+                    .forEach(entry -> mergedFaqs.add(new FaqHit(entry.getKey().question(), entry.getKey().answer(),
+                            (int) Math.round(entry.getValue() * 10))));
+            return new SemanticResult(mergedBooks, mergedFaqs);
+        } catch (Exception e) {
+            log.warn("Semantic retrieval failed, keyword results only: {}", e.getMessage());
+            return new SemanticResult(books, faqs);
+        }
+    }
+
+    /** query 每次现算；图书/FAQ 向量按内容哈希缓存，只对新增/变更文本发请求。 */
+    private Map<String, double[]> embedWithCache(String query, Map<String, String> textsByKey) {
+        List<String> missingKeys = new ArrayList<>();
+        List<String> missingTexts = new ArrayList<>();
+        Map<String, double[]> vectors = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : textsByKey.entrySet()) {
+            CachedVector cached = vectorCache.get(entry.getKey());
+            if (cached != null && cached.contentHash() == entry.getValue().hashCode()) {
+                vectors.put(entry.getKey(), cached.vector());
+            } else {
+                missingKeys.add(entry.getKey());
+                missingTexts.add(entry.getValue());
+            }
+        }
+        List<String> requestTexts = new ArrayList<>();
+        requestTexts.add(query);
+        requestTexts.addAll(missingTexts);
+        List<double[]> embedded = embeddingClient.embed(requestTexts);
+        if (embedded.size() != requestTexts.size()) {
+            return Map.of();
+        }
+        vectors.put("__query__", embedded.get(0));
+        for (int i = 0; i < missingKeys.size(); i++) {
+            double[] vector = embedded.get(i + 1);
+            vectors.put(missingKeys.get(i), vector);
+            vectorCache.put(missingKeys.get(i),
+                    new CachedVector(textsByKey.get(missingKeys.get(i)).hashCode(), vector));
+        }
+        return vectors;
+    }
+
+    private String nullToEmpty(String text) {
+        return text == null ? "" : text;
     }
 
     private List<BookHit> searchBooks(List<String> terms, int limit) {
