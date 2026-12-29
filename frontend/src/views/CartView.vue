@@ -49,7 +49,8 @@ async function loadAddresses() {
   addressesLoading.value = true
   addressError.value = ''
   try {
-    addresses.value = await api.addresses()
+    // 结算选地址需全量：size=100 一次取完（本人上限 10 条），默认地址仍排第一
+    addresses.value = (await api.addresses(1, 100)).items
     const def = addresses.value.find(a => a.isDefault)
     selectedAddressId.value = def ? def.id : (addresses.value[0]?.id ?? null)
   } catch (e) {

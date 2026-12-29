@@ -1,6 +1,7 @@
 package com.bookstore.service;
 
 import com.bookstore.common.BusinessException;
+import com.bookstore.common.PageResponse;
 import com.bookstore.domain.UserAddressEntity;
 import com.bookstore.domain.UserEntity;
 import com.bookstore.dto.AddressDto;
@@ -13,8 +14,11 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,18 +46,59 @@ public class AddressService {
         this.clock = clock;
     }
 
-    /** 本人地址列表：默认地址排第一，其余按 created_at 倒序（同一时刻用 id 倒序兜底，稳定可复现）。 */
+    private static final int MAX_SIZE = 100;
+
+    /**
+     * 本人地址分页列表：默认地址排第一，其余按 created_at 倒序（同一时刻用 id 倒序兜底，
+     * 与旧全量列表排序一致）；q 关键词对收货人/电话/省/市/区/详细地址/标签不区分大小写
+     * 模糊匹配（trim + 小写 + escapeLike 转义，空=不筛选，超过 100 字 400 人话）；
+     * 筛选/排序/分页全在数据库层，totalElements 为筛选后条数。page≥1、size 1~100，
+     * 越界/非数字 400 人话（与通知分页同一口径）。q 只影响列表筛选，不改变默认地址标记，
+     * 增删改/设默认接口口径不变；结算选地址传大 size（如 100）即可取全量（本人上限 10 条）。
+     */
     @Transactional(readOnly = true)
-    public List<AddressDto> list(String userId) {
-        List<UserAddressEntity> rows = new ArrayList<>(addressRepository.findByUserId(userId));
-        rows.sort((a, b) -> {
-            int byDefault = Boolean.compare(!isDefault(a), !isDefault(b));
-            if (byDefault != 0) return byDefault;
-            int byCreated = compareDesc(a.getCreatedAt(), b.getCreatedAt());
-            if (byCreated != 0) return byCreated;
-            return compareDesc(a.getId(), b.getId());
-        });
-        return rows.stream().map(AddressDto::from).toList();
+    public PageResponse<AddressDto> list(String userId, String pageRaw, String sizeRaw, String q) {
+        int page = parsePage(pageRaw);
+        int size = parseSize(sizeRaw);
+        String keyword = q == null ? "" : q.trim();
+        if (keyword.length() > 100) {
+            throw BusinessException.badRequest("搜索关键词过长，请缩短后重试");
+        }
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<UserAddressEntity> result = addressRepository.findPage(
+                userId, pattern != null, pattern, PageRequest.of(page - 1, size));
+        List<AddressDto> items = result.getContent().stream().map(AddressDto::from).toList();
+        return PageResponse.of(items, page, size, result.getTotalElements());
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与通知/审计日志 escapeLike 同一口径，防止 %/_/! 通配注入。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
+    private static int parsePage(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("页码必须是大于等于 1 的整数，请检查后重试");
+        }
+    }
+
+    private static int parseSize(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1 || value > MAX_SIZE) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("每页条数必须是 1 到 100 之间的整数，请检查后重试");
+        }
     }
 
     /**
@@ -225,12 +270,6 @@ public class AddressService {
 
     private static boolean isDefault(UserAddressEntity row) {
         return Boolean.TRUE.equals(row.getIsDefault());
-    }
-
-    private static <T extends Comparable<? super T>> int compareDesc(T a, T b) {
-        if (a == null) return b == null ? 0 : 1;
-        if (b == null) return -1;
-        return b.compareTo(a);
     }
 
     private static <T extends Comparable<? super T>> int compareAsc(T a, T b) {

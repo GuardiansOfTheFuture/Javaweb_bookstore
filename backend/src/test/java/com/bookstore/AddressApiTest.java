@@ -175,7 +175,7 @@ class AddressApiTest {
         MvcResult res = mvc.perform(get("/api/addresses").header("Authorization", auth))
                 .andExpect(status().isOk()).andReturn();
         List<JsonNode> rows = new ArrayList<>();
-        data(res).forEach(rows::add);
+        data(res).path("items").forEach(rows::add);
         return rows;
     }
 

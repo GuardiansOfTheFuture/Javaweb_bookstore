@@ -1,12 +1,12 @@
 package com.bookstore.controller;
 
 import com.bookstore.common.ApiResponse;
+import com.bookstore.common.PageResponse;
 import com.bookstore.config.AuthContext;
 import com.bookstore.config.RequireAuth;
 import com.bookstore.dto.AddressDto;
 import com.bookstore.dto.AddressRequests.AddressRequest;
 import com.bookstore.service.AddressService;
-import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -31,9 +32,16 @@ public class AddressController {
         this.addressService = addressService;
     }
 
+    /**
+     * 本人地址分页列表：page 默认 1、size 默认 10（1~100），q 关键词对收货人/电话/省市区/
+     * 详细地址/标签模糊搜索；默认地址排第一、其余创建时间倒序。结算选地址传 size=100 取全量。
+     */
     @GetMapping
-    public ApiResponse<List<AddressDto>> list() {
-        return ApiResponse.ok(addressService.list(AuthContext.require().userId()));
+    public ApiResponse<PageResponse<AddressDto>> list(
+            @RequestParam(defaultValue = "1") String page,
+            @RequestParam(defaultValue = "10") String size,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.ok(addressService.list(AuthContext.require().userId(), page, size, q));
     }
 
     @PostMapping

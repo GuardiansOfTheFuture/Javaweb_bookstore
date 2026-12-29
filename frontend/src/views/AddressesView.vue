@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { Address, AddressPayload } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import PaginationBar from '@/components/PaginationBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
@@ -18,11 +19,20 @@ interface FormState {
   isDefault: boolean
 }
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
 
+const PAGE_SIZE = 10
+
 const addresses = ref<Address[]>([])
+const page = ref(1)
+const totalPages = ref(0)
+const totalElements = ref(0)
+const keywordInput = ref('')
+const appliedQ = ref('')
+const loadedOnce = ref(false)
 const loading = ref(true)
 const loadError = ref('')
 const showForm = ref(false)
@@ -42,16 +52,79 @@ function fullAddress(a: Address): string {
   return [a.province, a.city, a.district, a.detail].filter(Boolean).join(' ')
 }
 
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    addresses.value = await api.addresses()
-  } catch (e) {
-    loadError.value = e instanceof Error ? e.message : '收货地址加载失败，请稍后重试'
-  } finally {
-    loading.value = false
+let requestSeq = 0
+
+/** 搜索词/页码同步 URL query（q/page），刷新可恢复、非法页码回退 1。 */
+function applyQueryToState() {
+  const q = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  appliedQ.value = q
+  keywordInput.value = q
+  const rawPage = typeof route.query.page === 'string' ? Number.parseInt(route.query.page, 10) : NaN
+  page.value = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1
+}
+
+function syncQuery() {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key !== 'q' && key !== 'page' && typeof value === 'string') query[key] = value
   }
+  if (appliedQ.value) query.q = appliedQ.value
+  if (page.value > 1) query.page = String(page.value)
+  void router.replace({ path: route.path, query })
+}
+
+async function load() {
+  const seq = ++requestSeq
+  loading.value = true
+  try {
+    const res = await api.addresses(page.value, PAGE_SIZE, appliedQ.value)
+    if (seq !== requestSeq) return
+    if (res.totalElements > 0 && res.items.length === 0 && page.value > res.totalPages) {
+      page.value = Math.max(1, res.totalPages)
+      syncQuery()
+      await load()
+      return
+    }
+    addresses.value = res.items
+    totalElements.value = res.totalElements
+    totalPages.value = res.totalPages
+    loadedOnce.value = true
+    loadError.value = ''
+  } catch (e) {
+    if (seq !== requestSeq) return
+    const message = e instanceof Error ? e.message : '收货地址加载失败，请稍后重试'
+    // 已有旧列表时失败只 toast、保留旧列表；首载失败才显示整页错误
+    if (loadedOnce.value) toast.show(message, 'error')
+    else loadError.value = message
+  } finally {
+    if (seq === requestSeq) loading.value = false
+  }
+}
+
+/** 显式触发搜索（回车/点按钮，不逐键请求）：应用 q 并回第 1 页。 */
+function submitSearch() {
+  if (loading.value) return
+  appliedQ.value = keywordInput.value.trim()
+  page.value = 1
+  syncQuery()
+  void load()
+}
+
+function clearSearch() {
+  if (loading.value) return
+  keywordInput.value = ''
+  if (!appliedQ.value) return
+  appliedQ.value = ''
+  page.value = 1
+  syncQuery()
+  void load()
+}
+
+function goPage(target: number) {
+  if (loading.value || target < 1 || target > totalPages.value || target === page.value) return
+  page.value = target
+  syncQuery()
+  void load()
 }
 
 function openCreate() {
@@ -166,6 +239,7 @@ async function confirmDelete(a: Address) {
 }
 
 onMounted(() => {
+  applyQueryToState()
   if (auth.isAuthenticated) void load()
 })
 
@@ -254,7 +328,26 @@ watch(() => auth.token, (token) => {
       </div>
     </form>
 
-    <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <form class="flex gap-2 flex-wrap mb-6" @submit.prevent="submitSearch">
+      <input
+        v-model="keywordInput"
+        type="search"
+        maxlength="100"
+        class="input-field !w-56 sm:!w-72 !py-2 text-sm"
+        placeholder="搜收货人 / 电话 / 省市区 / 详细地址 / 标签"
+        aria-label="搜索收货地址"
+      />
+      <button type="submit" class="btn-primary !px-4 !py-2 text-xs shrink-0" :disabled="loading">搜索</button>
+      <button
+        v-if="keywordInput || appliedQ"
+        type="button"
+        class="btn-ghost !px-3 !py-2 text-xs shrink-0"
+        :disabled="loading"
+        @click="clearSearch"
+      >清除</button>
+    </form>
+
+    <div v-if="loading && !addresses.length" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div v-for="n in 2" :key="n" class="skeleton h-44 rounded-2xl"></div>
     </div>
 
@@ -262,6 +355,15 @@ watch(() => auth.token, (token) => {
       <p class="text-sm text-muted">{{ loadError }}</p>
       <button type="button" @click="load" class="btn-primary mt-5">重新加载</button>
     </div>
+
+    <EmptyState
+      v-else-if="!addresses.length && appliedQ"
+      title="没有匹配的地址"
+      description="换个关键词再试，或清除搜索看全部收货地址。"
+      class="mt-2"
+    >
+      <button type="button" @click="clearSearch" class="btn-primary">清除搜索</button>
+    </EmptyState>
 
     <EmptyState
       v-else-if="!addresses.length"
@@ -279,7 +381,7 @@ watch(() => auth.token, (token) => {
             <span v-if="a.label" class="rounded-sm bg-mist text-secondary px-2.5 py-0.5 text-[11px] font-medium tracking-wider truncate max-w-[8rem]">{{ a.label }}</span>
             <span v-if="a.isDefault" class="rounded-full border border-accent-muted/30 bg-accent-soft text-accent-muted px-2.5 py-0.5 text-[11px] font-medium">默认</span>
           </div>
-          <span class="text-[11px] text-muted shrink-0">共 {{ addresses.length }} 条 · 至多 10 条</span>
+          <span class="text-[11px] text-muted shrink-0">共 {{ totalElements }} 条 · 至多 10 条</span>
         </div>
 
         <div class="min-w-0">
@@ -301,5 +403,15 @@ watch(() => auth.token, (token) => {
         </div>
       </div>
     </div>
+
+    <PaginationBar
+      v-if="addresses.length"
+      :page="page"
+      :total-pages="totalPages"
+      :total-elements="totalElements"
+      unit="条地址"
+      :disabled="loading"
+      @change="goPage"
+    />
   </div>
 </template>

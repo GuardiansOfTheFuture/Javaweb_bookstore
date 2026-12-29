@@ -265,8 +265,18 @@ export const api = {
     return request<PageResponse<MyReview>>(`/profile/reviews?${sp.toString()}`)
   },
 
-  /** 收货地址簿（全部需登录；目标用户只从后端登录会话取，不传 userId）。 */
-  addresses: () => request<Address[]>('/addresses'),
+  /**
+   * 收货地址簿（全部需登录；目标用户只从后端登录会话取，不传 userId）。
+   * 服务端分页（默认排第一、其余创建时间倒序）+ q 关键词（收货人/电话/省市区/详细地址/标签）；
+   * 结算选地址需全量时传 size=100（本人上限 10 条）。
+   */
+  addresses: (page = 1, size = 10, q = '') => {
+    const sp = new URLSearchParams()
+    sp.set('page', String(page))
+    sp.set('size', String(size))
+    if (q.trim()) sp.set('q', q.trim())
+    return request<PageResponse<Address>>(`/addresses?${sp.toString()}`)
+  },
   createAddress: (payload: AddressPayload) =>
     request<Address>('/addresses', { method: 'POST', ...jsonBody(payload) }),
   updateAddress: (id: string, payload: AddressPayload) =>
