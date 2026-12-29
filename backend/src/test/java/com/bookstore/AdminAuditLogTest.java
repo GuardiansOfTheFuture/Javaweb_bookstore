@@ -267,16 +267,25 @@ class AdminAuditLogTest {
     @Test
     void invalidPagingIsRejectedWithHumanMessages() throws Exception {
         String admin = login("demo", "demo123456");
-        for (String bad : List.of("0", "-1", "abc", "1.5")) {
+        // 非数字仍 400 人话；数值越界与收藏/评价分页同口径钳制（page≥1、size 1~100），不再报错。
+        for (String bad : List.of("abc", "1.5")) {
             mvc.perform(get("/api/admin/audit-logs").header("Authorization", admin).param("page", bad))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("页码必须是大于等于 1 的整数，请检查后重试"));
         }
-        for (String bad : List.of("0", "-1", "101", "abc")) {
-            mvc.perform(get("/api/admin/audit-logs").header("Authorization", admin).param("size", bad))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("每页条数必须是 1 到 100 之间的整数，请检查后重试"));
-        }
+        mvc.perform(get("/api/admin/audit-logs").header("Authorization", admin).param("size", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("每页条数必须是 1 到 100 之间的整数，请检查后重试"));
+        mvc.perform(get("/api/admin/audit-logs").header("Authorization", admin)
+                        .param("page", "0").param("size", "101"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(100));
+        mvc.perform(get("/api/admin/audit-logs").header("Authorization", admin)
+                        .param("page", "-1").param("size", "0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(1));
         mvc.perform(get("/api/admin/audit-logs").header("Authorization", admin)
                         .param("size", "100").param("page", "1"))
                 .andExpect(status().isOk())

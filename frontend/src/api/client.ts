@@ -505,12 +505,13 @@ export const api = {
       method: 'DELETE',
     }),
 
-  /** 审计只读查询：按时间倒序分页，可选 action 过滤；后端不提供删除/修改审计的接口。 */
-  adminAuditLogs: (params: { page?: number; size?: number; action?: string } = {}) => {
+  /** 审计只读查询：按时间倒序服务端分页，可选 action 精确过滤 + q 关键词模糊（可叠加）；后端不提供删除/修改审计的接口。 */
+  adminAuditLogs: (params: { page?: number; size?: number; action?: string; q?: string } = {}) => {
     const sp = new URLSearchParams()
     if (params.page) sp.set('page', String(params.page))
     if (params.size) sp.set('size', String(params.size))
     if (params.action) sp.set('action', params.action)
+    if (params.q) sp.set('q', params.q)
     const query = sp.toString()
     return request<PageResponse<AdminAuditLog>>(`/admin/audit-logs${query ? `?${query}` : ''}`)
   },

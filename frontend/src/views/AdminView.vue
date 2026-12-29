@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   AUDIT_ACTION_OPTIONS,
   ORDER_STATUS_LABELS,
@@ -45,6 +46,8 @@ const orderTabs: { key: OrderFilter; label: string }[] = [
   { key: 'COMPLETED', label: '已完成' },
   { key: 'CANCELLED', label: '已取消' },
 ]
+const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
 const previewStore = usePreviewStore()
@@ -201,7 +204,42 @@ const auditPageSize = 10
 const auditTotalElements = ref(0)
 const auditTotalPages = ref(0)
 const auditAction = ref('')
+const auditKeywordInput = ref('')
+const auditAppliedQ = ref('')
+const auditLoadedOnce = ref(false)
 const auditLoading = ref(false)
+let auditRequestSeq = 0
+
+/** 审计搜索/动作/页码同步 URL query（auditQ/auditAction/auditPage），刷新可恢复、非法页码回退 1。 */
+function parseAuditQuery() {
+  const q = typeof route.query.auditQ === 'string' ? route.query.auditQ.trim() : ''
+  const action = typeof route.query.auditAction === 'string' ? route.query.auditAction.trim() : ''
+  const rawPage = typeof route.query.auditPage === 'string'
+    ? Number.parseInt(route.query.auditPage, 10)
+    : NaN
+  return { q, action, page: Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1 }
+}
+
+function applyAuditQueryToState() {
+  const parsed = parseAuditQuery()
+  auditAppliedQ.value = parsed.q
+  auditKeywordInput.value = parsed.q
+  auditAction.value = parsed.action
+  auditPage.value = parsed.page
+}
+
+function syncAuditQuery() {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key !== 'auditQ' && key !== 'auditAction' && key !== 'auditPage' && typeof value === 'string') query[key] = value
+  }
+  if (auditAppliedQ.value) query.auditQ = auditAppliedQ.value
+  if (auditAction.value) query.auditAction = auditAction.value
+  if (auditPage.value > 1) query.auditPage = String(auditPage.value)
+  void router.replace({ path: route.path, query })
+}
+
+const hasAuditFilter = computed(() => auditAppliedQ.value !== '' || auditAction.value !== '')
 
 const bookForm = reactive({
   name: '',
@@ -407,8 +445,11 @@ async function ensureAdminDataLoaded() {
 }
 
 onMounted(async () => {
+  applyAuditQueryToState()
+  if (route.query.auditQ || route.query.auditAction || route.query.auditPage) tab.value = 'audit'
   await auth.ensureSession()
   await ensureAdminDataLoaded()
+  if (tab.value === 'audit' && auth.isAdmin) void loadAuditLogs()
 })
 
 watch(
@@ -423,33 +464,76 @@ watch(
 )
 
 async function loadAuditLogs() {
+  const seq = ++auditRequestSeq
   auditLoading.value = true
   try {
     const res = await api.adminAuditLogs({
       page: auditPage.value,
       size: auditPageSize,
       action: auditAction.value || undefined,
+      q: auditAppliedQ.value || undefined,
     })
+    if (seq !== auditRequestSeq) return
+    // 页码超出总页数（如筛选后总数变少）：回退到最后一页重拉，不停在空页
+    if (res.totalElements > 0 && res.items.length === 0 && auditPage.value > res.totalPages) {
+      auditPage.value = Math.max(1, res.totalPages)
+      syncAuditQuery()
+      await loadAuditLogs()
+      return
+    }
     auditLogs.value = res.items
     auditTotalElements.value = res.totalElements
     auditTotalPages.value = res.totalPages
+    auditLoadedOnce.value = true
   } catch (e) {
+    if (seq !== auditRequestSeq) return
+    // 失败保留旧列表/旧总数，只 toast 人话，不白屏
     fail(e, '操作审计加载失败')
   } finally {
-    auditLoading.value = false
+    if (seq === auditRequestSeq) auditLoading.value = false
   }
 }
 
-function changeAuditPage(delta: number) {
-  const next = auditPage.value + delta
-  if (next < 1 || (auditTotalPages.value > 0 && next > auditTotalPages.value)) return
-  auditPage.value = next
-  loadAuditLogs()
+function goAuditPage(target: number) {
+  if (auditLoading.value || target < 1 || target > auditTotalPages.value || target === auditPage.value) return
+  auditPage.value = target
+  syncAuditQuery()
+  void loadAuditLogs()
 }
 
 function applyAuditFilter() {
   auditPage.value = 1
-  loadAuditLogs()
+  syncAuditQuery()
+  void loadAuditLogs()
+}
+
+/** 显式触发搜索（回车/点按钮，不逐键请求）：应用 q 并回第 1 页，可与动作筛选叠加。 */
+function submitAuditSearch() {
+  if (auditLoading.value) return
+  auditAppliedQ.value = auditKeywordInput.value.trim()
+  auditPage.value = 1
+  syncAuditQuery()
+  void loadAuditLogs()
+}
+
+function clearAuditSearch() {
+  if (auditLoading.value) return
+  auditKeywordInput.value = ''
+  if (!auditAppliedQ.value) return
+  auditAppliedQ.value = ''
+  auditPage.value = 1
+  syncAuditQuery()
+  void loadAuditLogs()
+}
+
+function clearAuditFilters() {
+  if (auditLoading.value) return
+  auditKeywordInput.value = ''
+  auditAppliedQ.value = ''
+  auditAction.value = ''
+  auditPage.value = 1
+  syncAuditQuery()
+  void loadAuditLogs()
 }
 
 function formatAuditTime(value: string): string {
@@ -2671,11 +2755,22 @@ async function confirmOrdersBatch() {
             <h2 class="font-display text-lg font-semibold">操作审计</h2>
             <p class="text-xs text-muted mt-1">后台写操作自动留痕，按时间倒序；仅可查询，不提供删除或修改。</p>
           </div>
-          <select v-model="auditAction" @change="applyAuditFilter"
-            class="input-field !w-full sm:!w-auto !py-2 text-sm" aria-label="按动作筛选审计记录">
-            <option value="">全部动作</option>
-            <option v-for="opt in AUDIT_ACTION_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-          </select>
+          <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+            <form class="flex gap-2" @submit.prevent="submitAuditSearch">
+              <input v-model="auditKeywordInput" type="search" maxlength="100"
+                class="input-field !w-full sm:!w-64 !py-2 text-sm"
+                placeholder="搜管理员 / 动作 / 对象 / 摘要" aria-label="搜索审计记录" />
+              <button type="submit" class="btn-primary !px-4 !py-2 text-xs shrink-0" :disabled="auditLoading">搜索</button>
+              <button v-if="auditKeywordInput || auditAppliedQ" type="button"
+                class="btn-ghost !px-3 !py-2 text-xs shrink-0" :disabled="auditLoading"
+                @click="clearAuditSearch">清除</button>
+            </form>
+            <select v-model="auditAction" @change="applyAuditFilter"
+              class="input-field !w-full sm:!w-auto !py-2 text-sm" aria-label="按动作筛选审计记录">
+              <option value="">全部动作</option>
+              <option v-for="opt in AUDIT_ACTION_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+          </div>
         </div>
 
         <div class="card-surface overflow-x-auto">
@@ -2702,23 +2797,21 @@ async function confirmOrdersBatch() {
               </tr>
             </tbody>
           </table>
+          <div v-else-if="!auditLoading && auditLoadedOnce && hasAuditFilter" class="px-6 py-14 text-center">
+            <h3 class="font-display text-lg font-semibold">没有匹配的审计记录</h3>
+            <p class="text-xs text-muted mt-2">换个关键词或动作再试，或清除筛选看全部记录。</p>
+            <button type="button" class="btn-primary !px-5 !py-2 text-xs mt-4" @click="clearAuditFilters">清除筛选</button>
+          </div>
           <div v-else-if="!auditLoading" class="px-6 py-14 text-center">
-            <p class="text-3xl mb-3">📝</p>
             <h3 class="font-display text-lg font-semibold">还没有后台操作记录</h3>
             <p class="text-xs text-muted mt-2">完成一次后台操作（如新增图书、确认发货）后，记录会自动出现在这里。</p>
           </div>
           <p v-else class="text-sm text-muted text-center py-14">正在加载操作记录…</p>
         </div>
 
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 mt-5">
-          <p class="text-xs text-muted">共 {{ auditTotalElements }} 条 · 第 {{ auditPage }} / {{ Math.max(1, auditTotalPages) }} 页</p>
-          <div class="flex gap-2">
-            <button type="button" class="btn-ghost !px-4 !py-2 text-xs" :disabled="auditLoading || auditPage <= 1"
-              @click="changeAuditPage(-1)">上一页</button>
-            <button type="button" class="btn-ghost !px-4 !py-2 text-xs"
-              :disabled="auditLoading || auditPage >= auditTotalPages" @click="changeAuditPage(1)">下一页</button>
-          </div>
-        </div>
+        <p v-if="auditLoadedOnce && auditTotalPages <= 1" class="text-xs text-muted mt-5">共 {{ auditTotalElements }} 条</p>
+        <PaginationBar :page="auditPage" :total-pages="auditTotalPages" :total-elements="auditTotalElements"
+          unit="条" :disabled="auditLoading" @change="goAuditPage" />
       </div>
       </div>
       </div>

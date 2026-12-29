@@ -508,13 +508,14 @@ public class AdminController {
         return ApiResponse.ok(request.enabled() ? "常见问题已启用" : "常见问题已停用", faq);
     }
 
-    /** 审计只读查询：类级 @RequireAdmin 已覆盖鉴权；分页/动作过滤由 AdminAuditService 校验。 */
+    /** 审计只读查询：类级 @RequireAdmin 已覆盖鉴权；分页/动作/关键词过滤由 AdminAuditService 校验。 */
     @GetMapping("/audit-logs")
     public ApiResponse<PageResponse<AdminAuditLogDto>> listAuditLogs(
             @RequestParam(defaultValue = "1") String page,
             @RequestParam(defaultValue = "20") String size,
-            @RequestParam(required = false) String action) {
-        return ApiResponse.ok(auditService.query(page, size, action));
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.ok(auditService.query(page, size, action, q));
     }
 
     /** 读取书名仅供审计摘要；不存在时返回 null，业务错误仍由 deleteBook 抛出，保持原有报错口径。 */

@@ -9,6 +9,7 @@ import com.bookstore.repository.AdminAuditLogRepository;
 import com.bookstore.security.AuthSession;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,30 +76,36 @@ public class AdminAuditService {
         }
     }
 
-    /** 只读分页查询：created_at 倒序（同秒按 id 稳定），可按 action 过滤。非法参数给人话报错。 */
+    /**
+     * 只读分页查询：created_at 倒序（同秒按 id 稳定），可按 action 精确过滤并叠加 q 关键词模糊
+     * （操作者/动作/对象类型/对象 id/摘要，不区分大小写，escapeLike 转义 !/%/_）。
+     * page/size 与收藏/评价分页同口径钳制（page≥1、size 1~100），非数字才 400 人话；
+     * 筛选/排序/分页全在数据库层，totalElements 为筛选后条数。
+     */
     @Transactional(readOnly = true)
-    public PageResponse<AdminAuditLogDto> query(String pageRaw, String sizeRaw, String action) {
+    public PageResponse<AdminAuditLogDto> query(String pageRaw, String sizeRaw, String action, String q) {
         int page = parsePage(pageRaw);
         int size = parseSize(sizeRaw);
         String filtered = action == null || action.isBlank() ? null : action.trim();
         if (filtered != null && filtered.length() > 40) {
             throw BusinessException.badRequest("动作过滤值过长，请检查后重试");
         }
-        PageRequest pageable = PageRequest.of(page - 1, size);
-        Page<AdminAuditLogEntity> result = filtered == null
-                ? repository.findAllByOrderByCreatedAtDescIdDesc(pageable)
-                : repository.findByActionOrderByCreatedAtDescIdDesc(filtered, pageable);
+        String keyword = q == null ? "" : q.trim();
+        if (keyword.length() > 100) {
+            throw BusinessException.badRequest("搜索关键词过长，请缩短后重试");
+        }
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<AdminAuditLogEntity> result = repository.findPage(
+                filtered != null, filtered, pattern != null, pattern,
+                PageRequest.of(page - 1, size));
         return PageResponse.of(result.getContent().stream().map(AdminAuditLogDto::from).toList(),
                 page, size, result.getTotalElements());
     }
 
     private static int parsePage(String raw) {
         try {
-            int value = Integer.parseInt(raw == null ? "" : raw.trim());
-            if (value < 1) {
-                throw new NumberFormatException();
-            }
-            return value;
+            return Math.max(1, Integer.parseInt(raw == null ? "" : raw.trim()));
         } catch (NumberFormatException e) {
             throw BusinessException.badRequest("页码必须是大于等于 1 的整数，请检查后重试");
         }
@@ -107,13 +114,15 @@ public class AdminAuditService {
     private static int parseSize(String raw) {
         try {
             int value = Integer.parseInt(raw == null ? "" : raw.trim());
-            if (value < 1 || value > MAX_SIZE) {
-                throw new NumberFormatException();
-            }
-            return value;
+            return Math.min(MAX_SIZE, Math.max(1, value));
         } catch (NumberFormatException e) {
             throw BusinessException.badRequest("每页条数必须是 1 到 100 之间的整数，请检查后重试");
         }
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与 FavoriteService.escapeLike 同一口径，防止 %/_/! 通配注入。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /** 按列宽截断，避免摘要/对象 id 超长触发数据库写入异常（进而走 warn 分支）。 */
