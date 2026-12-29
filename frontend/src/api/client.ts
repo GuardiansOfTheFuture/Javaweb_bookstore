@@ -283,6 +283,16 @@ export const api = {
   /** 下载批量导入 CSV 模板：复用 downloadCsv 带 Bearer 拉 Blob，文件名取自后端 Content-Disposition。 */
   downloadBookImportTemplate: () =>
     downloadCsv('/admin/books/import-template'),
+  /** 后台图书 CSV 导出：categoryId/q 可选，空参数不拼；复用 downloadCsv 带 Bearer 拉 Blob。 */
+  exportAdminBooks: (params: { categoryId?: string; q?: string } = {}) => {
+    const parts: string[] = []
+    const categoryId = params.categoryId?.trim()
+    const q = params.q?.trim()
+    if (categoryId) parts.push(`categoryId=${encodeURIComponent(categoryId)}`)
+    if (q) parts.push(`q=${encodeURIComponent(q)}`)
+    const query = parts.join('&')
+    return downloadCsv(`/admin/books/export${query ? `?${query}` : ''}`)
+  },
   updateBook: (id: string, payload: BookPayload) =>
     request<Book>(`/admin/books/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -393,6 +403,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CATEGORY_MERGE: '合并分类',
   BOOK_CREATE: '新增图书',
   BOOK_IMPORT: '批量导入图书',
+  BOOK_EXPORT: '导出图书 CSV',
   BOOK_UPDATE: '修改图书',
   BOOK_DELETE: '删除图书',
   BOOK_RESTOCK: '图书补货',

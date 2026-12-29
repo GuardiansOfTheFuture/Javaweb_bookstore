@@ -60,6 +60,32 @@ public class CatalogService {
                 safePage, safeSize, result.getTotalElements());
     }
 
+    /** 后台图书导出结果：截断前的候选 DTO 列表（最多 maxRows 行）与已校验分类名（全部分类时为 null）。 */
+    public record BookExportResult(List<BookDto> books, String categoryName) {}
+
+    /**
+     * 后台图书 CSV 导出专用只读查询（不受 listBooks 的 size≤50 分页钳制）：
+     * 1) categoryId 非空白时先查库校验，分类不存在抛 404「分类不存在」，绝不静默导出空表；
+     * 2) 复用 BookQuery.defaults + bookRepository.search（BookSearchCustomImpl 在数据库层做
+     *    categoryId/q LIKE 过滤、书名/id 升序稳定排序与 LIMIT 限制），最多取 maxRows（调用方传上限+1）行；
+     * 3) 复用 toDtos 一次 GROUP BY 批量回填真实 averageRating/reviewCount，无 N+1、不编造评分或库存。
+     */
+    public BookExportResult listBooksForExport(String categoryId, String q, int maxRows) {
+        String normalizedCategoryId = null;
+        String categoryName = null;
+        if (categoryId != null && !categoryId.isBlank()) {
+            CategoryEntity category = categoryRepository.findById(categoryId.trim())
+                    .orElseThrow(() -> BusinessException.notFound("分类不存在"));
+            normalizedCategoryId = category.getId();
+            categoryName = category.getName();
+        }
+        String keyword = q == null ? null : q.trim();
+        BookQuery query = BookQuery.defaults(normalizedCategoryId, keyword);
+        int safeLimit = Math.max(1, maxRows);
+        List<BookDto> books = toDtos(bookRepository.search(query, PageRequest.of(0, safeLimit)).getContent());
+        return new BookExportResult(books, categoryName);
+    }
+
     public BookDto getBook(String id) {
         return toDto(requireBook(id));
     }

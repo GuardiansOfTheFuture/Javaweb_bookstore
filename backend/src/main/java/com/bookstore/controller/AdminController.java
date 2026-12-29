@@ -27,6 +27,7 @@ import com.bookstore.dto.ZeroResultKeywordDto;
 import com.bookstore.service.AdminAuditService;
 import com.bookstore.service.AdminOverviewService;
 import com.bookstore.service.AdminService;
+import com.bookstore.service.BookCsvExporter;
 import com.bookstore.service.BookImportService;
 import com.bookstore.service.CatalogService;
 import com.bookstore.service.FaqService;
@@ -225,6 +226,40 @@ public class AdminController {
                             + " 本，跳过 " + result.failureCount() + " 本");
         }
         return ApiResponse.ok(result.dryRun() ? "批量预检完成（未导入）" : "批量导入完成", result);
+    }
+
+    /**
+     * 后台图书 CSV 导出：固定路径 /books/export 由 Spring MVC 精确匹配优先于路径变量（沿用 import-template 先例）。
+     * 复用类级 @RequireAdmin 与 CatalogService.listBooksForExport（BookQuery/BookSearchCustomImpl 同一筛选口径）；
+     * categoryId 传了但分类不存在时 404「分类不存在」，在写响应与审计之前抛出，不导出也不记审计。
+     * 一次最多取 5001 本判断是否截断，最多导出 5000 本，X-Export-Truncated 始终返回 true/false。
+     */
+    @GetMapping("/books/export")
+    public ResponseEntity<byte[]> exportBooks(
+            @RequestParam(required = false) String categoryId,
+            @RequestParam(required = false) String q) {
+        CatalogService.BookExportResult result = catalogService.listBooksForExport(
+                categoryId, q, BookCsvExporter.EXPORT_MAX_ROWS + 1);
+        boolean truncated = result.books().size() > BookCsvExporter.EXPORT_MAX_ROWS;
+        List<BookDto> limited = truncated
+                ? result.books().stream().limit(BookCsvExporter.EXPORT_MAX_ROWS).toList()
+                : result.books();
+        byte[] body = BookCsvExporter.toCsvBytes(limited);
+
+        String timestamp = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+                .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"books-" + timestamp + ".csv\"");
+        headers.set("X-Export-Truncated", String.valueOf(truncated));
+
+        String categoryDesc = result.categoryName() != null ? result.categoryName() : "全部分类";
+        String keywordDesc = q == null || q.isBlank() ? "未指定" : q.trim();
+        auditService.record("BOOK_EXPORT", "BOOK", null,
+                "导出图书 CSV " + limited.size() + " 本（分类：" + categoryDesc + "，关键词：" + keywordDesc + "）"
+                        + (truncated ? "，超过 5000 已截断" : ""));
+        return new ResponseEntity<>(body, headers, HttpStatus.OK);
     }
 
     @PutMapping("/books/{id}")

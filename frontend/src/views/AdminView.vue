@@ -789,6 +789,37 @@ async function downloadImportTemplate() {
   }
 }
 
+// ---- 图书 CSV 导出（按分类 + 可选关键词，与公开书目搜索同口径） ----
+const exportBookCategoryId = ref('')
+const exportBookKeyword = ref('')
+const exportingBooks = ref(false)
+
+/** 按所选分类与可选关键词导出图书 CSV：复用 saveBlobAsFile，导出中禁用防重，失败 toast 后端人话。 */
+async function exportBooks() {
+  if (exportingBooks.value) return
+  exportingBooks.value = true
+  const selectedCategory = categories.value.find(c => c.id === exportBookCategoryId.value)
+  const categoryLabel = selectedCategory ? selectedCategory.name : '全部分类'
+  const categoryId = exportBookCategoryId.value
+  const q = exportBookKeyword.value.trim()
+  try {
+    const res = await api.exportAdminBooks({
+      ...(categoryId ? { categoryId } : {}),
+      ...(q ? { q } : {}),
+    })
+    saveBlobAsFile(res.blob, res.filename || 'books.csv')
+    if (res.truncated) {
+      toast.show(`「${categoryLabel}」图书 CSV 已导出（仅导出前 5000 本，请缩小筛选范围）`)
+    } else {
+      toast.show(`「${categoryLabel}」图书 CSV 导出完成`)
+    }
+  } catch (e) {
+    fail(e, '图书导出失败，请稍后重试')
+  } finally {
+    exportingBooks.value = false
+  }
+}
+
 /** 按当前订单筛选导出 CSV：带 Bearer fetch Blob 后触发浏览器下载，防重复点击、失败不白屏。 */
 async function exportOrders() {
   if (exportingOrders.value) return
@@ -1282,7 +1313,40 @@ async function confirmOrdersBatch() {
           </div>
         </form>
 
-        <div class="lg:col-span-8 space-y-3">
+        <div class="lg:col-span-8 space-y-3 min-w-0">
+          <!-- 导出图书 CSV：放在图书列表上方，沿用墨石冷灰卡片与表单控件，移动端单列不横向溢出 -->
+          <section class="card-surface p-5 min-w-0" aria-label="导出图书 CSV">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <h2 class="font-display text-base font-semibold">导出图书 CSV</h2>
+              <span class="text-[11px] text-muted">最多导出 5000 本</span>
+            </div>
+            <p class="text-xs text-muted mt-1 break-words">
+              按分类与可选关键词导出，筛选口径与书目搜索一致；库存未知与无评分留空，适合盘点、备份或迁移。
+            </p>
+            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="min-w-0">
+                <label for="book-export-category" class="label-text">分类</label>
+                <select id="book-export-category" v-model="exportBookCategoryId"
+                  class="input-field w-full" :disabled="exportingBooks">
+                  <option value="">全部分类</option>
+                  <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}（{{ c.bookCount }} 本）</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label for="book-export-q" class="label-text">关键词（可选）</label>
+                <input id="book-export-q" v-model="exportBookKeyword" type="text"
+                  class="input-field w-full" :disabled="exportingBooks"
+                  placeholder="可选：按书名/作者/简介筛选" @keyup.enter="exportBooks" />
+              </div>
+            </div>
+            <div class="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" class="btn-primary !px-4 !py-2 text-xs disabled:opacity-60"
+                :disabled="exportingBooks" @click="exportBooks">
+                {{ exportingBooks ? '导出中…' : '导出图书 CSV' }}
+              </button>
+            </div>
+          </section>
+
           <div v-for="book in books" :key="book.id" class="card-surface p-4 flex items-center gap-4">
             <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
               <img v-if="coverUrl(book.image)" :src="coverUrl(book.image)" :alt="book.name" class="w-full h-full object-cover" />
