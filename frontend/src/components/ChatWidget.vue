@@ -102,7 +102,7 @@ function toggle() {
     <Transition name="panel">
       <section
         v-if="open"
-        class="glass-nav rounded-lg w-[calc(100vw-2.5rem)] sm:w-[400px] h-[min(76vh,600px)] flex flex-col overflow-hidden animate-in"
+        class="liquid-glass w-[calc(100vw-2.5rem)] sm:w-[400px] h-[min(76vh,600px)] flex flex-col overflow-hidden animate-in"
       >
         <header class="flex items-center justify-between px-5 py-4 border-b border-line">
           <div class="flex items-center gap-3 min-w-0">
@@ -150,7 +150,7 @@ function toggle() {
                     <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
                     <StockBadge :stock="b.stock" />
                   </div>
-                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-jd-red-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
+                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-brand-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
                 </div>
                 <span class="text-[10px] text-accent-muted">查看 →</span>
               </RouterLink>
@@ -198,7 +198,7 @@ function toggle() {
                     <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
                     <StockBadge :stock="b.stock" />
                   </div>
-                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-jd-red-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
+                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-brand-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
                 </div>
                 <span class="text-[10px] text-accent-muted">查看 →</span>
               </RouterLink>

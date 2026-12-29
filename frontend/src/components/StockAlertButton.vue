@@ -25,8 +25,8 @@ let statusSeq = 0
 
 const visible = computed(() => props.stock === 0)
 const rootClass = computed(() => subscribed.value
-  ? 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-jd-red/45 bg-surface px-4 py-2.5 text-xs sm:text-sm font-medium text-jd-red-text transition-all duration-200 hover:border-jd-red hover:bg-jd-red-soft/60 disabled:opacity-50 disabled:cursor-not-allowed'
-  : 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-jd-red bg-jd-red-soft px-5 py-2.5 text-sm font-medium text-jd-red-text transition-all duration-200 hover:bg-jd-red hover:text-white disabled:opacity-50 disabled:cursor-not-allowed')
+  ? 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-brand/45 bg-surface px-4 py-2.5 text-xs sm:text-sm font-medium text-brand-text transition-all duration-200 hover:border-brand hover:bg-brand-soft/60 disabled:opacity-50 disabled:cursor-not-allowed'
+  : 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-brand bg-brand-soft px-5 py-2.5 text-sm font-medium text-brand-text transition-all duration-200 hover:bg-brand hover:text-on-brand disabled:opacity-50 disabled:cursor-not-allowed')
 
 async function loadStatus() {
   const seq = ++statusSeq

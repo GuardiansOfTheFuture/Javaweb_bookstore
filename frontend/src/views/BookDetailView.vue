@@ -159,7 +159,7 @@ function reasonText(reason: RelatedBookReason) {
 }
 
 function reasonClass(reason: RelatedBookReason) {
-  if (reason === 'SAME_AUTHOR') return 'bg-jd-red-soft text-jd-red-text'
+  if (reason === 'SAME_AUTHOR') return 'bg-brand-soft text-brand-text'
   if (reason === 'SAME_CATEGORY') return 'bg-mist text-secondary'
   return 'bg-mist text-muted'
 }
@@ -186,9 +186,9 @@ function scrollToTab(key: typeof activeTab.value) {
 <template>
   <div class="pb-4 lg:pb-0">
     <div class="flex items-center gap-2 text-xs text-muted">
-      <RouterLink to="/" class="hover:text-jd-red-text transition">首页</RouterLink>
+      <RouterLink to="/" class="hover:text-brand-text transition">首页</RouterLink>
       <span>›</span>
-      <RouterLink v-if="book?.categoryId" :to="`/category/${book.categoryId}`" class="hover:text-jd-red-text transition">{{ book.categoryName || '分类' }}</RouterLink>
+      <RouterLink v-if="book?.categoryId" :to="`/category/${book.categoryId}`" class="hover:text-brand-text transition">{{ book.categoryName || '分类' }}</RouterLink>
       <span v-else>图书详情</span>
     </div>
 
@@ -246,7 +246,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   type="button"
                   @click="activeGalleryThumb = 'cover'"
                   class="w-12 h-16 rounded-md overflow-hidden border-2 transition shrink-0"
-                  :class="activeGalleryThumb === 'cover' ? 'border-jd-red' : 'border-line'"
+                  :class="activeGalleryThumb === 'cover' ? 'border-brand' : 'border-line'"
                   aria-label="查看封面大图"
                 >
                   <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
@@ -285,9 +285,9 @@ function scrollToTab(key: typeof activeTab.value) {
 
         <!-- 中：购买区 -->
         <div class="lg:col-span-6">
-          <div class="card-surface p-4 sm:p-6">
+          <div class="liquid-glass p-5 sm:p-7">
             <div class="flex flex-wrap items-center gap-2">
-              <RouterLink v-if="book.categoryId" :to="`/category/${book.categoryId}`" class="text-xs text-muted hover:text-jd-red-text transition">
+              <RouterLink v-if="book.categoryId" :to="`/category/${book.categoryId}`" class="text-xs text-muted hover:text-brand-text transition">
                 {{ book.categoryName || '图书分类' }}
               </RouterLink>
               <span v-if="preview?.hasPreview" class="text-xs font-medium text-preview-teal-text">可试读</span>
@@ -303,10 +303,10 @@ function scrollToTab(key: typeof activeTab.value) {
             </div>
 
             <!-- 价格面板：只展示数据库真实售价，不附任何额外价格对比 -->
-            <div class="mt-4 rounded-lg bg-canvas px-4 py-3.5 flex flex-wrap items-end justify-between gap-3">
+            <div class="liquid-capsule mt-4 px-5 py-3.5 flex flex-wrap items-end justify-between gap-3">
               <div class="flex items-baseline gap-2">
                 <span class="text-xs text-muted">价格</span>
-                <span class="text-jd-red-text font-bold tabular-nums leading-none">
+                <span class="text-brand-text font-bold tabular-nums leading-none">
                   <span class="text-lg">¥</span><span class="text-3xl">{{ formatPrice(book.price) }}</span>
                 </span>
               </div>
@@ -330,7 +330,7 @@ function scrollToTab(key: typeof activeTab.value) {
               </span>
             </div>
 
-            <!-- 购买按钮行：加购红实心 / 立即购买红实心 / 试读描边 -->
+            <!-- 购买按钮行：加购/立即购买墨黑胶囊 / 试读描边 -->
             <div class="mt-6 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <button type="button" class="btn-preview flex-1 sm:flex-none sm:min-w-[112px]" @click="openPreview()">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 19h16"/></svg>
@@ -362,7 +362,7 @@ function scrollToTab(key: typeof activeTab.value) {
           <div>
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-bold text-ink">同类推荐</h2>
-              <button type="button" @click="scrollToTab('related')" class="text-xs text-muted hover:text-jd-red-text">更多 →</button>
+              <button type="button" @click="scrollToTab('related')" class="text-xs text-muted hover:text-brand-text">更多 →</button>
             </div>
 
             <div v-if="relatedLoading" class="mt-3 space-y-3">
@@ -377,7 +377,7 @@ function scrollToTab(key: typeof activeTab.value) {
 
             <div v-else-if="relatedError" class="mt-3 text-xs text-muted leading-relaxed">
               <p>推荐暂未加载出来</p>
-              <button type="button" class="mt-1.5 text-jd-red-text" @click="loadRelated">点击重试</button>
+              <button type="button" class="mt-1.5 text-brand-text" @click="loadRelated">点击重试</button>
             </div>
 
             <p v-else-if="!related.length" class="mt-4 text-xs text-muted py-4 text-center">暂时没有更多同类推荐</p>
@@ -389,9 +389,9 @@ function scrollToTab(key: typeof activeTab.value) {
                     <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
                   </div>
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs font-medium text-ink line-clamp-2 leading-snug group-hover:text-jd-red-text transition">{{ item.name }}</p>
+                    <p class="text-xs font-medium text-ink line-clamp-2 leading-snug group-hover:text-brand-text transition">{{ item.name }}</p>
                     <p class="text-[10px] text-muted mt-1 truncate">{{ reasonText(item.reason) }} · {{ item.author }}</p>
-                    <p class="text-sm font-bold text-jd-red-text tabular-nums mt-0.5">¥{{ formatPrice(item.price) }}</p>
+                    <p class="text-sm font-bold text-brand-text tabular-nums mt-0.5">¥{{ formatPrice(item.price) }}</p>
                   </div>
                 </RouterLink>
               </li>
@@ -401,14 +401,14 @@ function scrollToTab(key: typeof activeTab.value) {
       </div>
 
       <!-- 吸顶 Tab 栏 -->
-      <div class="sticky top-16 z-30 mt-8 bg-canvas/90 backdrop-blur px-1 flex items-center gap-1 sm:gap-6 overflow-x-auto border-b border-line">
+      <div class="liquid-capsule sticky top-[72px] z-30 mt-8 px-4 flex items-center gap-1 sm:gap-6 overflow-x-auto">
         <button
           v-for="t in detailTabs"
           :key="t.key"
           type="button"
           @click="scrollToTab(t.key)"
           class="py-3.5 px-3 sm:px-2 text-sm whitespace-nowrap border-b-2 transition shrink-0"
-          :class="activeTab === t.key ? 'border-jd-red text-jd-red-text font-semibold' : 'border-transparent text-muted hover:text-ink'"
+          :class="activeTab === t.key ? 'border-brand text-brand-text font-semibold' : 'border-transparent text-muted hover:text-ink'"
         >
           {{ t.label }}
           <span v-if="t.key === 'preview' && preview?.hasPreview" class="ml-1 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[10px] text-preview-teal-text font-medium">前10%</span>
@@ -419,7 +419,7 @@ function scrollToTab(key: typeof activeTab.value) {
       <!-- 商品详情 -->
       <section id="section-detail" class="mt-8 bg-surface rounded-lg p-4 sm:p-6 scroll-mt-32">
         <h2 class="text-base font-bold text-ink flex items-center gap-2">
-          <span class="w-1 h-4 rounded bg-jd-red inline-block"></span>商品详情
+          <span class="w-1 h-4 rounded bg-brand inline-block"></span>商品详情
         </h2>
         <div class="mt-4 text-sm leading-7 text-ink/90 whitespace-pre-wrap">{{ book.description || '暂无内容简介。' }}</div>
         <div class="mt-5 rounded-lg bg-canvas p-4 text-xs text-muted leading-relaxed">
@@ -489,7 +489,7 @@ function scrollToTab(key: typeof activeTab.value) {
       <!-- 规格参数：只用真实字段，无 ISBN 不编造 -->
       <section id="section-specs" class="mt-8 bg-surface rounded-lg p-4 sm:p-6 scroll-mt-32">
         <h2 class="text-base font-bold text-ink flex items-center gap-2">
-          <span class="w-1 h-4 rounded bg-jd-red inline-block"></span>规格参数
+          <span class="w-1 h-4 rounded bg-brand inline-block"></span>规格参数
         </h2>
         <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
           <div v-for="row in specRows" :key="row.label" class="flex items-start text-sm border-b border-line/70 pb-3">
@@ -506,10 +506,10 @@ function scrollToTab(key: typeof activeTab.value) {
 
       <!-- 相关推荐 -->
       <section id="section-related" class="mt-4 scroll-mt-24" aria-label="相关推荐">
-        <div class="card-surface p-4 sm:p-6">
+        <div class="liquid-glass p-5 sm:p-7">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-base font-bold text-ink flex items-center gap-2">
-              <span class="w-1 h-4 rounded bg-jd-red inline-block"></span>相关推荐
+              <span class="w-1 h-4 rounded bg-brand inline-block"></span>相关推荐
             </h2>
             <span class="text-xs text-muted">同作者优先 · 同分类相邻 · 按真实读者评分口碑排序</span>
           </div>
@@ -526,7 +526,7 @@ function scrollToTab(key: typeof activeTab.value) {
           <p v-else-if="related.length === 0" class="mt-6 text-center text-sm text-muted py-6">店里目前可推荐的其他书不多，欢迎回首页书目看看。</p>
 
           <div v-else class="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            <article v-for="item in related" :key="item.id" class="group border border-line rounded-xl p-3 flex flex-col bg-surface hover:border-jd-red/30 hover:shadow-soft transition">
+            <article v-for="item in related" :key="item.id" class="group border border-line rounded-xl p-3 flex flex-col bg-surface hover:border-brand/30 hover:shadow-soft transition">
               <RouterLink :to="`/books/${item.id}`" class="relative block overflow-hidden rounded-md">
                 <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
                 <span class="absolute top-1.5 left-1.5 rounded px-1.5 py-0.5 text-[10px] font-medium" :class="reasonClass(item.reason)">
@@ -534,12 +534,12 @@ function scrollToTab(key: typeof activeTab.value) {
                 </span>
               </RouterLink>
               <div class="flex-1 flex flex-col pt-2.5">
-                <RouterLink :to="`/books/${item.id}`" class="text-xs font-medium text-ink leading-snug group-hover:text-jd-red-text transition line-clamp-2">
+                <RouterLink :to="`/books/${item.id}`" class="text-xs font-medium text-ink leading-snug group-hover:text-brand-text transition line-clamp-2">
                   {{ item.name }}
                 </RouterLink>
                 <p class="text-xs text-muted mt-1 truncate">{{ item.author }}</p>
                 <div class="mt-auto pt-2 flex items-center justify-between gap-1">
-                  <span class="text-sm font-bold text-jd-red-text tabular-nums">¥{{ formatPrice(item.price) }}</span>
+                  <span class="text-sm font-bold text-brand-text tabular-nums">¥{{ formatPrice(item.price) }}</span>
                   <StockBadge :stock="item.stock" />
                 </div>
               </div>

@@ -128,9 +128,9 @@ onBeforeUnmount(() => {
         <div class="absolute inset-0 bg-black/45 backdrop-blur-[1px]" @click="emit('close')"></div>
 
         <!-- 抽屉主体 -->
-        <section class="relative w-full sm:w-[min(92vw,680px)] h-full bg-canvas text-ink flex flex-col shadow-2xl">
+        <section class="liquid-glass relative w-full sm:w-[min(92vw,680px)] h-full text-ink flex flex-col !rounded-none sm:!rounded-l-[32px] sm:!rounded-r-none">
           <!-- 顶栏 -->
-          <header class="bg-surface border-b border-line px-4 sm:px-6 py-4 shrink-0">
+          <header class="px-4 sm:px-6 py-4 shrink-0">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
                       </p>
                       <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <div class="text-jd-red-text font-bold text-2xl tabular-nums">
+                          <div class="text-brand-text font-bold text-2xl tabular-nums">
                             <span class="text-sm">¥</span>{{ book ? formatPrice(book.price) : '—' }}
                           </div>
                           <p class="text-xs text-muted mt-0.5">{{ book ? stockLabel(book.stock) : '' }}<span v-if="isOutOfStock" class="ml-1">（暂时缺货）</span></p>
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
           <!-- 底部购买条（价格真实，缺货禁用，复用现有购物车 store） -->
           <footer v-if="book" class="bg-surface border-t border-line px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
-              <span class="text-jd-red-text text-xl font-bold tabular-nums">¥{{ formatPrice(book.price) }}</span>
+              <span class="text-brand-text text-xl font-bold tabular-nums">¥{{ formatPrice(book.price) }}</span>
               <StockBadge :stock="book.stock" />
             </div>
             <div class="flex items-center gap-2">

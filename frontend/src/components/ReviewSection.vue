@@ -255,8 +255,8 @@ async function removeMine() {
           :aria-pressed="ratingFilter === option.value"
           class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition disabled:opacity-50"
           :class="ratingFilter === option.value
-            ? 'border-jd-red bg-jd-red-soft text-jd-red-text'
-            : 'border-line bg-surface text-ink hover:border-jd-red/50'"
+            ? 'border-brand bg-brand-soft text-brand-text'
+            : 'border-line bg-surface text-ink hover:border-brand/50'"
           @click="selectRatingFilter(option.value)"
         >
           {{ option.label }}<span class="ml-1 text-[11px] text-muted">{{ option.count }}</span>
@@ -264,7 +264,7 @@ async function removeMine() {
       </div>
 
       <!-- 翻页/切筛选失败：保留旧列表，只提示人话错误 -->
-      <p v-if="error" class="mt-4 text-sm text-jd-red-text" role="alert">{{ error }}</p>
+      <p v-if="error" class="mt-4 text-sm text-brand-text" role="alert">{{ error }}</p>
 
       <!-- 评价列表 / 真实空状态（区分无评价与该星级无评价） -->
       <div v-if="reviews.length === 0 && ratingFilter !== null && summary.reviewCount > 0"

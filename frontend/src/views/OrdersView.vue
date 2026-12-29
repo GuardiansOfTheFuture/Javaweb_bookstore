@@ -234,7 +234,7 @@ watch(
             v-model="keywordInput"
             type="search"
             placeholder="搜索订单号或书名…"
-            class="input-field !border-jd-red flex-1 min-w-0"
+            class="input-field !border-brand flex-1 min-w-0"
           />
           <button type="submit" :disabled="loading" class="btn-primary !px-6 shrink-0">搜索</button>
           <button

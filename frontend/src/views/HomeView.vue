@@ -283,7 +283,7 @@ function changePage(p: number) {
           <button
             type="button"
             class="shrink-0 rounded-md px-2.5 py-1 text-[13px] transition"
-            :class="!activeCategory ? 'text-jd-red-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--jd-red))]' : 'text-ink hover:text-jd-red-text'"
+            :class="!activeCategory ? 'text-brand-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--brand))]' : 'text-ink hover:text-brand-text'"
             @click="goCategory(null)"
           >全部</button>
           <button
@@ -291,7 +291,7 @@ function changePage(p: number) {
             :key="cat.id"
             type="button"
             class="shrink-0 rounded-md px-2.5 py-1 text-[13px] transition"
-            :class="activeCategory === cat.id ? 'text-jd-red-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--jd-red))]' : 'text-ink hover:text-jd-red-text'"
+            :class="activeCategory === cat.id ? 'text-brand-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--brand))]' : 'text-ink hover:text-brand-text'"
             @click="goCategory(cat.id)"
           >
             {{ cat.name }}<span v-if="categoryCounts[cat.id] !== undefined" class="ml-1 text-[11px] text-muted">{{ categoryCounts[cat.id] }}</span>
@@ -310,7 +310,7 @@ function changePage(p: number) {
                 搜索书名、作者快速找书，支持试读的图书可先读再决定。右下角 AI 助手只按店内真实书目、FAQ 与公开试读作答。
               </p>
               <form class="mt-6 flex flex-col sm:flex-row gap-2.5 max-w-lg" @submit.prevent="submitSearch">
-                <input v-model="query" type="search" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field !border-jd-red flex-1 min-w-0" />
+                <input v-model="query" type="search" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field !border-brand flex-1 min-w-0" />
                 <button type="submit" class="btn-primary !px-6 shrink-0">搜索</button>
               </form>
               <HotSearchKeywords />
@@ -331,7 +331,7 @@ function changePage(p: number) {
       </div>
       <form class="flex flex-col sm:flex-row gap-2.5" @submit.prevent="submitSearch">
         <label for="filter-search-input" class="sr-only">搜索书名、作者或关键词</label>
-        <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field !border-jd-red flex-1 min-w-0" />
+        <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field !border-brand flex-1 min-w-0" />
         <button type="submit" class="btn-primary shrink-0">搜索</button>
       </form>
       <HotSearchKeywords />
@@ -341,14 +341,14 @@ function changePage(p: number) {
     <section id="catalog" class="mt-10 scroll-mt-20">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
-          <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
+          <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
           <h2 class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
           <span v-if="result" class="text-xs text-muted">共 {{ result.totalElements }} 件商品</span>
         </div>
         <button
           v-if="!isFiltering"
           type="button"
-          class="text-xs text-muted hover:text-jd-red-text transition"
+          class="text-xs text-muted hover:text-brand-text transition"
           @click="changeFilters({ sort: filters.sort === 'ratingDesc' ? 'name' : 'ratingDesc' })"
         >{{ filters.sort === 'ratingDesc' ? '返回综合排序' : '按评分排序 →' }}</button>
       </div>
@@ -393,13 +393,13 @@ function changePage(p: number) {
       </template>
     </section>
 
-    <!-- 首页补充楼层（放在商品流下方，白卡+局部京东红，不大面积铺色） -->
+    <!-- 首页补充楼层（墨黑点缀，不大面积铺色） -->
     <template v-if="!isFiltering">
       <!-- 高评分榜（全无真实评价时自动改为「编辑推荐」口径，不编造分数） -->
       <section v-if="rankBooks.length" class="mt-12 section-surface">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex items-center gap-2.5">
-            <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
+            <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
             <h2 class="text-lg sm:text-xl font-bold text-ink">{{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}</h2>
             <span class="hidden sm:inline text-xs text-muted">
               {{ rankMode === 'rating' ? '按真实读者平均分排序' : '按真实评价条数整理' }}
@@ -407,24 +407,24 @@ function changePage(p: number) {
           </div>
           <button
             type="button"
-            class="text-xs font-medium text-jd-red-text hover:underline"
+            class="text-xs font-medium text-brand-text hover:underline"
             @click="changeFilters({ sort: rankMode === 'rating' ? 'ratingDesc' : 'reviewCountDesc' })"
           >按此排序查看全部 →</button>
         </div>
         <ol class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
           <li v-for="(book, i) in rankBooks" :key="book.id">
             <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 rounded-lg bg-surface p-3 transition h-full">
-              <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-jd-red-text' : 'text-muted'">
+              <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-brand-text' : 'text-muted'">
                 {{ i + 1 }}
               </span>
               <div class="w-12 shrink-0">
                 <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
               </div>
               <div class="flex-1 min-w-0">
-                <p class="text-sm font-medium text-ink truncate group-hover:text-jd-red-text transition">{{ book.name }}</p>
+                <p class="text-sm font-medium text-ink truncate group-hover:text-brand-text transition">{{ book.name }}</p>
                 <p class="text-[11px] text-muted mt-0.5 truncate">{{ book.author }}</p>
                 <div class="flex items-baseline justify-between gap-2 mt-1">
-                  <span class="text-sm font-bold text-jd-red-text tabular-nums">¥{{ formatPrice(book.price) }}</span>
+                  <span class="text-sm font-bold text-brand-text tabular-nums">¥{{ formatPrice(book.price) }}</span>
                   <span v-if="rankMode === 'rating' && book.averageRating !== null" class="text-[11px] text-muted shrink-0">{{ book.averageRating.toFixed(1) }} 分</span>
                 </div>
               </div>
@@ -437,7 +437,7 @@ function changePage(p: number) {
       <section v-if="editorBooks.length" class="mt-12">
         <div class="flex items-center justify-between gap-4 mb-3">
           <div class="flex items-center gap-2.5">
-            <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
+            <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
             <h2 class="text-lg sm:text-xl font-bold text-ink">热门书单</h2>
           </div>
           <span class="text-xs text-muted shrink-0">左右滑动浏览 →</span>
@@ -452,7 +452,7 @@ function changePage(p: number) {
       <!-- 专题书单：按真实分类取书 -->
       <section v-if="topics.length" class="mt-12">
         <div class="flex items-center gap-2.5 mb-3">
-          <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
+          <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
           <h2 class="text-lg sm:text-xl font-bold text-ink">分类精选</h2>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -480,7 +480,7 @@ function changePage(p: number) {
             <div class="mt-auto pt-4">
               <button
                 type="button"
-                class="btn-ghost w-full !py-2 text-xs hover:!text-jd-red-text"
+                class="btn-ghost w-full !py-2 text-xs hover:!text-brand-text"
                 @click="goCategory(topic.category.id)"
               >
                 查看「{{ topic.category.name }}」全部商品 →

@@ -1638,18 +1638,18 @@ async function confirmOrdersBatch() {
 
       <div class="mt-10 lg:flex lg:gap-10 lg:items-start">
       <aside id="admin-tabs-bar" class="lg:sticky lg:top-20 shrink-0 transition-all" :class="sidebarCollapsed ? 'lg:w-14' : 'lg:w-52'" aria-label="后台导航">
-        <div class="flex lg:flex-col gap-4 lg:gap-6 overflow-x-auto lg:overflow-visible pb-3 lg:pb-0">
+        <div class="liquid-glass flex lg:flex-col gap-4 lg:gap-6 overflow-x-auto lg:overflow-visible p-3 lg:p-4">
           <div v-for="group in tabGroups" :key="group.label" class="shrink-0">
             <p v-if="!sidebarCollapsed" class="hidden lg:block text-[11px] text-muted mb-1.5 px-3">{{ group.label }}</p>
             <div class="flex lg:flex-col gap-1">
               <button v-for="t in group.items" :key="t.key" @click="tab = t.key"
                 class="h-9 px-3 rounded-md text-sm text-left whitespace-nowrap transition border-l-2"
-                :class="tab === t.key ? 'bg-surface text-ink font-semibold border-jd-red' : 'border-transparent text-muted hover:text-ink'"
+                :class="tab === t.key ? 'bg-brand-soft/80 text-ink font-semibold border-brand rounded-full' : 'border-transparent text-muted hover:text-ink rounded-full'"
                 :title="sidebarCollapsed ? t.label : undefined">
                 <span :class="sidebarCollapsed ? 'lg:hidden' : ''">{{ t.label }}</span>
                 <span v-if="sidebarCollapsed" class="hidden lg:inline">{{ t.label.slice(0, 1) }}</span>
                 <span v-if="t.key === 'stock' && lowStockCount > 0"
-                  class="ml-1.5 text-xs font-medium text-jd-red-text tabular-nums">{{ lowStockCount }}</span>
+                  class="ml-1.5 text-xs font-medium text-brand-text tabular-nums">{{ lowStockCount }}</span>
               </button>
             </div>
           </div>
@@ -2175,7 +2175,7 @@ async function confirmOrdersBatch() {
         <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mb-5" @submit.prevent="submitOrderSearch">
           <label for="admin-order-search-input" class="sr-only">搜索订单号、书名或用户名</label>
           <input id="admin-order-search-input" v-model="orderKeywordInput" type="search"
-            placeholder="搜索订单号、书名或用户名…" class="input-field !border-jd-red flex-1 min-w-0" />
+            placeholder="搜索订单号、书名或用户名…" class="input-field !border-brand flex-1 min-w-0" />
           <button type="submit" :disabled="orderLoading" class="btn-primary !px-6 shrink-0">搜索</button>
           <button v-if="orderKeywordInput || orderAppliedQ" type="button" :disabled="orderLoading"
             class="btn-ghost shrink-0" @click="clearOrderSearch">清除</button>
@@ -2364,7 +2364,7 @@ async function confirmOrdersBatch() {
                 v-for="row in kbOverview.zeroResultKeywords"
                 :key="row.keyword"
                 type="button"
-                class="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink hover:border-jd-red/50 hover:text-jd-red-text transition"
+                class="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink hover:border-brand/50 hover:text-brand-text transition"
                 :title="`近 ${kbOverview.zeroResultWindowDays} 天零结果 ${row.count} 次`"
                 @click="runKnowledgeSearch(row.keyword)"
               >{{ row.keyword }} <span class="text-muted">({{ row.count }})</span></button>
@@ -2387,7 +2387,7 @@ async function confirmOrdersBatch() {
             </button>
           </form>
 
-          <p v-if="kbTestError" class="mt-4 text-sm text-jd-red-text">{{ kbTestError }}</p>
+          <p v-if="kbTestError" class="mt-4 text-sm text-brand-text">{{ kbTestError }}</p>
           <template v-if="kbTestResult && !kbTestLoading">
             <p class="mt-4 rounded-lg bg-canvas px-4 py-3 text-xs sm:text-sm text-ink">{{ kbTestResult.message }}</p>
             <div class="mt-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -2397,10 +2397,10 @@ async function confirmOrdersBatch() {
                 <div v-if="kbTestResult.books.length" class="space-y-3">
                   <div v-for="b in kbTestResult.books" :key="b.id" class="border-b border-line last:border-0 pb-3 last:pb-0">
                     <div class="flex items-center justify-between gap-2">
-                      <RouterLink :to="`/books/${b.id}`" class="text-sm font-medium text-ink hover:text-jd-red-text truncate">《{{ b.name }}》</RouterLink>
+                      <RouterLink :to="`/books/${b.id}`" class="text-sm font-medium text-ink hover:text-brand-text truncate">《{{ b.name }}》</RouterLink>
                       <StockBadge :stock="b.stock" />
                     </div>
-                    <p class="text-xs text-muted mt-1">{{ b.author }} · <span class="text-jd-red-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
+                    <p class="text-xs text-muted mt-1">{{ b.author }} · <span class="text-brand-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
                   </div>
                 </div>
                 <p v-else class="text-xs text-muted py-4">本次未命中图书</p>
@@ -2445,7 +2445,7 @@ async function confirmOrdersBatch() {
             <h2 class="text-base font-semibold text-ink">FAQ 常见问题维护</h2>
             <p class="text-xs text-muted mt-1">现有 FAQ 新增、编辑、启停、删除功能完整保留在「FAQ 管理」页签，保存后实时作用于知识库检索。</p>
           </div>
-          <button type="button" class="btn-ghost !px-4 !py-2 text-xs shrink-0 hover:!text-jd-red-text" @click="tab = 'faqs'">前往 FAQ 管理 →</button>
+          <button type="button" class="btn-ghost !px-4 !py-2 text-xs shrink-0 hover:!text-brand-text" @click="tab = 'faqs'">前往 FAQ 管理 →</button>
         </section>
 
         <!-- 4. 试读章节维护 -->
@@ -2521,7 +2521,7 @@ async function confirmOrdersBatch() {
             <template v-else>
               <div v-for="row in previewChapters" :key="row.id"
                 class="card-surface p-4 sm:p-5"
-                :class="editingPreviewId === row.id ? 'ring-1 ring-jd-red border-jd-red' : ''">
+                :class="editingPreviewId === row.id ? 'ring-1 ring-brand border-brand' : ''">
                 <div class="flex items-start justify-between gap-4">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
@@ -2534,7 +2534,7 @@ async function confirmOrdersBatch() {
                   </div>
                   <div class="flex items-center gap-2 shrink-0">
                     <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="previewSaving" @click="editPreviewChapter(row)">编辑</button>
-                    <button type="button" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-jd-red-text hover:bg-jd-red-soft transition disabled:opacity-60"
+                    <button type="button" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-brand-text hover:bg-brand-soft transition disabled:opacity-60"
                       :disabled="previewDeletingId !== null" @click="removePreviewChapter(row)">
                       {{ previewDeletingId === row.id ? '删除中…' : '删除' }}
                     </button>

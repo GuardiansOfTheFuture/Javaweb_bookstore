@@ -266,14 +266,14 @@ watch(() => auth.token, (token) => {
             <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
           </RouterLink>
           <div class="flex-1 min-w-0 basis-48">
-            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-jd-red-text transition line-clamp-2 break-words">
+            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-brand-text transition line-clamp-2 break-words">
               {{ item.bookName }}
             </RouterLink>
             <div class="mt-1.5 flex flex-wrap items-center gap-2">
               <StockBadge :stock="item.stock" />
               <span
                 class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
-                :class="item.notified ? 'bg-jd-red-soft text-jd-red-text border-jd-red/25' : 'bg-mist text-muted border-line'"
+                :class="item.notified ? 'bg-brand-soft text-brand-text border-brand/25' : 'bg-mist text-muted border-line'"
               >{{ item.notified ? '已通知' : '等待中' }}</span>
             </div>
             <p class="text-[11px] text-muted mt-1.5 leading-relaxed">

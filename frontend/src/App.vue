@@ -66,10 +66,8 @@ watch(
     <Transition name="fade">
       <div
         v-if="toast.message"
-        class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] max-w-[calc(100vw-2rem)] text-center px-5 py-3 rounded-md text-sm font-medium tracking-wide shadow-soft border animate-in"
-        :class="toast.kind === 'error'
-          ? 'bg-primary-deep text-on-primary border-accent'
-          : 'bg-primary text-on-primary border-primary'"
+        class="liquid-capsule fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] max-w-[calc(100vw-2rem)] text-center px-6 py-3 text-sm font-medium tracking-wide animate-in"
+        :class="toast.kind === 'error' ? 'text-ink' : 'text-ink'"
         role="status"
       >
         {{ toast.message }}

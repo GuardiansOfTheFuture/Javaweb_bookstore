@@ -24,7 +24,7 @@ const summaryText = computed(() => {
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <p v-if="caption" class="text-[11px] text-muted">{{ caption }}</p>
-        <h2 class="font-display text-base font-semibold mt-0.5" :class="result.addedTotalQuantity > 0 ? 'text-ink' : 'text-jd-red-text'">
+        <h2 class="font-display text-base font-semibold mt-0.5" :class="result.addedTotalQuantity > 0 ? 'text-ink' : 'text-brand-text'">
           {{ summaryText }}
         </h2>
         <p v-if="result.skippedCount > 0" class="text-xs text-muted mt-1">
@@ -51,7 +51,7 @@ const summaryText = computed(() => {
         <span class="text-ink font-medium">《{{ item.bookName }}》</span>
         <span class="text-muted">
           请求 {{ item.requestedQuantity }} 本，加入 {{ item.addedQuantity }} 本
-          <span v-if="item.reason && item.reason !== '已加入'" class="block sm:inline sm:ml-2 text-jd-red-text">{{ item.reason }}</span>
+          <span v-if="item.reason && item.reason !== '已加入'" class="block sm:inline sm:ml-2 text-brand-text">{{ item.reason }}</span>
         </span>
       </li>
     </ul>

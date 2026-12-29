@@ -194,7 +194,7 @@ watch(() => route.params.id, load)
             <RouterLink
               v-if="buyAgainResult && buyAgainResult.addedTotalQuantity > 0"
               to="/cart"
-              class="self-center text-xs text-jd-red-text hover:underline"
+              class="self-center text-xs text-brand-text hover:underline"
             >去购物车 →</RouterLink>
           </div>
         </div>

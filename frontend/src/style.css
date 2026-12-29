@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 电商风设计系统：底 #F5F6F8、白卡、文字 #1F2329、边框 #E5E7EB；京东红 #E1251B 仅用于价格/主 CTA/选中态/真实标签（约 5%），试读用冷青蓝 #0E7C86。 */
+/* 设计系统（浩哥定版：不要红色配色 + 液态玻璃）：底 #F5F6F8、白卡、文字 #1F2329；主色墨黑 #151618、强调钢蓝灰 #3C5A6B、试读冷青蓝 #0E7C86。错误提示不用红：深灰底+图标/文案语义。 */
 :root {
   /* 色卡原始变量 */
   --bg: 245 246 248;             /* #F5F6F8 电商浅灰底 */
@@ -21,10 +21,11 @@
   --border: 229 231 235;         /* #E5E7EB 边框 */
 
   /* 电商专用令牌 */
-  --jd-red: 225 37 27;           /* #E1251B 京东红（实底 CTA / 边框） */
-  --jd-red-text: 225 37 27;      /* #E1251B 价格与标签红字 */
-  --jd-red-dark: 196 30 22;      /* #C41E16 主 CTA hover */
-  --jd-red-soft: 253 236 234;    /* #FDECEA 选中胶囊浅底 */
+  --brand: 21 22 24;             /* #151618 墨黑（实底 CTA / 选中下划线） */
+  --brand-text: 21 22 24;        /* #151618 价格墨黑大数字 */
+  --brand-hover: 60 90 107;      /* #3C5A6B 钢蓝灰（主 CTA hover / 强调） */
+  --brand-soft: 232 238 242;     /* #E8EEF2 选中浅底（冷灰蓝） */
+  --on-brand: 245 247 248;       /* 墨黑底上冷白字 */
   --preview-teal: 14 124 134;    /* #0E7C86 试读冷青蓝（实底/边框） */
   --preview-teal-text: 14 124 134; /* 试读青蓝文字（浅底高对比） */
   --preview-teal-soft: 230 245 246; /* #E6F5F6 试读浅青底 */
@@ -32,7 +33,7 @@
   /* 既有语义令牌映射（模板沿用） */
   --canvas: 245 246 248;         /* #F5F6F8 */
   --surface: 255 255 255;        /* #FFFFFF */
-  --ink: 31 35 41;               /* #1F2329 正文与标题（价格显式用 jd-red） */
+  --ink: 31 35 41;               /* #1F2329 正文与标题（价格显式用 brand） */
   --line: 229 231 235;           /* #E5E7EB */
   --camel: 229 231 235;          /* 兼容旧令牌名 camel，实际值为 #E5E7EB 冷灰（零暖驼） */
   --primary-deep: 45 52 60;
@@ -54,6 +55,13 @@
   --logo-glass-to-opacity: 0.38;
   --logo-glass-border: rgba(255, 255, 255, 0.65);
   --logo-glass-highlight: rgba(255, 255, 255, 0.55);
+
+  /* 液态玻璃（参考手机控制中心：大圆角磨砂透光+亮边高光+柔和内发光） */
+  --liquid-bg: rgba(255, 255, 255, 0.55);
+  --liquid-bg-strong: rgba(255, 255, 255, 0.72);
+  --liquid-border: rgba(255, 255, 255, 0.75);
+  --liquid-highlight: rgba(255, 255, 255, 0.9);
+  --liquid-shadow: 0 18px 44px -18px rgba(30, 41, 59, 0.28);
 }
 
 .dark {
@@ -69,10 +77,11 @@
   --border: 55 60 68;
   --mist: 43 47 54;
 
-  --jd-red: 225 37 27;           /* 实底 CTA 在深浅模式均保持精确京东红 */
-  --jd-red-text: 255 107 94;     /* 深底价格红字提亮，保证对比度 */
-  --jd-red-dark: 196 30 22;
-  --jd-red-soft: 62 29 27;
+  --brand: 238 240 243;          /* 深底主 CTA 反白墨字，避免融色 */
+  --brand-text: 238 240 243;     /* 深底价格冷白大数字 */
+  --brand-hover: 127 163 181;    /* #7FA3B5 钢蓝灰提亮 */
+  --brand-soft: 43 54 64;        /* 深底选中浅底（冷灰蓝） */
+  --on-brand: 21 22 24;          /* 反白底上墨字 */
   --preview-teal: 14 124 134;
   --preview-teal-text: 92 210 220;
   --preview-teal-soft: 24 50 55;
@@ -99,6 +108,11 @@
   --logo-glass-to-opacity: 0.58;
   --logo-glass-border: rgba(255, 255, 255, 0.22);
   --logo-glass-highlight: rgba(255, 255, 255, 0.18);
+  --liquid-bg: rgba(38, 46, 56, 0.52);
+  --liquid-bg-strong: rgba(44, 54, 66, 0.68);
+  --liquid-border: rgba(255, 255, 255, 0.22);
+  --liquid-highlight: rgba(255, 255, 255, 0.28);
+  --liquid-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.55);
 }
 
 @layer base {
@@ -119,10 +133,36 @@
 
 @layer components {
   .glass-nav {
-    background: rgb(var(--canvas) / 0.88);
-    backdrop-filter: blur(16px) saturate(115%);
-    -webkit-backdrop-filter: blur(16px) saturate(115%);
-    border: 1px solid rgb(var(--line));
+    background: var(--liquid-bg-strong);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border-bottom: 1px solid var(--liquid-border);
+    box-shadow: inset 0 1px 0 var(--liquid-highlight), 0 12px 32px -20px rgba(30, 41, 59, 0.35);
+  }
+  /* 液态玻璃面板：大圆角、磨砂透出背景色彩、亮边+内发光（关键面专用，不满屏套娃） */
+  .liquid-glass {
+    background: linear-gradient(145deg, var(--liquid-bg-strong), var(--liquid-bg) 55%, rgba(203, 216, 224, 0.35));
+    border: 1px solid var(--liquid-border);
+    border-radius: 28px;
+    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    box-shadow: inset 0 1px 0 var(--liquid-highlight), inset 0 -18px 32px -24px rgba(255,255,255,0.65), var(--liquid-shadow);
+  }
+  .liquid-capsule {
+    background: var(--liquid-bg);
+    border: 1px solid var(--liquid-border);
+    border-radius: 999px;
+    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    box-shadow: inset 0 1px 0 var(--liquid-highlight), 0 10px 26px -16px rgba(30,41,59,0.35);
+  }
+  .liquid-circle {
+    background: var(--liquid-bg-strong);
+    border: 1px solid var(--liquid-border);
+    border-radius: 999px;
+    backdrop-filter: blur(16px) saturate(165%);
+    -webkit-backdrop-filter: blur(16px) saturate(165%);
+    box-shadow: inset 0 1px 0 var(--liquid-highlight), inset 0 -10px 18px -14px rgba(255,255,255,0.8), 0 10px 24px -14px rgba(30,41,59,0.4);
   }
   /* 轮播液态玻璃共用面：1px 亮边 + 内高光 + 柔阴影 + 20px 模糊 */
   .glass-surface {
@@ -143,9 +183,9 @@
   .tag-chip {
     @apply inline-flex items-center text-secondary text-xs;
   }
-  /* 主按钮（主 CTA）：京东红 #E1251B 实底 + 白字，hover #C41E16 */
+  /* 主按钮（主 CTA）：墨黑 #151618 实底 + 冷白字，hover 钢蓝灰 #3C5A6B；胶囊圆角液态质感 */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-jd-red border border-jd-red px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-jd-red-dark hover:border-jd-red-dark active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-brand border border-brand px-6 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-brand-hover hover:border-brand-hover active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-primary:hover:not(:disabled) {
     box-shadow: none;
@@ -161,7 +201,7 @@
     @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-all duration-200 hover:border-accent hover:text-ink active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-wine-line {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-all duration-200 hover:border-jd-red hover:text-jd-red-text disabled:opacity-45 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-all duration-200 hover:border-brand hover:text-brand-text disabled:opacity-45 disabled:cursor-not-allowed;
   }
   .input-field {
     @apply w-full rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink placeholder:text-muted/80 outline-none transition focus:border-accent-muted focus:ring-2 focus:ring-accent-muted/15;
@@ -169,13 +209,13 @@
   .label-text {
     @apply mb-1.5 block text-xs font-medium tracking-wide text-muted;
   }
-  /* 筛选签（非胶囊）：6px 圆角，选中只红字+下划线（京东筛选条式） */
+  /* 筛选签：选中墨黑字+墨黑下划线 */
   .pill {
-    @apply inline-flex items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2.5 py-1 text-[13px] text-ink transition-colors duration-200 hover:text-jd-red-text;
+    @apply inline-flex items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2.5 py-1 text-[13px] text-ink transition-colors duration-200 hover:text-brand-text;
   }
   .pill-active {
-    @apply text-jd-red-text font-semibold hover:text-jd-red-text;
-    box-shadow: inset 0 -2px 0 rgb(var(--jd-red));
+    @apply text-brand-text font-semibold hover:text-brand-text;
+    box-shadow: inset 0 -2px 0 rgb(var(--brand));
   }
   .line-clamp-2 {
     display: -webkit-box;
@@ -210,18 +250,21 @@
   .glass-surface {
     background: rgba(15, 23, 42, 0.72);
   }
+  .liquid-glass, .liquid-capsule, .liquid-circle, .glass-nav {
+    background: rgb(var(--surface));
+  }
 }
 
-/* 深色模式主 CTA 仍为京东红实底白字，避免与深底卡片融色；试读描边按钮在深底上提亮边框与文字 */
+/* 深色模式主 CTA 反白实底墨字；试读描边按钮在深底上提亮 */
 .dark .btn-primary {
-  border-color: #E1251B;
-  background-color: #E1251B;
-  color: #FFFFFF;
+  border-color: #EEF0F3;
+  background-color: #EEF0F3;
+  color: #151618;
 }
 .dark .btn-primary:hover:not(:disabled) {
-  border-color: #C41E16;
-  background-color: #C41E16;
-  color: #FFFFFF;
+  border-color: #7FA3B5;
+  background-color: #7FA3B5;
+  color: #10161B;
 }
 .dark .btn-preview {
   border-color: #38B8C4;
@@ -237,8 +280,8 @@
   color: rgb(var(--ink));
 }
 .dark .btn-wine-line:hover:not(:disabled) {
-  border-color: #E1251B;
-  color: #FF6B5E;
+  border-color: #7FA3B5;
+  color: #A9BCC7;
 }
 
 /* 眉题小字：浅色 #62676B、深色面板/墨黑块内 #A8B0B4 冷银 */

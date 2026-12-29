@@ -879,7 +879,9 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 6. **深色模式（`.dark`）**：画布 `#151618`、面板 `#1E2124`、正文与价格 `#EEF0F1`、次级字 `#A8B0B4`、细边框 `#3C4449`（`--line`）、骨架屏深冷灰微光；深底链接/选中/眉题小字为冷银 `#A8B0B4`；页脚与高评分榜维持墨黑 `#151618` + 冷白 `#EEF0F1` 不加暖色。`tailwind.config.js` 的 `soft`/`lift`/`glass` 阴影也已改为 `rgba(21, 22, 24, ...)` 中性冷黑微影。
 7. **排版与可读性保留**：衬线标题栈 `font-display` 不变（不引外部字体 CDN），`.eyebrow` 保持 `text-[11px] tracking-[0.24em]` 宽字距眉题，`.dark-section-eyebrow` 为冷银 `#A8B0B4`；细边框弱阴影、小圆角（`rounded-lg`/`rounded-md`，`2xl`/`3xl` 收敛映射）全部保留。正文 `#151618` on `#EEF0F1` 对比度约 16:1、次级 `#62676B` on `#EEF0F1` 对比度约 5.3:1、深底 `#EEF0F1` on `#151618` 对比度约 16:1；移动端 `flex-wrap` / `min-w-0` / 自适应宽度保持不变，无横向溢出。
 
-## 电商风设计准则与色值（淘宝 / 京东风，当前全站生效）
+## 电商风设计准则与色值（淘宝 / 京东结构，当前全站生效）
+
+> **2026-12-29 晚浩哥定版覆盖**：**不要红色配色**——全站去红，主色墨黑 `#151618`（价格大数字/主 CTA 胶囊/选中下划线）、强调钢蓝灰 `#3C5A6B`、试读冷青蓝 `#0E7C86`，错误提示深灰玻璃胶囊+文案不用红；令牌 `--brand/--brand-text/--brand-hover/--brand-soft/--on-brand`。**液态玻璃**（参考手机控制中心）：导航/搜索胶囊/购买区/试读抽屉/后台侧栏/聊天窗/toast 用大圆角磨砂透光+亮边内发光（`.liquid-glass/.liquid-capsule/.liquid-circle`），不套娃、backdrop 不支持回退实底。下方历史章节中的京东红规则已被本定版替代，仅作追溯。
 
 > **设计规范入口：仓库根目录 [DESIGN.md](DESIGN.md)**（2026-12-29 去 AI 味轮新增，仿 VoltAgent/awesome-design-md 结构：frontmatter token + 正文规范 + Do/Don't + Known Gaps；借 Apple 留白层级、Stripe/Linear 克制组件的数值逻辑，不照抄品牌资产）。改 UI 前先读 DESIGN.md：删分割线乱框留白拉大、砍杂乱小字红绿标签留核心大数字、侧边栏折叠分组卡片对齐；禁紫色渐变/超大标题/满屏圆角卡/英文眉题/胶囊泛滥。本节色值与 DESIGN.md token 同步维护。
 
