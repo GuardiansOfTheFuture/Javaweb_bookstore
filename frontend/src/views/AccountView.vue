@@ -389,7 +389,7 @@ watch(
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto animate-in">
+  <div class="max-w-5xl mx-auto">
     <div class="mb-8">
       <h1 class="text-xl font-semibold mt-1">个人中心</h1>
       <p class="text-sm text-muted mt-2">查看并修改本人资料，或在登录后自助修改密码。</p>
@@ -542,7 +542,7 @@ watch(
             <div class="mt-1.5 flex flex-wrap items-center gap-2">
               <StockBadge :stock="item.stock" />
               <span
-                class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                class="inline-flex items-center text-xs font-medium"
                 :class="item.notified ? 'bg-brand-soft text-brand-text border-brand/25' : 'bg-mist text-muted border-line'"
               >{{ item.notified ? '已通知' : '等待中' }}</span>
             </div>

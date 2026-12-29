@@ -104,7 +104,7 @@ async function checkout() {
       <RouterLink to="/" class="btn-primary">去选书</RouterLink>
     </EmptyState>
 
-    <div v-else class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start animate-in">
+    <div v-else class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <div class="lg:col-span-8 space-y-3">
         <div
           v-if="cart.cart.warnings?.length"

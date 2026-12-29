@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, formatPrice } from '@/api/client'
 import { filtersToQuery, parseFilters } from '@/api/catalog'
-import type { Book, BookListParams, CatalogFilters, Category, PageResponse } from '@/api/types'
+import type { Book, BookListParams, CatalogFilters, Category, HotKeyword, PageResponse } from '@/api/types'
 import BookCard from '@/components/BookCard.vue'
 import BookCover from '@/components/BookCover.vue'
 import CatalogToolbar from '@/components/CatalogToolbar.vue'
@@ -51,6 +51,10 @@ const rankBooks = ref<Book[]>([])
 const rankMode = ref<'rating' | 'picks'>('rating')
 const editorBooks = ref<Book[]>([])
 const topics = ref<TopicBlock[]>([])
+// Hero 底部信息带真实数据：统计/热门词/试读入口，失败整项隐藏不编造。
+const heroStats = ref<{ label: string; value: number }[]>([])
+const heroHotKeywords = ref<HotKeyword[]>([])
+const heroPreviewBook = ref<Book | null>(null)
 
 const serviceItems = [
   { tag: '免费试读', title: '先试读前 10% 再买', desc: '支持试读的图书可在详情页免费阅读上限内章节，看好再加入购物车。' },
@@ -129,6 +133,30 @@ async function loadDiscovery() {
     topics.value = topicResults.slice(0, 3)
   } catch {
     topics.value = []
+  }
+
+  // 4b) Hero 信息带：图书总数/有货数/可试读数/分类数全为接口真数；热门词真实聚合。
+  try {
+    const [allPage, inStockPage, previewIds, hot] = await Promise.all([
+      safeBooks({ size: 1 }),
+      safeBooks({ size: 1, inStockOnly: true }),
+      api.previewableBookIds().catch(() => [] as string[]),
+      api.hotKeywords(4).catch(() => [] as HotKeyword[]),
+    ])
+    const stats: { label: string; value: number }[] = []
+    if (allPage) stats.push({ label: '在架图书', value: allPage.totalElements })
+    if (cats.length) stats.push({ label: '分类', value: cats.length })
+    if (previewIds.length) stats.push({ label: '可试读', value: previewIds.length })
+    if (inStockPage) stats.push({ label: '有货', value: inStockPage.totalElements })
+    heroStats.value = stats
+    heroHotKeywords.value = Array.isArray(hot) ? hot.filter(k => k?.keyword?.trim()) : []
+    const previewId = previewIds[0]
+    if (previewId) {
+      heroPreviewBook.value = editorBooks.value.find(b => b.id === previewId)
+        || await api.book(previewId).catch(() => null)
+    }
+  } catch {
+    heroStats.value = []
   }
 
   // 5) Hero 轮播：优先真实有封面图书（sort=ratingDesc 取候选，有 image 排前），取 3 本图书 + 2 个分类专题交错组成 3–5 张。
@@ -278,28 +306,16 @@ function changePage(p: number) {
   <div>
     <!-- 非筛选首页上半部：类目胶囊行 → 玻璃轮播 → 常驻搜索条，随后紧接商品流 -->
     <template v-if="!isFiltering">
-      <section v-if="categories.length" class="mb-4 section-surface py-1" aria-label="商品分类快捷入口">
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            class="shrink-0 rounded-md px-2.5 py-1 text-[13px] transition"
-            :class="!activeCategory ? 'text-brand-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--brand))]' : 'text-ink hover:text-brand-text'"
-            @click="goCategory(null)"
-          >全部</button>
-          <button
-            v-for="cat in categories"
-            :key="cat.id"
-            type="button"
-            class="shrink-0 rounded-md px-2.5 py-1 text-[13px] transition"
-            :class="activeCategory === cat.id ? 'text-brand-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--brand))]' : 'text-ink hover:text-brand-text'"
-            @click="goCategory(cat.id)"
-          >
-            {{ cat.name }}<span v-if="categoryCounts[cat.id] !== undefined" class="ml-1 text-[11px] text-muted">{{ categoryCounts[cat.id] }}</span>
-          </button>
-        </div>
-      </section>
-
-      <HeroCarousel :slides="heroSlides" @select-category="goCategory">
+      <HeroCarousel
+        :slides="heroSlides"
+        :stats="heroStats"
+        :categories="categories"
+        :shelf-books="editorBooks"
+        :hot-keywords="heroHotKeywords"
+        :preview-book="heroPreviewBook"
+        @select-category="goCategory"
+        @search-keyword="(kw) => router.push({ path: '/', query: { q: kw } })"
+      >
         <template #fallback>
           <section class="relative min-h-[240px] flex items-center overflow-hidden rounded-lg bg-surface px-6 py-8 sm:px-10">
             <div class="relative max-w-2xl">
@@ -319,8 +335,6 @@ function changePage(p: number) {
         </template>
       </HeroCarousel>
 
-      <!-- 热门搜索词一行（搜索框只在顶栏出现一次） -->
-      <div v-if="heroSlides.length" class="mt-3"><HotSearchKeywords /></div>
     </template>
 
     <!-- 筛选视图顶部紧凑搜索条：保留搜索入口又不让首屏板块淹没筛选结果 -->
@@ -341,7 +355,6 @@ function changePage(p: number) {
     <section id="catalog" class="mt-10 scroll-mt-20">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
-          <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
           <h2 class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
           <span v-if="result" class="text-xs text-muted">共 {{ result.totalElements }} 件商品</span>
         </div>
@@ -399,8 +412,7 @@ function changePage(p: number) {
       <section v-if="rankBooks.length" class="mt-12 section-surface">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex items-center gap-2.5">
-            <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
-            <h2 class="text-lg sm:text-xl font-bold text-ink">{{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}</h2>
+              <h2 class="text-lg sm:text-xl font-bold text-ink">{{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}</h2>
             <span class="hidden sm:inline text-xs text-muted">
               {{ rankMode === 'rating' ? '按真实读者平均分排序' : '按真实评价条数整理' }}
             </span>
@@ -413,7 +425,7 @@ function changePage(p: number) {
         </div>
         <ol class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
           <li v-for="(book, i) in rankBooks" :key="book.id">
-            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 rounded-lg bg-surface p-3 transition h-full">
+            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 py-2 transition h-full">
               <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-brand-text' : 'text-muted'">
                 {{ i + 1 }}
               </span>
@@ -437,8 +449,7 @@ function changePage(p: number) {
       <section v-if="editorBooks.length" class="mt-12">
         <div class="flex items-center justify-between gap-4 mb-3">
           <div class="flex items-center gap-2.5">
-            <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
-            <h2 class="text-lg sm:text-xl font-bold text-ink">热门书单</h2>
+              <h2 class="text-lg sm:text-xl font-bold text-ink">热门书单</h2>
           </div>
           <span class="text-xs text-muted shrink-0">左右滑动浏览 →</span>
         </div>
@@ -452,11 +463,10 @@ function changePage(p: number) {
       <!-- 专题书单：按真实分类取书 -->
       <section v-if="topics.length" class="mt-12">
         <div class="flex items-center gap-2.5 mb-3">
-          <span class="h-5 w-1 rounded-full bg-brand" aria-hidden="true"></span>
           <h2 class="text-lg sm:text-xl font-bold text-ink">分类精选</h2>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <article v-for="topic in topics" :key="topic.category.id" class="card-surface p-4 sm:p-5 flex flex-col">
+          <article v-for="topic in topics" :key="topic.category.id" class="flex flex-col">
             <div class="flex items-baseline justify-between gap-2">
               <h3 class="text-base font-semibold text-ink">{{ topic.category.name }}</h3>
               <span class="text-[11px] text-muted">共 {{ topic.total }} 本</span>
@@ -480,7 +490,7 @@ function changePage(p: number) {
             <div class="mt-auto pt-4">
               <button
                 type="button"
-                class="btn-ghost w-full !py-2 text-xs hover:!text-brand-text"
+                class="text-left text-xs font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
                 @click="goCategory(topic.category.id)"
               >
                 查看「{{ topic.category.name }}」全部商品 →
@@ -491,8 +501,11 @@ function changePage(p: number) {
       </section>
 
       <!-- 服务说明条：只陈述当前已上线的真实功能，不写运费/包邮/退换承诺 -->
-      <section class="mt-12 flex flex-wrap gap-x-8 gap-y-2 text-xs text-muted" aria-label="服务说明">
-        <span v-for="item in serviceItems" :key="item.tag"><span class="font-medium text-ink">{{ item.title }}</span> · {{ item.desc }}</span>
+      <section class="mt-14 grid grid-cols-2 lg:grid-cols-5 gap-x-8 gap-y-6" aria-label="服务说明">
+        <div v-for="item in serviceItems" :key="item.tag">
+          <h3 class="text-sm font-semibold text-ink">{{ item.title }}</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-muted">{{ item.desc }}</p>
+        </div>
       </section>
     </template>
   </div>

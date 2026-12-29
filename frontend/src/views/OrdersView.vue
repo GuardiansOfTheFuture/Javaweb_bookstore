@@ -274,7 +274,7 @@ watch(
       </EmptyState>
 
       <template v-else-if="orders.length">
-        <div class="mt-8 space-y-4 animate-in">
+        <div class="mt-8 space-y-4">
           <!-- 卡片外层改为 div 避免按钮嵌套在 RouterLink 内触发跳转；订单信息与金额仍可点进详情 -->
           <div
             v-for="order in orders"

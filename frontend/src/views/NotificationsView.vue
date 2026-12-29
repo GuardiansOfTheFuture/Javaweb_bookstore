@@ -285,7 +285,7 @@ onMounted(() => {
     </EmptyState>
 
     <template v-else>
-      <ul class="mt-6 space-y-3 animate-in">
+      <ul class="mt-6 space-y-3">
         <li v-for="n in items" :key="n.id">
           <button
             type="button"

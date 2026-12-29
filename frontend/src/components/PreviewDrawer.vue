@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
                       >
                         <span class="min-w-0 line-clamp-2 leading-snug">第 {{ ch.chapterNo }} 章 · {{ ch.title.replace(/^演示试读 · /, '') }}</span>
                         <span
-                          class="shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none"
+                          class="shrink-0 rounded px-1.5 py-0.5 text-[11px] leading-none"
                           :class="ch.readable ? 'bg-preview-teal-soft text-preview-teal-text' : 'bg-mist text-muted'"
                         >{{ ch.readable ? '试读' : '购买后解锁' }}</span>
                       </button>

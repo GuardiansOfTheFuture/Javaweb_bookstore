@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { coverUrl, formatPrice } from '@/api/client'
-import type { Book, Category } from '@/api/types'
+import { coverUrl, formatPrice, stockLabel } from '@/api/client'
+import type { Book, Category, HotKeyword } from '@/api/types'
 import BookCover from './BookCover.vue'
 import FlowGradient from './FlowGradient.vue'
 
@@ -10,8 +10,20 @@ type HeroSlide =
   | { key: string; kind: 'book'; book: Book }
   | { key: string; kind: 'category'; category: Category; books: Book[] }
 
-const props = defineProps<{ slides: HeroSlide[] }>()
-const emit = defineEmits<{ selectCategory: [id: string] }>()
+export interface HeroStat { label: string; value: number }
+
+const props = withDefaults(defineProps<{
+  slides: HeroSlide[]
+  /** 底部真实统计（接口真数，HomeView 传入；无数据整行隐藏，不编造） */
+  stats?: HeroStat[]
+  categories?: Category[]
+  /** 右侧书架条：真实在架图书封面叠排 */
+  shelfBooks?: Book[]
+  hotKeywords?: HotKeyword[]
+  /** 试读入口目标书（真实可试读图书） */
+  previewBook?: Book | null
+}>(), { stats: () => [], categories: () => [], shelfBooks: () => [], hotKeywords: () => [], previewBook: null })
+const emit = defineEmits<{ selectCategory: [id: string]; searchKeyword: [keyword: string] }>()
 const router = useRouter()
 
 const activeIndex = ref(0)
@@ -47,6 +59,19 @@ function hasBackground(slide: HeroSlide): boolean {
 function onBackgroundError(slide: HeroSlide) {
   const url = backgroundUrl(slide)
   if (url) failedBackgrounds.value[url] = true
+}
+
+function shelfFor(slide: HeroSlide): Book[] {
+  const currentId = slide.kind === 'book' ? slide.book.id : ''
+  return props.shelfBooks.filter(b => b.id !== currentId).slice(0, 4)
+}
+
+function cleanDesc(text: string | null): string {
+  return (text || '').replace(/。?\s*[^。]*来源见\s*docs\/cover-sources\.md。?/g, '。').trim()
+}
+
+function openAiChat() {
+  window.dispatchEvent(new CustomEvent('open-ai-chat'))
 }
 
 const liveText = computed(() => {
@@ -238,6 +263,7 @@ onBeforeUnmount(() => {
                   {{ slide.book.name }}
                 </h2>
                 <p class="hero-author truncate">{{ slide.book.author }}</p>
+                <p v-if="cleanDesc(slide.book.description)" class="hero-desc">{{ cleanDesc(slide.book.description) }}</p>
                 <div class="hero-meta">
                   <!-- 评分槽：averageRating 为 null 时完全不渲染评分内容，绝不编造 -->
                   <div class="hero-rating-row">
@@ -252,6 +278,7 @@ onBeforeUnmount(() => {
                       <span v-if="slide.book.reviewCount > 0" class="hero-review-count">（{{ slide.book.reviewCount }} 条评价）</span>
                     </span>
                   </div>
+                  <span class="hero-stock">{{ stockLabel(slide.book.stock) }}</span>
                   <p class="hero-price font-display font-semibold">
                     <span class="hero-currency">¥</span>{{ formatPrice(slide.book.price) }}
                   </p>
@@ -275,9 +302,34 @@ onBeforeUnmount(() => {
                     <span class="hero-btn-label">逛逛{{ slide.book.categoryName || '该分类' }}</span>
                   </button>
                 </div>
+                <div v-if="hotKeywords.length" class="hero-hot hero-hot-in-card">
+                  <span class="hero-hot-label">大家在搜</span>
+                  <button
+                    v-for="kw in hotKeywords.slice(0, 4)"
+                    :key="kw.keyword"
+                    type="button"
+                    class="hero-hot-word"
+                    :tabindex="index === activeIndex ? 0 : -1"
+                    @click.stop="emit('searchKeyword', kw.keyword)"
+                  >{{ kw.keyword }}</button>
+                </div>
               </div>
 
               <div class="hero-visual">
+                <div v-if="shelfFor(slide).length" class="hero-shelf" aria-label="书架上的其他书">
+                  <RouterLink
+                    v-for="(shelfBook, si) in shelfFor(slide)"
+                    :key="shelfBook.id"
+                    :to="`/books/${shelfBook.id}`"
+                    class="hero-shelf-book"
+                    :style="{ '--si': si }"
+                    :tabindex="index === activeIndex ? 0 : -1"
+                    :aria-label="`查看《${shelfBook.name}》详情`"
+                    :title="shelfBook.name"
+                  >
+                    <BookCover :image="shelfBook.image" :title="shelfBook.name" :author="shelfBook.author" :seed="shelfBook.id" />
+                  </RouterLink>
+                </div>
                 <RouterLink
                   :to="`/books/${slide.book.id}`"
                   class="cover-glass-card book-cover-card glass-surface"
@@ -301,7 +353,7 @@ onBeforeUnmount(() => {
             >
               <div class="hero-copy-card">
                 <span class="hero-eyebrow">
-                  分类专题 · 慢慢挑一本
+                  分类专题 · 共 {{ slide.category.bookCount }} 本
                 </span>
                 <h2 class="hero-title font-display font-semibold line-clamp-2 break-words">
                   {{ slide.category.name }}
@@ -344,6 +396,31 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </article>
+        </div>
+      </div>
+
+      <!-- 底部信息带（真实内容填充流动面，不套卡）：统计 / 分类入口 / 热门词 / 试读与 AI 入口 -->
+      <div class="hero-strip">
+        <dl v-if="stats.length" class="hero-stats">
+          <div v-for="stat in stats" :key="stat.label" class="hero-stat">
+            <dd>{{ stat.value }}</dd>
+            <dt>{{ stat.label }}</dt>
+          </div>
+        </dl>
+        <nav v-if="categories.length" class="hero-cats" aria-label="分类快捷入口">
+          <button
+            v-for="cat in categories"
+            :key="cat.id"
+            type="button"
+            class="hero-cat"
+            @click.stop="emit('selectCategory', cat.id)"
+          >{{ cat.name }}<span>{{ cat.bookCount }}</span></button>
+        </nav>
+        <div class="hero-entries">
+          <RouterLink v-if="previewBook" :to="`/books/${previewBook.id}`" class="hero-entry">
+            先试读《{{ previewBook.name }}》前 10% →
+          </RouterLink>
+          <button type="button" class="hero-entry" @click.stop="openAiChat">问 AI 荐书 →</button>
         </div>
       </div>
 
@@ -392,7 +469,7 @@ onBeforeUnmount(() => {
 <style scoped>
 /* 容器：高度收紧消灭虚空带，圆角 16 与商品网格对齐 */
 .hero-section {
-  height: 380px;
+  height: 612px;
   border-radius: 28px;
   background: #141A22;
 }
@@ -450,7 +527,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   height: 100%;
-  padding: 12px 0 58px;
+  padding: 14px 0 158px;
 }
 .hero-copy-card {
   align-self: center;
@@ -729,9 +806,8 @@ onBeforeUnmount(() => {
 /* 指示点：底部居中玻璃胶囊条，当前点拉长 26x6 冷白 */
 .hero-dots {
   position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 148px;
+  right: 16px;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -774,20 +850,20 @@ onBeforeUnmount(() => {
 /* 桌面 / 平板横屏（≥768px）：左右双栏，文案卡左边缘 ≥96px 避开左箭头，书封区右留白避开右箭头 */
 @media (min-width: 768px) {
   .hero-section {
-    height: clamp(340px, 44vh, 440px);
+    height: clamp(480px, 56vh, 540px);
   }
   .hero-slide-body {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    padding: 24px 0 68px;
+    padding: 28px 0 104px;
   }
   .hero-copy-card {
     flex: 1 1 0;
     min-width: 0;
     width: auto;
-    max-width: 520px;
+    max-width: 452px;
     margin: 0 0 0 clamp(96px, 8vw, 128px);
     padding: clamp(20px, 2vw, 24px) clamp(22px, 2.6vw, 32px);
   }
@@ -812,10 +888,10 @@ onBeforeUnmount(() => {
     line-height: 20px;
   }
   .hero-meta {
-    margin-top: 6px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+    margin-top: 10px;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 14px;
     min-height: 0;
   }
   .hero-rating-row {
@@ -893,8 +969,106 @@ onBeforeUnmount(() => {
     right: 20px;
   }
   .hero-dots {
-    bottom: 16px;
+    bottom: 92px;
+    right: 28px;
   }
+}
+
+
+/* 充实层：简介/库存/书架条/底部信息带（真实内容，不套卡不堆料） */
+.hero-desc {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: rgba(226, 232, 240, 0.9);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hero-stock {
+  font-size: 12px;
+  color: rgba(203, 213, 225, 0.92);
+}
+.hero-visual { position: relative; }
+.hero-shelf {
+  position: absolute;
+  right: 62%;
+  bottom: -14px;
+  display: flex;
+  align-items: flex-end;
+}
+.hero-shelf-book {
+  display: block;
+  width: 54px;
+  margin-left: -16px;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 14px 28px -12px rgba(2, 6, 23, 0.65);
+  transform: rotate(calc((var(--si) - 1.5) * 3deg)) translateY(calc(var(--si) * 3px));
+  transition: transform 0.25s ease;
+}
+.hero-shelf-book:first-child { margin-left: 0; }
+.hero-shelf-book:hover { transform: rotate(0deg) translateY(-6px); }
+.hero-shelf-book:focus-visible { outline: 2px solid #F8FAFC; outline-offset: 2px; }
+.hero-strip {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  z-index: 25;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  padding: 14px 20px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(10, 18, 28, 0), rgba(10, 18, 28, 0.42));
+  color: #F1F5F9;
+}
+.hero-stats { display: flex; gap: 22px; margin: 0; }
+.hero-stat dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.hero-stat dt { font-size: 11px; color: rgba(203, 213, 225, 0.9); margin-top: 2px; }
+.hero-cats { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.hero-cat {
+  background: none; border: 0; padding: 4px 0; cursor: pointer;
+  font-size: 13px; color: #F1F5F9;
+  border-bottom: 1px solid rgba(255,255,255,0.35);
+}
+.hero-cat span { margin-left: 5px; font-size: 11px; color: rgba(203,213,225,0.85); font-variant-numeric: tabular-nums; }
+.hero-cat:hover { border-bottom-color: #fff; }
+.hero-hot { display: flex; align-items: center; gap: 14px; font-size: 12px; }
+.hero-hot-in-card { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.22); }
+.hero-hot-label { color: rgba(203,213,225,0.85); }
+.hero-hot-word {
+  background: none; border: 0; padding: 2px 0; cursor: pointer;
+  font-size: 12px; color: #F1F5F9;
+  text-decoration: underline; text-decoration-color: rgba(255,255,255,0.4); text-underline-offset: 4px;
+}
+.hero-entries { display: flex; gap: 20px; margin-left: auto; }
+.hero-entry {
+  background: none; border: 0; padding: 4px 0; cursor: pointer;
+  font-size: 13px; font-weight: 550; color: #fff; text-decoration: none; white-space: nowrap;
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+}
+.hero-entry:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (min-width: 768px) {
+  .hero-strip { padding: 16px 36px 18px; flex-wrap: nowrap; }
+  .hero-shelf { right: 82%; bottom: -16px; }
+  .hero-shelf-book { width: 76px; margin-left: -22px; }
+  .hero-desc { font-size: 14px; }
+}
+@media (max-width: 767px) {
+  .hero-strip { gap: 8px 18px; padding: 12px 16px 14px; }
+  .hero-stats { gap: 16px; }
+  .hero-stat dd { font-size: 18px; }
+  .hero-entries { margin-left: 0; gap: 16px; }
+  .hero-entry { font-size: 12px; max-width: 180px; }
+  .hero-shelf { right: 58%; bottom: -10px; }
 }
 
 /* reduced-motion：关闭背景推近、轨道滑动与悬浮过渡 */

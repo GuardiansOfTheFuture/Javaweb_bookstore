@@ -1775,7 +1775,7 @@ async function confirmOrdersBatch() {
           <div class="min-w-0">
             <h2 class="font-display text-xl font-semibold">数据概览</h2>
             <p class="text-xs text-muted mt-1 break-words">
-              口径：订单数含全部状态（含已取消）；营收与热销只算未取消订单；「今天」按 Asia/Shanghai 统计，库存未知不编造为 0。
+              订单数含已取消；营收与热销只算未取消订单。
             </p>
           </div>
           <button type="button" class="btn-ghost !px-4 !py-2 text-xs self-start sm:self-auto shrink-0"
@@ -1814,7 +1814,7 @@ async function confirmOrdersBatch() {
               <div class="space-y-3.5">
                 <div v-for="item in statusDistribution" :key="item.status">
                   <div class="flex items-center justify-between text-xs mb-1.5">
-                    <span class="text-ink">{{ item.label }} <span class="text-muted font-mono ml-1">{{ item.status }}</span></span>
+                    <span class="text-ink">{{ item.label }}</span>
                     <span class="text-muted shrink-0">{{ formatCount(item.count) }} 单 · {{ item.percent.toFixed(1) }}%</span>
                   </div>
                   <div class="h-2 rounded-full bg-mist/40 overflow-hidden">
@@ -1842,16 +1842,16 @@ async function confirmOrdersBatch() {
                   <div v-for="day in overview.last7Days" :key="day.date"
                     class="flex flex-col items-center min-w-0"
                     :title="`${day.date}：${formatCount(day.orderCount)} 单 · 未取消营收 ${formatCurrency(day.revenue)}`">
-                    <span class="text-[10px] sm:text-xs text-muted mb-1.5 whitespace-nowrap">{{ chartBarLabel(day[chartMetric]) }}</span>
+                    <span class="text-[11px] sm:text-xs text-muted mb-1.5 whitespace-nowrap">{{ chartBarLabel(day[chartMetric]) }}</span>
                     <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line">
                       <div class="w-full max-w-[36px] rounded-t bg-accent-muted/80 hover:bg-primary transition-all"
                         :style="{ height: `${barHeightPercent(day[chartMetric])}%` }"></div>
                     </div>
                     <span class="text-[11px] text-muted mt-2">{{ day.date.slice(5) }}</span>
-                    <span class="text-[10px] text-muted mt-0.5">{{ formatCount(day.orderCount) }} 单</span>
+                    <span class="text-[11px] text-muted mt-0.5">{{ formatCount(day.orderCount) }} 单</span>
                   </div>
                 </div>
-                <p class="text-[11px] text-muted mt-3">柱高按当前所选指标最大值归一化；悬停可查看当日订单数与未取消营收。</p>
+                
               </div>
               <div v-else class="h-40 flex flex-col items-center justify-center text-center">
                 <p class="text-sm text-muted">暂无订单数据</p>
@@ -1870,7 +1870,7 @@ async function confirmOrdersBatch() {
               <ol v-if="overview.topBooks.length" class="space-y-2.5">
                 <li v-for="(book, idx) in overview.topBooks" :key="book.bookId"
                   class="flex items-center gap-3 py-2 border-b border-line/60 last:border-0">
-                  <span class="w-6 h-6 rounded bg-mist text-secondary text-xs flex items-center justify-center shrink-0 font-mono">{{ idx + 1 }}</span>
+                  <span class="w-5 text-sm font-semibold text-muted shrink-0 tabular-nums">{{ idx + 1 }}</span>
                   <div class="flex-1 min-w-0">
                     <RouterLink :to="`/books/${book.bookId}`" class="text-sm font-medium text-ink hover:text-accent-muted truncate block">
                       {{ book.bookName }}
@@ -1891,26 +1891,26 @@ async function confirmOrdersBatch() {
               </div>
               <div class="grid grid-cols-3 gap-2 sm:gap-3">
                 <button type="button" @click="goToStockSection"
-                  class="rounded-lg border border-line p-3 text-left hover:border-accent-muted transition min-w-0">
+                  class="py-2 text-left min-w-0 group">
                   <p class="text-[11px] sm:text-xs text-muted">缺货</p>
                   <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.outOfStockCount) }}</p>
-                  <p class="text-[10px] text-muted mt-1">stock = 0</p>
+                  <p class="text-[11px] text-muted mt-1 group-hover:text-ink">去补货 →</p>
                 </button>
                 <button type="button" @click="goToStockSection"
-                  class="rounded-lg border border-line p-3 text-left hover:border-accent-muted transition min-w-0">
+                  class="py-2 text-left min-w-0 group">
                   <p class="text-[11px] sm:text-xs text-muted">低库存</p>
                   <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.lowStockCount) }}</p>
-                  <p class="text-[10px] text-muted mt-1">0 &lt; stock ≤ 5</p>
+                  <p class="text-[11px] text-muted mt-1 group-hover:text-ink">去补货 →</p>
                 </button>
                 <button type="button" @click="goToStockSection"
-                  class="rounded-lg border border-line p-3 text-left hover:border-accent-muted transition min-w-0">
+                  class="py-2 text-left min-w-0 group">
                   <p class="text-[11px] sm:text-xs text-muted">库存未知</p>
                   <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.unknownStockCount) }}</p>
-                  <p class="text-[10px] text-muted mt-1">stock = null</p>
+                  <p class="text-[11px] text-muted mt-1">未维护库存</p>
                 </button>
               </div>
               <p class="text-xs text-muted mt-4 break-words">
-                缺货与低库存图书可在「库存预警」中一键补货；库存未知不计入预警、不编造成 0，可在「图书管理」编辑补录。
+                库存未知不计入预警，可在「图书管理」补录。
               </p>
             </div>
           </div>
@@ -1923,7 +1923,7 @@ async function confirmOrdersBatch() {
           <div class="min-w-0">
             <h2 class="font-display text-xl font-semibold">零结果搜索词</h2>
             <p class="text-xs text-muted mt-1 break-words">
-              近 {{ zeroResultDays }} 天有人搜却没搜到的词（只统计结果数为 0 的搜索，同词有搜到书的次数不计入），可作补货参考。
+              有人搜却没搜到的词，可作补货参考。
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -2348,10 +2348,10 @@ async function confirmOrdersBatch() {
             </p>
           </div>
           <div class="flex flex-wrap gap-2 text-xs shrink-0">
-            <span class="rounded-full bg-camel/20 text-ink px-3 py-1">缺货 {{ stockAlerts?.outOfStockCount ?? 0 }}</span>
-            <span class="rounded-full bg-accent-muted/10 text-accent-muted px-3 py-1">低库存 {{ stockAlerts?.lowStockCount ?? 0 }}</span>
-            <span class="rounded-full bg-transparent border border-line text-muted px-3 py-1">库存未知 {{ stockAlerts?.unknownCount ?? 0 }}</span>
-            <span class="rounded-full bg-mist text-secondary px-3 py-1">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
+            <span class="text-ink font-medium">缺货 {{ stockAlerts?.outOfStockCount ?? 0 }}</span>
+            <span class="text-ink font-medium">低库存 {{ stockAlerts?.lowStockCount ?? 0 }}</span>
+            <span class="text-muted">库存未知 {{ stockAlerts?.unknownCount ?? 0 }}</span>
+            <span class="text-muted">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
           </div>
         </div>
 
@@ -2438,7 +2438,7 @@ async function confirmOrdersBatch() {
             <form v-if="editingCategoryId === c.id" class="space-y-3" @submit.prevent="saveEditedCategory">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="font-display font-semibold text-sm">编辑分类</p>
-                <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
+                <span class="text-[11px] text-muted font-mono break-all">{{ c.id }}</span>
               </div>
               <div>
                 <label class="label-text" :for="`category-edit-name-${c.id}`">分类名称 *</label>
@@ -2474,7 +2474,7 @@ async function confirmOrdersBatch() {
                   <p v-if="c.bookCount === 0" class="text-[11px] text-muted mt-1.5">当前没有图书，可安全删除或合并到其他分类。</p>
                 </div>
                 <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
-                  <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
+                  <span class="text-[11px] text-muted font-mono break-all">{{ c.id }}</span>
                   <!-- 展示顺序调整：首行禁用上移、末行禁用下移；请求中禁用全部移动按钮防重复点击 -->
                   <div class="flex items-center gap-2">
                     <button type="button"
@@ -2693,7 +2693,7 @@ async function confirmOrdersBatch() {
               <div class="flex flex-wrap items-center gap-2">
                 <p class="font-display font-semibold text-sm">{{ faq.question }}</p>
                 <span class="rounded-full px-2.5 py-0.5 text-[11px]" :class="faq.enabled ? 'bg-accent-soft text-accent-muted border border-accent-muted/30' : 'bg-transparent border border-line text-muted'">{{ faq.enabled ? '启用中' : '已停用' }}</span>
-                <span class="text-[10px] text-muted font-mono">#{{ faq.sortOrder }}</span>
+                <span class="text-[11px] text-muted font-mono">#{{ faq.sortOrder }}</span>
               </div>
               <p class="text-xs text-muted mt-2 whitespace-pre-line">{{ faq.answer }}</p>
               <p v-if="faq.keywords" class="text-[11px] text-muted mt-2">关键词：{{ faq.keywords }}</p>
@@ -2840,7 +2840,7 @@ async function confirmOrdersBatch() {
                   <div v-for="(p, idx) in kbTestResult.previews" :key="`${p.bookId}-${p.chapterNo}-${idx}`" class="border-b border-line last:border-0 pb-3 last:pb-0">
                     <div class="flex items-center justify-between gap-2">
                       <p class="text-xs font-medium text-ink truncate">《{{ p.bookName }}》</p>
-                      <span class="shrink-0 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[10px] font-medium text-preview-teal-text">来源 {{ p.source }} · 前{{ p.previewPercent }}%</span>
+                      <span class="shrink-0 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[11px] font-medium text-preview-teal-text">来源 {{ p.source }} · 前{{ p.previewPercent }}%</span>
                     </div>
                     <p class="text-xs text-ink mt-1.5">第 {{ p.chapterNo }} 章 · {{ p.chapterTitle }}</p>
                     <p v-if="p.snippet" class="text-xs text-muted mt-1 leading-relaxed">{{ p.snippet }}</p>

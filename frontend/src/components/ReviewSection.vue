@@ -175,7 +175,7 @@ async function removeMine() {
 </script>
 
 <template>
-  <section class="mt-14 sm:mt-16 animate-in" aria-labelledby="reviews-heading">
+  <section class="mt-14 sm:mt-16" aria-labelledby="reviews-heading">
     <h2 id="reviews-heading" class="text-xl font-semibold">读者评价</h2>
 
     <!-- 汇总：平均分大字 + 星级 + 真实条数（全量口径，不随星级筛选/分页变小）；无评价时不编造 0 分 -->
@@ -287,7 +287,7 @@ async function removeMine() {
 
       <template v-else>
         <ul class="mt-6 space-y-3" :aria-busy="refreshing">
-          <li v-for="r in reviews" :key="r.id" class="card-surface p-5 animate-in">
+          <li v-for="r in reviews" :key="r.id" class="card-surface p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-3">
                 <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-mist text-secondary text-xs font-medium">

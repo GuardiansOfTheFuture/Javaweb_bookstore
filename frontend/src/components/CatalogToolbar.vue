@@ -52,7 +52,7 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
 </script>
 
 <template>
-  <div class="mt-5 flex flex-col gap-3 animate-in">
+  <div class="mt-5 flex flex-col gap-3">
     <!-- 排序胶囊 + 仅看有货开关：与分类胶囊同一套 pill 风格，移动端横向滚动不溢出 -->
     <div class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
       <button
@@ -76,10 +76,10 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
     <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
       <span class="mr-1 shrink-0">价格区间</span>
       <input v-model="minDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最低价"
-        aria-label="最低价" class="input-field !w-24 !rounded-full !px-3 !py-1.5 text-xs" />
+        aria-label="最低价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs" />
       <span aria-hidden="true">—</span>
       <input v-model="maxDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最高价"
-        aria-label="最高价" class="input-field !w-24 !rounded-full !px-3 !py-1.5 text-xs" />
+        aria-label="最高价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs" />
       <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="applyPrice">应用</button>
       <button v-if="hasPrice()" class="pill text-xs !px-3 !py-1.5" @click="clearPrice">清除</button>
       <span v-if="filters.minPrice !== undefined || filters.maxPrice !== undefined" class="text-[11px]">

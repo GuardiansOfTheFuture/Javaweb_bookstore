@@ -32,7 +32,7 @@ async function searchKeyword(keyword: string) {
       v-for="item in items"
       :key="item.keyword"
       type="button"
-      class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs text-secondary transition-colors hover:border-accent-muted/50 hover:bg-mist hover:text-primary"
+      class="inline-flex max-w-full items-center gap-1 text-xs text-secondary underline decoration-line underline-offset-4 transition-colors hover:text-ink"
       :title="`搜索「${item.keyword}」`"
       @click="searchKeyword(item.keyword)"
     >

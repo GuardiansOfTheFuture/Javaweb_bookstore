@@ -215,7 +215,7 @@ watch(
     </EmptyState>
 
     <template v-else-if="items.length">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-8 animate-in">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-8">
         <div v-for="f in items" :key="f.book.id" class="space-y-2">
           <BookCard :book="f.book" />
           <div class="flex items-center justify-between gap-2 px-1">

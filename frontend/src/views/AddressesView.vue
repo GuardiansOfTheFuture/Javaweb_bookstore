@@ -250,7 +250,7 @@ watch(() => auth.token, (token) => {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto animate-in">
+  <div class="max-w-5xl mx-auto">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
       <div>
         <h1 class="text-xl font-semibold mt-1">收货地址</h1>
@@ -269,7 +269,7 @@ watch(() => auth.token, (token) => {
     </p>
 
     <!-- 新增 / 编辑表单 -->
-    <form v-if="showForm" class="card-surface p-6 sm:p-8 mb-8 space-y-5 animate-in" @submit.prevent="save">
+    <form v-if="showForm" class="card-surface p-6 sm:p-8 mb-8 space-y-5" @submit.prevent="save">
       <div>
         <h2 class="font-display text-xl font-semibold">{{ editingId ? '编辑收货地址' : '新增收货地址' }}</h2>
         <p class="text-xs text-muted mt-1">只修改本人地址，服务端以登录会话为准；带 * 为必填。</p>
@@ -374,7 +374,7 @@ watch(() => auth.token, (token) => {
       <button type="button" @click="openCreate" class="btn-primary">新增收货地址</button>
     </EmptyState>
 
-    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-in">
+    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div v-for="a in addresses" :key="a.id" class="card-surface p-5 sm:p-6 flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2 flex-wrap min-w-0">
@@ -389,7 +389,7 @@ watch(() => auth.token, (token) => {
           <p class="text-sm text-muted mt-1.5 leading-relaxed break-words">{{ fullAddress(a) }}</p>
         </div>
 
-        <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 border border-accent-muted/20 px-4 py-3 flex flex-wrap items-center gap-3 animate-in">
+        <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 border border-accent-muted/20 px-4 py-3 flex flex-wrap items-center gap-3">
           <span class="text-xs text-accent-muted flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
           <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-on-primary bg-primary rounded-md px-3 py-1.5 disabled:opacity-50">确认删除</button>
           <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent-muted">取消</button>

@@ -179,7 +179,7 @@ async function handleLogout() {
 
           <div
             v-if="suggestOpen && suggestScope === 'desktop'"
-            class="liquid-glass absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden !rounded-[24px]"
+            class="card-surface shadow-lg absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden"
           >
             <ul v-if="suggestions.length" id="desktop-suggest-list" role="listbox" class="py-1.5 max-h-80 overflow-y-auto">
               <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
@@ -201,7 +201,7 @@ async function handleLogout() {
                   </span>
                   <span class="text-right shrink-0">
                     <span class="block text-sm font-semibold text-brand-text tabular-nums">¥{{ formatPrice(item.price) }}</span>
-                    <span class="block text-[10px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
+                    <span class="block text-[11px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
                   </span>
                 </button>
               </li>
@@ -223,10 +223,10 @@ async function handleLogout() {
             <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
           </button>
 
-          <RouterLink to="/cart" class="liquid-capsule relative h-10 px-3.5 flex items-center justify-center gap-1.5 text-ink hover:text-brand-text transition shrink-0" aria-label="购物车" title="购物车">
+          <RouterLink to="/cart" class="relative h-10 px-2.5 flex items-center justify-center gap-1.5 text-ink hover:text-brand-text transition shrink-0" aria-label="购物车" title="购物车">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
             <span class="hidden xl:inline text-xs font-medium">购物车</span>
-            <span v-if="cart.totalQuantity" class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[10px] font-bold flex items-center justify-center">{{ cart.totalQuantity }}</span>
+            <span v-if="cart.totalQuantity" class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[11px] font-bold flex items-center justify-center">{{ cart.totalQuantity }}</span>
           </RouterLink>
 
           <RouterLink
@@ -238,11 +238,11 @@ async function handleLogout() {
             title="消息通知"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-            <span v-if="notifications.unreadCount > 0" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[10px] font-bold flex items-center justify-center leading-none">{{ notifications.badgeText }}</span>
+            <span v-if="notifications.unreadCount > 0" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[11px] font-bold flex items-center justify-center leading-none">{{ notifications.badgeText }}</span>
           </RouterLink>
 
           <template v-if="auth.isAuthenticated">
-            <div class="relative hidden md:block pl-2 border-l border-line">
+            <div class="relative hidden md:block pl-2">
               <button
                 type="button"
                 @click="userMenuOpen = !userMenuOpen"
@@ -260,7 +260,7 @@ async function handleLogout() {
                 <RouterLink to="/favorites" class="px-3 py-2 rounded-md text-sm hover:text-ink hover:bg-canvas transition" :class="route.path === '/favorites' ? 'text-brand-text font-medium' : 'text-muted'">我的收藏</RouterLink>
                 <RouterLink to="/notifications" class="flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm hover:text-ink hover:bg-canvas transition" :class="route.path === '/notifications' ? 'text-brand-text font-medium' : 'text-muted'">
                   <span>消息通知</span>
-                  <span v-if="notifications.unreadCount > 0" class="px-1.5 py-0.5 rounded-full bg-brand text-on-brand text-[10px] font-bold leading-none">{{ notifications.badgeText }}</span>
+                  <span v-if="notifications.unreadCount > 0" class="px-1.5 py-0.5 rounded-full bg-brand text-on-brand text-[11px] font-bold leading-none">{{ notifications.badgeText }}</span>
                 </RouterLink>
                 <RouterLink to="/addresses" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition">收货地址</RouterLink>
                 <RouterLink to="/account" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition">账号设置</RouterLink>
@@ -301,7 +301,7 @@ async function handleLogout() {
 
           <div
             v-if="suggestOpen && suggestScope === 'mobile'"
-            class="liquid-glass absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden !rounded-[24px]"
+            class="card-surface shadow-lg absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden"
           >
             <ul v-if="suggestions.length" id="mobile-suggest-list" role="listbox" class="py-1.5 max-h-72 overflow-y-auto">
               <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
@@ -323,7 +323,7 @@ async function handleLogout() {
                   </span>
                   <span class="text-right shrink-0">
                     <span class="block text-sm font-semibold text-brand-text">¥{{ formatPrice(item.price) }}</span>
-                    <span class="block text-[10px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
+                    <span class="block text-[11px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
                   </span>
                 </button>
               </li>

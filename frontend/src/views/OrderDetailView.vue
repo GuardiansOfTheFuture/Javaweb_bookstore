@@ -150,7 +150,7 @@ watch(() => route.params.id, load)
       <RouterLink to="/orders" class="btn-primary">返回订单列表</RouterLink>
     </EmptyState>
 
-    <div v-else class="print:hidden mt-8 space-y-6 animate-in">
+    <div v-else class="print:hidden mt-8 space-y-6">
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
           <h1 class="font-display text-2xl font-semibold mt-2">订单明细</h1>

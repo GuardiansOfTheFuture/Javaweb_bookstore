@@ -21,15 +21,11 @@ const hasRating = computed(() =>
 
 <template>
   <!-- 京东/淘宝式白卡：封面、两行截断标题、大号红价格、真实评分/评价数、真实库存与分类标签、可试读标签 -->
-  <article class="group bg-surface border border-line rounded-lg p-3 flex flex-col transition-colors duration-200 hover:border-brand/30">
+  <article class="group bg-surface rounded-xl p-3 flex flex-col">
     <div class="relative">
       <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)]">
         <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
       </RouterLink>
-      <span
-        v-if="hasPreview"
-        class="absolute top-2 left-2 rounded-md bg-preview-teal px-1.5 py-0.5 text-[10px] font-medium text-white shadow-sm"
-      >可试读</span>
       <FavoriteButton :book-id="book.id" class="absolute top-2 right-2" />
     </div>
 
@@ -54,7 +50,7 @@ const hasRating = computed(() =>
       </div>
 
       <!-- 分类纯文字；可试读只在封面徽标出现一次，不重复标注 -->
-      <p v-if="book.categoryName" class="mt-1 text-xs text-muted">{{ book.categoryName }}</p>
+      <p class="mt-1 text-xs text-muted"><span v-if="book.categoryName">{{ book.categoryName }}</span><span v-if="hasPreview" class="text-preview-teal-text font-medium">{{ book.categoryName ? ' · ' : '' }}可试读</span></p>
 
       <div class="mt-auto pt-2.5 space-y-2">
         <div class="flex items-baseline justify-between gap-1 flex-wrap">

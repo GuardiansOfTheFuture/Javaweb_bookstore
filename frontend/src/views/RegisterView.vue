@@ -31,14 +31,14 @@ async function submit() {
 </script>
 
 <template>
-  <div class="max-w-xl mx-auto animate-in">
-    <div class="text-center mb-8">
-      <BrandLogo variant="glass" :size="60" class="mb-5" />
-      <h1 class="text-xl font-semibold mt-1">创建账号</h1>
-      <p class="text-sm text-muted mt-2">填写基本信息，开始你的阅读清单</p>
+  <div class="max-w-xl">
+    <div class="mb-8">
+      <BrandLogo variant="glass" :size="52" />
+      <h1 class="text-xl font-semibold mt-4">创建账号</h1>
+      <p class="text-sm text-muted mt-2">填写基本信息，开始你的阅读清单。收货地址下单时还会让你确认。</p>
     </div>
 
-    <form class="card-surface p-7 sm:p-8 space-y-5" @submit.prevent="submit">
+    <form class="space-y-5" @submit.prevent="submit">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
           <label class="label-text" for="username">用户名 *</label>
@@ -71,7 +71,7 @@ async function submit() {
       <button type="submit" :disabled="auth.loading" class="btn-primary w-full !py-3">
         {{ auth.loading ? '注册中…' : '注册并登录' }}
       </button>
-      <p class="text-center text-xs text-muted">已有账号？<RouterLink to="/login" class="text-accent-muted hover:underline">去登录</RouterLink></p>
+      <p class="text-xs text-muted">已有账号？<RouterLink to="/login" class="text-accent-muted hover:underline">去登录</RouterLink></p>
     </form>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, formatPrice } from '@/api/client'
 import type { KbBookHit, KbFaqHit, KbPreviewHit } from '@/api/types'
@@ -88,6 +88,10 @@ async function ask(question?: string) {
   }
 }
 
+function onOpenAi() { if (!open.value) toggle() }
+onMounted(() => window.addEventListener('open-ai-chat', onOpenAi))
+onBeforeUnmount(() => window.removeEventListener('open-ai-chat', onOpenAi))
+
 function toggle() {
   open.value = !open.value
   if (open.value) scrollBottom()
@@ -109,7 +113,7 @@ function toggle() {
             <BrandLogo variant="plain" :size="32" class="shrink-0" />
             <div class="min-w-0">
               <h3 class="font-display font-semibold text-sm leading-tight">纸间荐书助手</h3>
-              <p class="text-[10px] tracking-wide text-muted mt-0.5 truncate">{{ headerSubtitle }}</p>
+              <p class="text-[11px] tracking-wide text-muted mt-0.5 truncate">{{ headerSubtitle }}</p>
             </div>
           </div>
           <button @click="open = false" class="text-muted hover:text-accent-muted text-lg leading-none px-1" aria-label="关闭">×</button>
@@ -150,9 +154,9 @@ function toggle() {
                     <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
                     <StockBadge :stock="b.stock" />
                   </div>
-                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-brand-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
+                  <p class="text-[11px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-brand-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
                 </div>
-                <span class="text-[10px] text-accent-muted">查看 →</span>
+                <span class="text-[11px] text-accent-muted">查看 →</span>
               </RouterLink>
               <details
                 v-for="(f, idx) in m.faqs || []"
@@ -176,7 +180,7 @@ function toggle() {
               >
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-xs font-medium text-ink truncate">《{{ p.bookName }}》</p>
-                  <span class="shrink-0 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[10px] font-medium text-preview-teal-text">免费试读前10%</span>
+                  <span class="shrink-0 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[11px] font-medium text-preview-teal-text">免费试读前10%</span>
                 </div>
                 <p class="text-[11px] text-muted mt-1 truncate">第 {{ p.chapterNo }} 章 · {{ p.chapterTitle }}</p>
                 <p v-if="p.snippet" class="text-[11px] text-muted mt-1 line-clamp-2 leading-relaxed">{{ p.snippet }}</p>
@@ -198,9 +202,9 @@ function toggle() {
                     <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
                     <StockBadge :stock="b.stock" />
                   </div>
-                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-brand-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
+                  <p class="text-[11px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-brand-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
                 </div>
-                <span class="text-[10px] text-accent-muted">查看 →</span>
+                <span class="text-[11px] text-accent-muted">查看 →</span>
               </RouterLink>
             </div>
 
@@ -215,7 +219,7 @@ function toggle() {
               >{{ q }}</button>
             </div>
 
-            <span v-if="m.mode && !m.pending" class="text-[10px] text-muted mt-1 px-1">
+            <span v-if="m.mode && !m.pending" class="text-[11px] text-muted mt-1 px-1">
               {{ modeLabel(m.mode) }}
             </span>
           </div>
@@ -228,7 +232,7 @@ function toggle() {
               :key="q"
               @click="ask(q)"
               :disabled="sending"
-              class="shrink-0 rounded-full border border-line bg-transparent px-3 py-1 text-[11px] text-muted hover:border-accent-muted/50 hover:text-accent-muted transition disabled:opacity-50"
+              class="shrink-0 text-xs text-muted underline decoration-line underline-offset-4 hover:text-ink transition disabled:opacity-50"
             >{{ q }}</button>
           </div>
         </div>
@@ -244,11 +248,10 @@ function toggle() {
 
     <button
       @click="toggle"
-      class="mt-3 flex items-center gap-2.5 rounded-md bg-primary text-on-primary border border-accent/35 px-5 py-3 shadow-glass hover:bg-primary-deep active:scale-[0.99] transition"
+      class="mt-3 flex items-center gap-2 rounded-full bg-primary text-on-primary px-5 py-3 shadow-lg hover:bg-primary-deep active:scale-[0.99] transition"
       :aria-label="open ? '关闭 AI 助手' : '打开 AI 助手'"
     >
       <span class="font-display text-sm font-semibold tracking-wide">{{ open ? '收起' : 'AI 荐书' }}</span>
-      <span class="w-1.5 h-1.5 rounded-full bg-accent"></span>
     </button>
   </div>
 </template>
