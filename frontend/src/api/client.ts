@@ -195,8 +195,19 @@ export const api = {
     request<Cart>(`/cart/items/${encodeURIComponent(bookId)}`, { method: 'DELETE' }),
   clearCart: () => request<Cart>('/cart', { method: 'DELETE' }),
 
-  /** 收藏/心愿单（全部需登录；目标用户只从后端登录会话取，不传 userId）。 */
-  favorites: () => request<Favorite[]>('/favorites'),
+  /**
+   * 收藏/心愿单（全部需登录；目标用户只从后端登录会话取，不传 userId）。
+   * favoritesPage 服务端分页（每页 12）+ q 书名/作者搜索，totalElements 为筛选后条数；
+   * favoriteIds 轻量全量 id 数组，供 store 判断全站收藏按钮状态。
+   */
+  favoritesPage: (page = 1, size = 12, q = '') => {
+    const sp = new URLSearchParams()
+    sp.set('page', String(page))
+    sp.set('size', String(size))
+    if (q.trim()) sp.set('q', q.trim())
+    return request<PageResponse<Favorite>>(`/favorites?${sp.toString()}`)
+  },
+  favoriteIds: () => request<string[]>('/favorites/ids'),
   addFavorite: (bookId: string) =>
     request<Favorite>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'POST' }),
   removeFavorite: (bookId: string) =>

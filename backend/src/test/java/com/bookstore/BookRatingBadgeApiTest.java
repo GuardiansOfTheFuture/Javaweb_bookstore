@@ -239,7 +239,7 @@ class BookRatingBadgeApiTest {
                 .andExpect(status().isOk())
                 .andReturn();
         List<JsonNode> rows = new ArrayList<>();
-        data(res).forEach(rows::add);
+        data(res).path("items").forEach(rows::add);
         assertEquals(2, rows.size());
         JsonNode rated = rows.stream().filter(r -> BOOK.equals(r.path("book").path("id").asText()))
                 .findFirst().orElseThrow();

@@ -1,6 +1,7 @@
 package com.bookstore.service;
 
 import com.bookstore.common.BusinessException;
+import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.UserFavoriteEntity;
 import com.bookstore.dto.BookDto;
@@ -12,7 +13,13 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * 与购物车失效行处理一致：后台删除图书后，读取列表时过滤掉软引用失效的收藏行并顺带清理残留，
  * 不 500、不返回幽灵书目。收藏与取消收藏均为幂等操作。
- * 收藏项内 BookDto 的 averageRating / reviewCount 与书目列表口径一致：整份列表一次
+ * 收藏项内 BookDto 的 averageRating / reviewCount 与书目列表口径一致：本页一次
  * GROUP BY 批量汇总，不逐本查评价（无 N+1）。
  */
 @Service
@@ -42,26 +49,60 @@ public class FavoriteService {
         this.clock = clock;
     }
 
-    /** 本人收藏列表，按收藏时间倒序；失效行被过滤并从库中清理。 */
-    public List<FavoriteDto> list(String userId) {
-        List<BookEntity> books = new ArrayList<>();
-        List<LocalDateTime> favoritedAt = new ArrayList<>();
-        for (UserFavoriteEntity row : favoriteRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId)) {
-            BookEntity book = bookRepository.findById(row.getBookId()).orElse(null);
+    /**
+     * 「我的收藏」服务端分页 + 关键词搜索（GET /api/favorites 新契约）：
+     * - page/size 钳制与订单一致（page≥1、size 1~50），非数字在控制器绑定阶段 400 人话；
+     * - q trim 后非空才生效：小写 + escapeLike 转义（!/%/_，与订单搜索同口径）拼 %pattern%，
+     *   按书名/作者不区分大小写模糊匹配；空=不筛选；
+     * - 筛选/排序（created_at desc, id desc）/分页全在数据库层（仓储 EXISTS JOIN 图书表），
+     *   totalElements 为筛选后条数；本页图书一次批量取回 + toDtos 一条聚合查询，无 N+1；
+     * - 读取前先清理失效行（图书已删除），失效行不进列表与 total，不返回幽灵书。
+     */
+    public PageResponse<FavoriteDto> listPage(String userId, int page, int size, String q) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        favoriteRepository.deleteStaleByUserId(userId);
+        String keyword = q == null ? "" : q.trim();
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<UserFavoriteEntity> result = favoriteRepository.findPageByUserId(userId,
+                pattern != null, pattern, PageRequest.of(safePage - 1, safeSize));
+        List<UserFavoriteEntity> rows = result.getContent();
+        Map<String, BookEntity> booksById = bookRepository
+                .findAllById(rows.stream().map(UserFavoriteEntity::getBookId).toList())
+                .stream().collect(Collectors.toMap(BookEntity::getId, Function.identity()));
+        List<BookEntity> books = new ArrayList<>(rows.size());
+        List<LocalDateTime> favoritedAt = new ArrayList<>(rows.size());
+        for (UserFavoriteEntity row : rows) {
+            BookEntity book = booksById.get(row.getBookId());
             if (book == null) {
-                favoriteRepository.delete(row);
+                // 理论上已被 EXISTS + 清理挡住；并发删书时跳过该行，不 500、不返回幽灵书。
                 continue;
             }
             books.add(book);
             favoritedAt.add(row.getCreatedAt());
         }
-        // 整份收藏列表只发一条聚合查询，保持与首页/分类/搜索卡片完全一致。
         List<BookDto> dtos = catalogService.toDtos(books);
         List<FavoriteDto> items = new ArrayList<>(dtos.size());
         for (int i = 0; i < dtos.size(); i++) {
             items.add(new FavoriteDto(dtos.get(i), favoritedAt.get(i)));
         }
-        return items;
+        return PageResponse.of(items, safePage, safeSize, result.getTotalElements());
+    }
+
+    /**
+     * 本人全部已收藏 bookId（GET /api/favorites/ids 轻量接口）：供前端 store 判断全站
+     * 收藏按钮状态，分页后第 2 页的书在首页也不会显示未收藏。只回 id 字符串数组，
+     * 不含书目详情；失效行先清理且不返回。
+     */
+    public List<String> ids(String userId) {
+        favoriteRepository.deleteStaleByUserId(userId);
+        return favoriteRepository.findBookIdsByUserId(userId);
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与 OrderService.escapeLike 同一口径，防止 %/_/! 通配注入。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /**

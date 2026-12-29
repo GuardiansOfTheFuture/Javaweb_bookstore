@@ -1,26 +1,25 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
-import type { Favorite } from '@/api/types'
 import { useAuthStore } from './auth'
 import { useToastStore } from './toast'
 
 export type FavoriteToggleResult = 'added' | 'removed' | 'error' | 'need-login'
 
 /**
- * 收藏状态单一来源：登录后从后端 GET /api/favorites 拉取，登出（或 401）清空。
+ * 收藏按钮状态单一来源：ids 集合（登录后从后端 GET /api/favorites/ids 拉取全量 id，
+ * 登出或 401 清空）。收藏列表本身走服务端分页（FavoritesView 调 favoritesPage），
+ * store 只管「这本书收藏了没 + 共几本」，分页后第 2 页的书在首页也不会显示未收藏。
  * 状态只来自落库的收藏表，刷新页面后由 App.vue 重新拉取，不依赖 localStorage 假持久化。
- * 卡片 / 详情 / 我的收藏三处都读写同一 store，状态天然一致。
  */
 export const useFavoritesStore = defineStore('favorites', () => {
-  const items = ref<Favorite[]>([])
+  const ids = ref<Set<string>>(new Set())
   const loading = ref(false)
-  const ids = computed(() => new Set(items.value.map((f) => f.book.id)))
-  const count = computed(() => items.value.length)
+  const count = computed(() => ids.value.size)
   const isFavorited = (bookId: string) => ids.value.has(bookId)
 
   function clear() {
-    items.value = []
+    ids.value = new Set()
   }
 
   async function refresh() {
@@ -30,7 +29,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
     }
     loading.value = true
     try {
-      items.value = await api.favorites()
+      ids.value = new Set(await api.favoriteIds())
     } catch {
       // 非阻塞：失败时保留已有状态，不白屏；401 由统一 unauthorized 事件清理登录态。
     } finally {
@@ -42,12 +41,8 @@ export const useFavoritesStore = defineStore('favorites', () => {
     if (!useAuthStore().isAuthenticated) return 'need-login'
     const toast = useToastStore()
     try {
-      const added = await api.addFavorite(bookId)
-      if (isFavorited(bookId)) {
-        items.value = items.value.map((f) => (f.book.id === bookId ? added : f))
-      } else {
-        items.value = [added, ...items.value]
-      }
+      await api.addFavorite(bookId)
+      ids.value = new Set(ids.value).add(bookId)
       toast.show('已加入收藏')
       return 'added'
     } catch (e) {
@@ -61,7 +56,9 @@ export const useFavoritesStore = defineStore('favorites', () => {
     const toast = useToastStore()
     try {
       await api.removeFavorite(bookId)
-      items.value = items.value.filter((f) => f.book.id !== bookId)
+      const next = new Set(ids.value)
+      next.delete(bookId)
+      ids.value = next
       toast.show('已取消收藏')
       return 'removed'
     } catch (e) {
@@ -75,5 +72,5 @@ export const useFavoritesStore = defineStore('favorites', () => {
     return isFavorited(bookId) ? remove(bookId) : add(bookId)
   }
 
-  return { items, loading, count, isFavorited, clear, refresh, add, remove, toggle }
+  return { ids, loading, count, isFavorited, clear, refresh, add, remove, toggle }
 })

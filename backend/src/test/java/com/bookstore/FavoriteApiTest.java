@@ -111,7 +111,7 @@ class FavoriteApiTest {
                 .andExpect(status().isOk())
                 .andReturn();
         List<JsonNode> rows = new ArrayList<>();
-        data(res).forEach(rows::add);
+        data(res).path("items").forEach(rows::add);
         return rows;
     }
 
@@ -176,10 +176,11 @@ class FavoriteApiTest {
         // GET /api/favorites 两本都在，且 stock 为真实值（不是写死的假数据）。
         MvcResult res = mvc.perform(get("/api/favorites").header("Authorization", demo))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.totalElements").value(2))
                 .andReturn();
         List<JsonNode> rows = new ArrayList<>();
-        data(res).forEach(rows::add);
+        data(res).path("items").forEach(rows::add);
         assertEquals(12, item(rows, "demo-book-01").path("book").path("stock").asInt());
         assertEquals(0, item(rows, "demo-book-06").path("book").path("stock").asInt());
 
