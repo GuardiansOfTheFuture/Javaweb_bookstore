@@ -46,6 +46,9 @@ bookstore:
   # 业务时间时区（IANA 名称）：落库 LocalDateTime 与接口裸时间统一按此时区墙钟，默认上海时间；非法值启动即报错
   time-zone: ${BOOKSTORE_TIME_ZONE:Asia/Shanghai}
   cors-origins: ${BOOKSTORE_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  # 是否信任 X-Forwarded-For 解析客户端 IP（AI 限流用）：仅部署在可信反向代理
+  # 之后才开启；默认 false 只认 remoteAddr，防伪造该头绕过单 IP 限流
+  trust-proxy-headers: ${BOOKSTORE_TRUST_PROXY_HEADERS:false}
   auth:
     token-ttl-hours: ${BOOKSTORE_AUTH_TTL_HOURS:12}
     # 登录失败限流：同一用户名连续失败达到阈值后锁定一段时间，状态落库 login_attempt
@@ -64,3 +67,7 @@ bookstore:
     embedding-model: ${BOOKSTORE_AI_EMBEDDING_MODEL:databricks-qwen3-embedding-0-6b}
     embedding-enabled: ${BOOKSTORE_AI_EMBEDDING_ENABLED:true}
     timeout-seconds: ${BOOKSTORE_AI_TIMEOUT:30}
+    # AI 对话限流（公开接口防刷额度）：60 秒滑动窗口，单 IP 与全局双层上限；
+    # 超限 429 人话提示且不调用大模型。≤0 钳制为 1，想放宽调大、没有关闭档
+    rate-limit-per-minute: ${BOOKSTORE_AI_RATE_LIMIT_PER_MINUTE:20}
+    rate-limit-global-per-minute: ${BOOKSTORE_AI_RATE_LIMIT_GLOBAL_PER_MINUTE:120}

@@ -223,6 +223,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_AI_FALLBACK_MODEL` | `databricks-qwen3-next-80b-a3b-instruct` | 主模型失败/空答自动降级的备选模型（千问 3 Next），再失败回知识库兜底 |
 | `BOOKSTORE_AI_EMBEDDING_MODEL` / `BOOKSTORE_AI_EMBEDDING_ENABLED` | `databricks-qwen3-embedding-0-6b` / `true` | 千问 3 Embedding 语义召回补充（关键词命中排前、余弦阈值 0.35、向量按内容哈希缓存）；无 Token 时自动关闭 |
 | `BOOKSTORE_AI_TIMEOUT` | `30` | 模型/Embedding 请求超时秒数 |
+| `BOOKSTORE_AI_RATE_LIMIT_PER_MINUTE` / `BOOKSTORE_AI_RATE_LIMIT_GLOBAL_PER_MINUTE` | `20` / `120` | AI 对话限流（公开接口防刷额度）：60 秒滑动窗口单 IP 与全局双层上限，超限 429「提问太频繁了，请约 N 秒后再试」且不调用大模型；≤0 钳制为 1，想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数 |
+| `BOOKSTORE_TRUST_PROXY_HEADERS` | `false` | 是否信任 `X-Forwarded-For` 解析客户端 IP（AI 限流用）；仅部署在可信反向代理之后才开启，默认只认 remoteAddr 防伪造绕过 |
 | `BOOKSTORE_IMAGES_DIR` | `../BookStore/WebRoot/images` | 封面上传/读取目录；演示封面同时打包在 `backend/src/main/resources/covers/`，目录缺失时 `/api/images` 自动回退打包封面，不依赖启动目录。封面来源见 `docs/cover-sources.md` |
 | `BOOKSTORE_FRONTEND_DIR` | `../frontend/dist` | 生产静态 SPA 目录 |
 | `BOOKSTORE_SPA_ENABLED` | `true` | 是否启用 SPA history 回退 |
