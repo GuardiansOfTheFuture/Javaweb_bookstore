@@ -40,7 +40,19 @@ const orderTabs: { key: OrderFilter; label: string }[] = [
 const auth = useAuthStore()
 const toast = useToastStore()
 const tab = ref<Tab>('books')
+const ADMIN_BOOK_PAGE_SIZE = 20
+/** books 只保存当前页数据，不再承担全量书目缓存职责 */
 const books = ref<Book[]>([])
+const booksLoading = ref(false)
+const bookPage = ref(1)
+const bookTotalElements = ref(0)
+const bookTotalPages = ref(0)
+const bookCategoryId = ref('')
+/** 关键词输入草稿：仅回车/搜索按钮/切换其它筛选时提交，不逐字发请求 */
+const bookKeywordInput = ref('')
+const bookAppliedKeyword = ref('')
+const bookLowStockOnly = ref(false)
+let bookListSeq = 0
 const categories = ref<Category[]>([])
 const deletingCategoryId = ref<string | null>(null)
 const editingCategoryId = ref<string | null>(null)
@@ -192,18 +204,17 @@ function fail(e: unknown, fallback: string) {
 }
 
 async function loadAll() {
-  // 并行拉概览与零结果词报表；两者内部均已自行 catch，不会 reject 拖垮下面的主数据 Promise.all。
+  // 图书列表走独立分页/筛选加载（保留当前页与已生效筛选，内部自 catch）；概览与零结果词亦自 catch。
   const overviewPromise = loadOverview()
   const zeroResultPromise = loadZeroResultKeywords()
+  const booksPromise = loadBooks()
   try {
-    const [b, c, o, f, s] = await Promise.all([
-      api.adminBooks(1, 100),
+    const [c, o, f, s] = await Promise.all([
       api.adminCategories(),
       api.adminOrders(),
       api.adminFaqs(),
       api.lowStockAlerts(),
     ])
-    books.value = b.items
     categories.value = c
     orders.value = o
     faqs.value = f
@@ -215,9 +226,78 @@ async function loadAll() {
   } catch (e) {
     fail(e, '后台数据加载失败')
   }
+  await booksPromise
   await overviewPromise
   await zeroResultPromise
 }
+
+async function loadBooks(targetPage: number = bookPage.value) {
+  const seq = ++bookListSeq
+  booksLoading.value = true
+  try {
+    const res = await api.adminBooks(
+      targetPage,
+      ADMIN_BOOK_PAGE_SIZE,
+      bookCategoryId.value,
+      bookAppliedKeyword.value,
+      bookLowStockOnly.value,
+    )
+    if (seq !== bookListSeq) return
+    books.value = res.items
+    bookPage.value = res.page
+    bookTotalElements.value = res.totalElements
+    bookTotalPages.value = res.totalPages
+  } catch (e) {
+    // 失败 toast 后端人话 message，不清空 books / 页码 / 分页计数，旧列表与旧页码原样保留不白屏。
+    if (seq !== bookListSeq) return
+    fail(e, '图书列表加载失败，请稍后重试')
+  } finally {
+    if (seq === bookListSeq) booksLoading.value = false
+  }
+}
+
+function applyBookSearch() {
+  if (booksLoading.value) return
+  bookAppliedKeyword.value = bookKeywordInput.value.trim()
+  void loadBooks(1)
+}
+
+function onBookCategoryChange(event: Event) {
+  if (booksLoading.value) return
+  bookCategoryId.value = (event.target as HTMLSelectElement).value
+  bookAppliedKeyword.value = bookKeywordInput.value.trim()
+  void loadBooks(1)
+}
+
+function onBookLowStockChange(event: Event) {
+  if (booksLoading.value) return
+  bookLowStockOnly.value = (event.target as HTMLInputElement).checked
+  bookAppliedKeyword.value = bookKeywordInput.value.trim()
+  void loadBooks(1)
+}
+
+function changeBookPage(delta: number) {
+  if (booksLoading.value) return
+  const next = bookPage.value + delta
+  const maxPage = Math.max(1, bookTotalPages.value)
+  if (next < 1 || next > maxPage || next === bookPage.value) return
+  void loadBooks(next)
+}
+
+const bookEmptyState = computed(() => {
+  const keywordOrLow = Boolean(bookAppliedKeyword.value) || bookLowStockOnly.value
+  if (bookCategoryId.value && !keywordOrLow) {
+    const name = categories.value.find(c => c.id === bookCategoryId.value)?.name
+    return {
+      title: '该分类暂无图书',
+      hint: name ? `分类「${name}」下还没有图书，可切换「全部」查看其它分类。` : '可切换「全部」查看其它分类。',
+    }
+  }
+  if (bookCategoryId.value || keywordOrLow) {
+    return { title: '没有符合条件的图书', hint: '可更换关键词、切换分类或关闭「仅看低库存」后再试。' }
+  }
+  return { title: '书库暂无图书', hint: '可在左侧「添加新书」表单录入第一本图书。' }
+})
 
 // 初始批量数据每个组件实例只自动加载一次，防 watch / ensureSession 重复触发重复请求。
 let initialLoadStarted = false
@@ -355,13 +435,28 @@ async function runCoverCheck() {
   }
 }
 
-function editIssueBook(item: CoverIssue) {
-  const book = books.value.find(b => b.id === item.bookId)
-  if (!book) {
-    toast.show(`未找到《${item.bookName}》对应的已加载图书，可能已被删除，请刷新页面后重试`, 'error')
+const editingIssueBookId = ref<string | null>(null)
+
+/**
+ * 封面检查覆盖全库图书：优先用当前页 books 直接载入；不在当前页时调用既有单本详情接口
+ * 取回完整 Book 再进编辑表单，绝不为此把列表 size 拉回 100 绕过分页。
+ */
+async function editIssueBook(item: CoverIssue) {
+  const local = books.value.find(b => b.id === item.bookId)
+  if (local) {
+    editBook(local)
     return
   }
-  editBook(book)
+  if (editingIssueBookId.value) return
+  editingIssueBookId.value = item.bookId
+  try {
+    const book = await api.book(item.bookId)
+    editBook(book)
+  } catch (e) {
+    fail(e, `《${item.bookName}》加载失败，可能已被删除，请稍后重试`)
+  } finally {
+    editingIssueBookId.value = null
+  }
 }
 
 async function saveBook() {
@@ -403,6 +498,8 @@ async function removeBook(id: string) {
   try {
     await api.deleteBook(id)
     toast.show('图书已删除')
+    // 删掉当前页最后一本且不在第 1 页时回退一页，避免停在空页。
+    if (books.value.length === 1 && bookPage.value > 1) bookPage.value -= 1
     await loadAll()
   } catch (e) {
     fail(e, '删除失败')
@@ -1263,8 +1360,10 @@ async function confirmOrdersBatch() {
                     当前 image：{{ item.image && item.image.trim() ? item.image : '（空）' }}
                   </p>
                 </div>
-                <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs shrink-0 self-start sm:self-center"
-                  @click="editIssueBook(item)">编辑补图</button>
+                <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs shrink-0 self-start sm:self-center disabled:opacity-60"
+                  :disabled="editingIssueBookId === item.bookId" @click="editIssueBook(item)">
+                  {{ editingIssueBookId === item.bookId ? '加载中…' : '编辑补图' }}
+                </button>
               </li>
             </ul>
           </div>
@@ -1347,22 +1446,80 @@ async function confirmOrdersBatch() {
             </div>
           </section>
 
-          <div v-for="book in books" :key="book.id" class="card-surface p-4 flex items-center gap-4">
-            <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
-              <img v-if="coverUrl(book.image)" :src="coverUrl(book.image)" :alt="book.name" class="w-full h-full object-cover" />
-              <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted text-sm">书</div>
+          <!-- 图书列表筛选：分类/低库存切换自动回第 1 页；关键词回车或按钮触发；沿用墨石冷灰控件 -->
+          <section class="card-surface p-5 min-w-0" aria-label="图书列表筛选">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-display text-base font-semibold">图书列表</h2>
+              <span class="text-xs text-muted">每页 {{ ADMIN_BOOK_PAGE_SIZE }} 本</span>
             </div>
-            <div class="flex-1 min-w-0">
-              <p class="font-display font-semibold text-sm truncate">{{ book.name }}</p>
-              <div class="flex flex-wrap items-center gap-2 mt-1">
-                <p class="text-xs text-muted truncate">{{ book.author }} · {{ book.categoryName || '未分类' }}</p>
-                <StockBadge :stock="book.stock" />
+            <form class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3" @submit.prevent="applyBookSearch">
+              <div class="min-w-0">
+                <label for="admin-book-category" class="label-text">分类</label>
+                <select id="admin-book-category" :value="bookCategoryId" class="input-field w-full"
+                  :disabled="booksLoading" @change="onBookCategoryChange">
+                  <option value="">全部</option>
+                  <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}（{{ c.bookCount }} 本）</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label for="admin-book-q" class="label-text">关键词（书名 / 作者 / 简介）</label>
+                <div class="flex gap-2">
+                  <input id="admin-book-q" v-model="bookKeywordInput" type="text" class="input-field flex-1 min-w-0"
+                    :disabled="booksLoading" placeholder="回车或点「搜索」查询" />
+                  <button type="submit" class="btn-primary !px-4 !py-2 text-xs shrink-0 disabled:opacity-60"
+                    :disabled="booksLoading">{{ booksLoading ? '加载中…' : '搜索' }}</button>
+                </div>
+              </div>
+            </form>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <label class="flex items-center gap-2 text-xs text-ink cursor-pointer">
+                <input :checked="bookLowStockOnly" type="checkbox" class="accent-primary h-4 w-4"
+                  :disabled="booksLoading" @change="onBookLowStockChange" />
+                <span>仅看低库存（≤5）</span>
+              </label>
+              <span class="text-[11px] text-muted">库存未知不计入低库存</span>
+            </div>
+          </section>
+
+          <div v-if="books.length" class="space-y-3" :aria-busy="booksLoading">
+            <div v-for="book in books" :key="book.id" class="card-surface p-4 flex items-center gap-4">
+              <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
+                <img v-if="coverUrl(book.image)" :src="coverUrl(book.image)" :alt="book.name" class="w-full h-full object-cover" />
+                <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted text-sm">书</div>
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="font-display font-semibold text-sm truncate">{{ book.name }}</p>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                  <p class="text-xs text-muted truncate">{{ book.author }} · {{ book.categoryName || '未分类' }}</p>
+                  <StockBadge :stock="book.stock" />
+                </div>
+              </div>
+              <span class="font-display text-ink font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
+              <div class="flex gap-2">
+                <button @click="editBook(book)" class="text-xs text-muted hover:text-accent-muted">编辑</button>
+                <button @click="removeBook(book.id)" class="text-xs text-muted hover:text-accent-muted">删除</button>
               </div>
             </div>
-            <span class="font-display text-ink font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
+          </div>
+          <div v-else-if="booksLoading" class="card-surface px-6 py-12 text-center text-sm text-muted" aria-busy="true">
+            正在加载图书列表…
+          </div>
+          <div v-else class="card-surface px-6 py-12 text-center" aria-live="polite">
+            <h3 class="font-display text-base font-semibold text-ink">{{ bookEmptyState.title }}</h3>
+            <p class="text-xs text-muted mt-2 break-words">{{ bookEmptyState.hint }}</p>
+          </div>
+
+          <!-- 分页栏：复用操作审计上一页/下一页 + 页码/总本数样式，加载中禁用防重复请求 -->
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+            <p class="text-xs text-muted">
+              第 {{ bookPage }} / {{ Math.max(1, bookTotalPages) }} 页 · 共 {{ bookTotalElements }} 本
+            </p>
             <div class="flex gap-2">
-              <button @click="editBook(book)" class="text-xs text-muted hover:text-accent-muted">编辑</button>
-              <button @click="removeBook(book.id)" class="text-xs text-muted hover:text-accent-muted">删除</button>
+              <button type="button" class="btn-ghost !px-4 !py-2 text-xs disabled:opacity-60"
+                :disabled="booksLoading || bookPage <= 1" @click="changeBookPage(-1)">上一页</button>
+              <button type="button" class="btn-ghost !px-4 !py-2 text-xs disabled:opacity-60"
+                :disabled="booksLoading || bookTotalPages === 0 || bookPage >= bookTotalPages"
+                @click="changeBookPage(1)">下一页</button>
             </div>
           </div>
         </div>

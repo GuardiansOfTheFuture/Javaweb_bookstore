@@ -174,11 +174,19 @@ public class AdminController {
         return ApiResponse.ok("分类已合并", result);
     }
 
+    /**
+     * 后台图书真分页列表：page 默认 1（<1 钳到 1）、size 默认 20（沿用 listBooks 的 1~50 钳制）；
+     * categoryId/q/lowStock 均可选，categoryId 不存在 404「分类不存在」，lowStock=true 只留 stock 非 null 且 ≤5。
+     * 类级 @RequireAdmin 鉴权不变，只读查询不写审计。
+     */
     @GetMapping("/books")
     public ApiResponse<PageResponse<BookDto>> listBooks(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(catalogService.listBooks(page, size, null, null));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String categoryId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false, defaultValue = "false") boolean lowStock) {
+        return ApiResponse.ok(catalogService.listAdminBooks(page, size, categoryId, q, lowStock));
     }
 
     @PostMapping("/books")

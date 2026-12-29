@@ -52,6 +52,10 @@ public class BookSearchCustomImpl implements BookSearchCustom {
             // NULL（未知）与 0（缺货）都不满足 >0，口径与库存徽标一致。
             where.append(" and b.stock > 0");
         }
+        if (query.lowStockOnly()) {
+            // 低库存：库存未知（NULL）明确排除，只留非 null 且 <= 命名常量的库存。
+            where.append(" and b.stock is not null and b.stock <= :lowStockThreshold");
+        }
         if (query.minPrice() != null) {
             where.append(" and b.price >= :minPrice");
         }
@@ -87,6 +91,9 @@ public class BookSearchCustomImpl implements BookSearchCustom {
         }
         if (query.maxPrice() != null) {
             sql.setParameter("maxPrice", query.maxPrice());
+        }
+        if (query.lowStockOnly()) {
+            sql.setParameter("lowStockThreshold", BookQuery.LOW_STOCK_THRESHOLD);
         }
     }
 

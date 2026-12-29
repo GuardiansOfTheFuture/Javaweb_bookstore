@@ -255,8 +255,19 @@ export const api = {
     request<ZeroResultKeyword[]>(days === undefined
       ? '/admin/search-zero-results'
       : `/admin/search-zero-results?days=${encodeURIComponent(String(days))}`),
-  adminBooks: (page = 1, size = 20) =>
-    request<PageResponse<Book>>(`/admin/books?page=${page}&size=${size}`),
+  /** 后台图书真分页列表：categoryId/q 空白不拼，lowStock 仅 true 时拼 lowStock=true。 */
+  adminBooks: (page = 1, size = 20, categoryId?: string, q?: string, lowStock?: boolean) => {
+    const sp = new URLSearchParams()
+    if (page) sp.set('page', String(page))
+    if (size) sp.set('size', String(size))
+    const cid = categoryId?.trim()
+    const keyword = q?.trim()
+    if (cid) sp.set('categoryId', cid)
+    if (keyword) sp.set('q', keyword)
+    if (lowStock) sp.set('lowStock', 'true')
+    const query = sp.toString()
+    return request<PageResponse<Book>>(`/admin/books${query ? `?${query}` : ''}`)
+  },
   adminCategories: () => request<Category[]>('/admin/categories'),
   createCategory: (name: string, description: string) =>
     request<Category>('/admin/categories', { method: 'POST', ...jsonBody({ name, description }) }),

@@ -60,6 +60,26 @@ public class CatalogService {
                 safePage, safeSize, result.getTotalElements());
     }
 
+    /**
+     * 后台图书列表真分页 + 筛选：
+     * 1) categoryId 非空白时先 trim 并查库校验，不存在抛 404「分类不存在」（与导出接口一致），空白/不传 = 全部；
+     * 2) 复用 BookQuery.defaults + bookRepository.search（同一套 LIKE/转义/书名升序 SQL），
+     *    lowStock=true 时追加 stock 非 null 且 <= LOW_STOCK_THRESHOLD 的数据库条件；
+     * 3) 直接复用 listBooks(page, size, query) 的既有分页钳制（page≥1、size 1~50）与批量评分回填，不记审计。
+     */
+    public PageResponse<BookDto> listAdminBooks(int page, int size, String categoryId,
+                                                String q, boolean lowStock) {
+        String normalizedCategoryId = null;
+        if (categoryId != null && !categoryId.isBlank()) {
+            CategoryEntity category = categoryRepository.findById(categoryId.trim())
+                    .orElseThrow(() -> BusinessException.notFound("分类不存在"));
+            normalizedCategoryId = category.getId();
+        }
+        String keyword = q == null ? null : q.trim();
+        BookQuery query = BookQuery.defaults(normalizedCategoryId, keyword).withLowStock(lowStock);
+        return listBooks(page, size, query);
+    }
+
     /** 后台图书导出结果：截断前的候选 DTO 列表（最多 maxRows 行）与已校验分类名（全部分类时为 null）。 */
     public record BookExportResult(List<BookDto> books, String categoryName) {}
 
