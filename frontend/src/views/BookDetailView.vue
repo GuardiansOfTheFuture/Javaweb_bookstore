@@ -9,6 +9,7 @@ import FavoriteButton from '@/components/FavoriteButton.vue'
 import PreviewDrawer from '@/components/PreviewDrawer.vue'
 import RatingBadge from '@/components/RatingBadge.vue'
 import ReviewSection from '@/components/ReviewSection.vue'
+import StockAlertButton from '@/components/StockAlertButton.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useToastStore } from '@/stores/toast'
 import { useCartStore } from '@/stores/cart'
@@ -347,8 +348,13 @@ function scrollToTab(key: typeof activeTab.value) {
               <button type="button" class="btn-primary flex-1 sm:flex-none sm:min-w-[124px]" :disabled="outOfStock" @click="addToCart(true)">
                 {{ outOfStock ? '暂时缺货' : '立即购买' }}
               </button>
+              <StockAlertButton :key="book.id" :book-id="book.id" :stock="book.stock" @refresh="load" />
               <FavoriteButton :book-id="book.id" variant="label" />
             </div>
+
+            <p v-if="outOfStock" class="mt-3 text-xs text-muted leading-relaxed">
+              当前缺货，可点击「到货提醒我」订阅；后台补货后会在「消息通知」中提醒你（站内提醒，不发送短信）。
+            </p>
 
             <!-- 服务说明：只写真实已上线功能 -->
             <div class="mt-6 pt-4 border-t border-line grid grid-cols-1 sm:grid-cols-2 gap-3">

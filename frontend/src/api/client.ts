@@ -37,6 +37,8 @@ import type {
   RegisterPayload,
   ReviewPayload,
   StockAlert,
+  StockAlertStatus,
+  StockAlertSubscription,
   User,
   ZeroResultKeyword,
 } from './types'
@@ -195,6 +197,15 @@ export const api = {
     request<Favorite>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'POST' }),
   removeFavorite: (bookId: string) =>
     request<void>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'DELETE' }),
+
+  /** 缺货到货提醒订阅：查询公开（匿名 subscribed=false），订阅/取消/我的列表需登录（userId 只由后端会话决定）。 */
+  stockAlertStatus: (bookId: string) =>
+    request<StockAlertStatus>(`/books/${encodeURIComponent(bookId)}/stock-alert`),
+  subscribeStockAlert: (bookId: string) =>
+    request<StockAlertSubscription>(`/books/${encodeURIComponent(bookId)}/stock-alert`, { method: 'POST' }),
+  unsubscribeStockAlert: (bookId: string) =>
+    request<StockAlertStatus>(`/books/${encodeURIComponent(bookId)}/stock-alert`, { method: 'DELETE' }),
+  stockAlertSubscriptions: () => request<StockAlertSubscription[]>('/profile/stock-alerts'),
 
   /** 读者评价：列表公开，发表/修改与删除本人评价需登录（目标用户只从后端会话取）。 */
   reviews: (bookId: string) =>

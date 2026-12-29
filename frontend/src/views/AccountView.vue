@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { api } from '@/api/client'
-import type { ProfilePayload, User } from '@/api/types'
+import { api, formatDateTime, parseBookstoreDate } from '@/api/client'
+import type { ProfilePayload, StockAlertSubscription, User } from '@/api/types'
+import BookCover from '@/components/BookCover.vue'
+import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
@@ -21,6 +23,42 @@ const passwordForm = ref({ currentPassword: '', newPassword: '', confirmPassword
 const passwordError = ref('')
 const passwordSuccess = ref('')
 const changingPassword = ref(false)
+
+const alertsLoading = ref(true)
+const stockAlerts = ref<StockAlertSubscription[]>([])
+const alertsError = ref('')
+const removingBookId = ref<string | null>(null)
+
+async function loadStockAlerts() {
+  alertsLoading.value = true
+  alertsError.value = ''
+  try {
+    stockAlerts.value = await api.stockAlertSubscriptions()
+  } catch (e) {
+    alertsError.value = e instanceof Error ? e.message : '到货提醒加载失败，请稍后重试'
+    stockAlerts.value = []
+  } finally {
+    alertsLoading.value = false
+  }
+}
+
+async function cancelStockAlert(item: StockAlertSubscription) {
+  if (removingBookId.value) return
+  removingBookId.value = item.bookId
+  try {
+    await api.unsubscribeStockAlert(item.bookId)
+    stockAlerts.value = stockAlerts.value.filter(row => row.bookId !== item.bookId)
+    toast.show('已取消到货提醒')
+  } catch (e) {
+    toast.show(e instanceof Error ? e.message : '取消到货提醒失败，请稍后重试', 'error')
+  } finally {
+    removingBookId.value = null
+  }
+}
+
+function formatAlertTime(value: string | null | undefined): string {
+  return parseBookstoreDate(value) ? formatDateTime(value) : ''
+}
 
 async function load() {
   loading.value = true
@@ -97,12 +135,17 @@ async function changePassword() {
 onMounted(async () => {
   // 先等会话恢复完成再决定是否拉取资料，避免刷新时带着过期 token 请求后闪错误条。
   await auth.ensureSession()
-  if (auth.isAuthenticated) await load()
+  if (auth.isAuthenticated) await Promise.all([load(), loadStockAlerts()])
 })
 
-// 会话过期或 401 被清除时回到登录页，并带上返回地址。
+// 会话过期或 401 被清除时回到登录页，并带上返回地址；重新登录/换号后重拉到货提醒。
 watch(() => auth.token, (token) => {
-  if (!token) router.replace({ name: 'login', query: { redirect: '/account' } })
+  if (!token) {
+    stockAlerts.value = []
+    router.replace({ name: 'login', query: { redirect: '/account' } })
+  } else {
+    void loadStockAlerts()
+  }
 })
 </script>
 
@@ -192,5 +235,62 @@ watch(() => auth.token, (token) => {
         </div>
       </form>
     </div>
+
+    <!-- 到货提醒：与资料/密码卡同一 card-surface 体系，全宽置于下方 -->
+    <section v-if="!loading && auth.isAuthenticated" class="card-surface p-6 sm:p-8 mt-6">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl font-semibold">到货提醒</h2>
+          <p class="text-xs text-muted mt-1">订阅的缺货图书补货后会在这里更新为「已通知」，并在「消息通知」中留下到货提醒。</p>
+        </div>
+        <span v-if="!alertsLoading && !alertsError" class="text-xs text-muted">共 {{ stockAlerts.length }} 本</span>
+      </div>
+
+      <div v-if="alertsLoading" class="mt-5 space-y-3">
+        <div v-for="n in 2" :key="n" class="skeleton h-20 rounded-xl"></div>
+      </div>
+
+      <div v-else-if="alertsError" class="mt-5 rounded-xl bg-canvas px-5 py-6 text-center">
+        <p class="text-sm text-muted">{{ alertsError }}</p>
+        <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadStockAlerts">重新加载</button>
+      </div>
+
+      <div v-else-if="!stockAlerts.length" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+        <p class="text-sm font-medium text-ink">还没有订阅任何到货提醒</p>
+        <p class="text-xs text-muted mt-2 leading-relaxed">遇到暂时缺货的书，在图书详情页购买区点「到货提醒我」，补货后就能在这里和消息通知里看到。</p>
+        <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>
+      </div>
+
+      <ul v-else class="mt-5 divide-y divide-line border border-line rounded-xl overflow-hidden">
+        <li v-for="item in stockAlerts" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 p-3.5 sm:p-4 bg-surface">
+          <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block">
+            <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
+          </RouterLink>
+          <div class="flex-1 min-w-0 basis-48">
+            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-jd-red-text transition line-clamp-2 break-words">
+              {{ item.bookName }}
+            </RouterLink>
+            <div class="mt-1.5 flex flex-wrap items-center gap-2">
+              <StockBadge :stock="item.stock" />
+              <span
+                class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                :class="item.notified ? 'bg-jd-red-soft text-jd-red-text border-jd-red/25' : 'bg-mist text-muted border-line'"
+              >{{ item.notified ? '已通知' : '等待中' }}</span>
+            </div>
+            <p class="text-[11px] text-muted mt-1.5 leading-relaxed">
+              订阅于 {{ formatAlertTime(item.createdAt) || item.createdAt }}
+              <template v-if="item.notifiedAt && formatAlertTime(item.notifiedAt)"> · 通知于 {{ formatAlertTime(item.notifiedAt) }}</template>
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn-wine-line shrink-0 ml-auto"
+            :disabled="removingBookId === item.bookId"
+            :aria-label="`取消《${item.bookName}》的到货提醒`"
+            @click="cancelStockAlert(item)"
+          >{{ removingBookId === item.bookId ? '取消中…' : '取消提醒' }}</button>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>

@@ -21,6 +21,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class AdminService {
+    private static final Logger log = LoggerFactory.getLogger(AdminService.class);
     private static final Set<String> ALLOWED_UPLOAD_EXT =
             Set.of("png", "jpg", "jpeg", "webp", "gif");
     /** 封面检查允许的扩展名：在 uploadCover 基础上多 svg（与 ImageController 支持范围一致）。 */
@@ -47,16 +51,28 @@ public class AdminService {
     private final Path imagesDir;
     /** 默认低库存预警阈值（bookstore.low-stock-threshold，默认 5），可由查询参数临时覆盖。 */
     private final int defaultLowStockThreshold;
+    /** 到货提醒触发器（可选：旧 5 参构造传 null 时静默跳过，兼容纯 Mockito 直接 new 的旧单测）。 */
+    private final StockAlertSubscriptionService stockAlertSubscriptionService;
 
+    /** 保留 5 参构造兼容既有直接 new 的单元测试；Spring 容器走下方 6 参 @Autowired 构造器。 */
+    public AdminService(BookRepository bookRepository, CategoryRepository categoryRepository,
+                        CatalogService catalogService,
+                        String imagesDir, int lowStockThreshold) {
+        this(bookRepository, categoryRepository, catalogService, imagesDir, lowStockThreshold, null);
+    }
+
+    @Autowired
     public AdminService(BookRepository bookRepository, CategoryRepository categoryRepository,
                         CatalogService catalogService,
                         @Value("${bookstore.images-dir:../BookStore/WebRoot/images}") String imagesDir,
-                        @Value("${bookstore.low-stock-threshold:5}") int lowStockThreshold) {
+                        @Value("${bookstore.low-stock-threshold:5}") int lowStockThreshold,
+                        StockAlertSubscriptionService stockAlertSubscriptionService) {
         this.bookRepository = bookRepository;
         this.categoryRepository = categoryRepository;
         this.catalogService = catalogService;
         this.imagesDir = Paths.get(imagesDir).toAbsolutePath().normalize();
         this.defaultLowStockThreshold = Math.max(0, lowStockThreshold);
+        this.stockAlertSubscriptionService = stockAlertSubscriptionService;
     }
 
     @Transactional
@@ -74,11 +90,16 @@ public class AdminService {
     public BookDto updateBook(String id, BookRequest request) {
         BookEntity book = bookRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("图书不存在"));
+        Integer oldStock = book.getStock();
         CategoryEntity category = requireCategory(request.categoryId());
         ensureUniqueName(request.name().trim(), id);
         apply(book, request, category);
+        BookEntity saved = bookRepository.save(book);
+        // 库存 0（<=0/未知）→ >0 到货触发：放在本事务所有图书字段写入之后、最终 DTO 组装之前，
+        // 通知写入用 REQUIRES_NEW 独立事务隔离且失败只 warn，绝不回滚本次库存更新。
+        notifyStockArrived(saved, oldStock);
         // 与书目列表/详情共用同一汇总口径（真实评价汇总，不编造）。
-        return catalogService.toDto(bookRepository.save(book));
+        return catalogService.toDto(saved);
     }
 
     @Transactional
@@ -117,6 +138,7 @@ public class AdminService {
         if (quantity == null || quantity < 1 || quantity > MAX_RESTOCK_QUANTITY) {
             throw BusinessException.badRequest("补货数量必须是 1 到 9999 之间的整数，请重新输入");
         }
+        Integer oldStock = bookRepository.findById(id).map(BookEntity::getStock).orElse(null);
         int updated = bookRepository.increaseStockIfKnown(id, quantity);
         if (updated == 0) {
             BookEntity existing = bookRepository.findById(id).orElse(null);
@@ -128,7 +150,19 @@ public class AdminService {
         }
         BookEntity book = bookRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("图书不存在"));
+        notifyStockArrived(book, oldStock);
         return catalogService.toDto(book);
+    }
+
+    /** 到货提醒触发兜底：任何意外异常只打 warn，绝不把后台库存编辑/补货事务标成回滚。 */
+    private void notifyStockArrived(BookEntity book, Integer oldStock) {
+        if (stockAlertSubscriptionService == null) return;
+        try {
+            stockAlertSubscriptionService.notifyStockArrivedOnRestock(book, oldStock);
+        } catch (Exception e) {
+            log.warn("到货提醒触发异常（不影响库存更新）：bookId={}, error={}",
+                    book != null ? book.getId() : null, e.toString());
+        }
     }
 
     private int parseThreshold(String raw) {

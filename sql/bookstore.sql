@@ -35,6 +35,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-category-sort.sql。
 -- 2026-12-29 新增第 16 张表 book_preview_chapter（图书试读章节，公开只按全书试读总字数 10% 截断开放）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-book-preview.sql。
+-- 2026-12-29 新增第 17 张表 stock_alert_subscription（缺货到货提醒订阅，唯一约束 (user_id, book_id)）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-stock-alert.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -285,4 +287,20 @@ create table if not exists book_preview_chapter
     constraint book_preview_chapter_book_FK foreign key(book_id) references book(id) on delete cascade,
     constraint book_preview_chapter_book_no_UQ unique(book_id, chapter_no),
     key book_preview_chapter_book_idx (book_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 缺货到货提醒订阅（第 17 张表）：user_id 与 book_id 均为软引用（无外键），与 user_favorite 一致：
+-- 后台删书/删用户不被订阅行阻塞，「我的到货提醒」读取时过滤失效行并顺带清理。
+-- notified_at 为空表示等待通知（到货通知发出后写当前时间，记录保留展示「已通知」）；
+-- 再次缺货后重新订阅会重置 notified_at=null 并更新 created_at。不灌任何假订阅行。
+create table if not exists stock_alert_subscription
+(
+    id varchar(40) not null primary key,
+    user_id varchar(40) not null,
+    book_id varchar(40) not null,
+    created_at datetime not null,
+    notified_at datetime null,
+    constraint stock_alert_subscription_user_book_UQ unique(user_id, book_id),
+    key stock_alert_subscription_user_id_idx (user_id),
+    key stock_alert_subscription_book_id_idx (book_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -70,7 +70,7 @@ function goPage(target: number) {
   void load()
 }
 
-/** 点击一条：先标记已读（幂等），relatedOrderId 有值时跳转对应订单详情。 */
+/** 点击一条：先标记已读（幂等），优先跳关联订单详情，其次跳通知自带的站内 link（如到货通知跳图书详情）。 */
 async function openNotification(n: Notification) {
   if (openingId.value) return
   openingId.value = n.id
@@ -86,7 +86,11 @@ async function openNotification(n: Notification) {
       await router.push(`/orders/${encodeURIComponent(n.relatedOrderId)}`)
       return
     }
-    // 无关联订单时不跳转；若处于「未读」筛选，已读项已从筛选条件移除，重拉保持列表真实
+    if (n.link && n.link.startsWith('/')) {
+      await router.push(n.link)
+      return
+    }
+    // 无关联订单且无 link 时不跳转；若处于「未读」筛选，已读项已从筛选条件移除，重拉保持列表真实
     if (unreadOnly.value) await load()
   } catch (e) {
     toast.show(e instanceof Error ? e.message : '操作失败，请稍后重试', 'error')
@@ -144,7 +148,7 @@ onMounted(() => {
       <div class="min-w-0">
         <h1 class="font-display text-3xl sm:text-4xl font-semibold">消息通知</h1>
         <p class="text-sm text-muted mt-3 leading-relaxed">
-          订单提交、发货、确认收货或取消时都会在这里留下提醒；点击通知可查看对应订单。
+          订单提交、发货、确认收货或取消，以及订阅的缺货图书到货时都会在这里留下提醒；点击通知可查看对应订单或图书。
         </p>
       </div>
       <span class="text-xs text-muted shrink-0">未读 {{ unreadStore.unreadCount }} 条</span>
@@ -194,7 +198,7 @@ onMounted(() => {
     <EmptyState
       v-else-if="!items.length"
       title="还没有消息通知"
-      description="在这里能看到订单提交、发货、确认收货和取消的进度提醒。去挑几本喜欢的书下单吧。"
+      description="在这里能看到订单进度提醒和订阅图书的到货提醒。去挑几本喜欢的书看看吧。"
       class="mt-6"
     >
       <RouterLink to="/" class="btn-primary">去逛逛书目</RouterLink>
@@ -236,6 +240,7 @@ onMounted(() => {
 
             <div class="shrink-0 flex flex-col items-end gap-1 self-center pl-1">
               <span v-if="n.relatedOrderId" class="text-xs text-accent-muted whitespace-nowrap">查看订单</span>
+              <span v-else-if="n.link" class="text-xs text-accent-muted whitespace-nowrap">查看图书</span>
               <span class="text-muted text-xs" aria-hidden="true">›</span>
             </div>
           </button>

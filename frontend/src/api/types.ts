@@ -425,10 +425,15 @@ export interface ReviewPayload {
   content: string
 }
 
-/** 站内通知类型：与后端 user_notification.type 一致。 */
-export type NotificationType = 'ORDER_CREATED' | 'ORDER_SHIPPED' | 'ORDER_COMPLETED' | 'ORDER_CANCELLED'
+/** 站内通知类型：与后端 user_notification.type 一致；STOCK_ARRIVED 为缺货到货提醒。 */
+export type NotificationType =
+  | 'ORDER_CREATED'
+  | 'ORDER_SHIPPED'
+  | 'ORDER_COMPLETED'
+  | 'ORDER_CANCELLED'
+  | 'STOCK_ARRIVED'
 
-/** 本人通知行：不含 userId（归属只由后端登录会话决定）；relatedOrderId 可空。 */
+/** 本人通知行：不含 userId（归属只由后端登录会话决定）；relatedOrderId 可空；link 为可空站内跳转路径（到货通知跳图书详情）。 */
 export interface Notification {
   id: string
   type: NotificationType | string
@@ -438,6 +443,29 @@ export interface Notification {
   isRead: boolean
   createdAt: string
   readAt: string | null
+  link?: string | null
+}
+
+/** 到货提醒订阅状态：GET /api/books/{id}/stock-alert 与 DELETE 同路径响应（匿名 subscribed=false）。 */
+export interface StockAlertStatus {
+  bookId: string
+  subscribed: boolean
+  notified: boolean
+  notifiedAt: string | null
+  createdAt: string | null
+}
+
+/** 到货提醒订阅项（POST 响应与 GET /api/profile/stock-alerts 列表行）：不含 userId，库存/书名实时查库。 */
+export interface StockAlertSubscription {
+  id: string
+  bookId: string
+  bookName: string
+  image: string | null
+  stock: number | null
+  subscribed: boolean
+  createdAt: string
+  notifiedAt: string | null
+  notified: boolean
 }
 
 /** 后台操作审计日志（只读）：targetId 可空，如封面上传无对象 id。 */

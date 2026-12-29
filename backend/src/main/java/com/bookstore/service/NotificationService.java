@@ -2,14 +2,21 @@ package com.bookstore.service;
 
 import com.bookstore.common.BusinessException;
 import com.bookstore.common.PageResponse;
+import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.NotificationType;
 import com.bookstore.domain.UserNotificationEntity;
 import com.bookstore.dto.NotificationDto;
+import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.UserNotificationRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,21 +42,30 @@ public class NotificationService {
     private static final String NOT_FOUND_MESSAGE = "通知不存在或不属于你，请核对通知";
 
     private final UserNotificationRepository repository;
-    /** 通知写入使用独立事务（同 AdminAuditService），失败只 warn 不拖垮订单主流程。 */
+    /** 可选：仅用于给到货通知解析跳转 link（/books/{bookId}），旧 2/3 参构造传 null 时 link 为 null。 */
+    private final BookRepository bookRepository;
+    /** 通知写入使用独立事务（同 AdminAuditService），失败只 warn 不拖垮订单/补货主流程。 */
     private final TransactionTemplate notifyTransactionTemplate;
     private final Clock clock;
 
-    /** 兼容既有纯单元测试的 2 参构造；Spring 生产/集成环境走下方注入统一 Clock 的构造器。 */
+    /** 兼容既有纯单元测试的 2 参构造；Spring 生产/集成环境走下方注入统一 Clock 与 BookRepository 的构造器。 */
     public NotificationService(UserNotificationRepository repository,
                                PlatformTransactionManager transactionManager) {
-        this(repository, transactionManager, Clock.system(ZoneId.of("Asia/Shanghai")));
+        this(repository, transactionManager, Clock.system(ZoneId.of("Asia/Shanghai")), null);
+    }
+
+    public NotificationService(UserNotificationRepository repository,
+                               PlatformTransactionManager transactionManager, Clock clock) {
+        this(repository, transactionManager, clock, null);
     }
 
     @Autowired
     public NotificationService(UserNotificationRepository repository,
-                               PlatformTransactionManager transactionManager, Clock clock) {
+                               PlatformTransactionManager transactionManager, Clock clock,
+                               BookRepository bookRepository) {
         this.repository = repository;
         this.clock = clock;
+        this.bookRepository = bookRepository;
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.notifyTransactionTemplate = template;
@@ -93,6 +109,44 @@ public class NotificationService {
         }
     }
 
+    /**
+     * 到货通知写入（复用 user_notification 表，type=STOCK_ARRIVED，related_order_id=null）。
+     * 与 sendOrderNotification 同为 REQUIRES_NEW 独立事务 + 全程 try/catch 吞异常；区别在于返回 boolean
+     * 告诉调用方本次是否真正写入成功：写失败返回 false，调用方不置 notified_at，且绝不影响库存更新事务。
+     * 文案只含真实书名与「已到货」及查看提示，不编造价格、折扣或时效。
+     */
+    public boolean sendStockArrivedNotification(String userId, String bookName) {
+        if (userId == null || userId.isBlank() || bookName == null || bookName.isBlank()) {
+            log.warn("到货通知跳过：接收人或书名为空（bookName={}）", bookName);
+            return false;
+        }
+        try {
+            UserNotificationEntity entity = new UserNotificationEntity();
+            entity.setId(UUID.randomUUID().toString());
+            entity.setUserId(userId);
+            entity.setType(NotificationType.STOCK_ARRIVED.name());
+            entity.setTitle(NotificationType.STOCK_ARRIVED.title());
+            entity.setContent(buildStockArrivedContent(bookName));
+            entity.setRelatedOrderId(null);
+            entity.setIsRead(false);
+            entity.setCreatedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
+            entity.setReadAt(null);
+            notifyTransactionTemplate.execute(status -> {
+                repository.save(entity);
+                return null;
+            });
+            return true;
+        } catch (Exception e) {
+            log.warn("到货通知写入失败（不影响库存更新）：bookName={}, error={}", bookName, e.toString());
+            return false;
+        }
+    }
+
+    /** 到货通知正文：含真实书名与「已到货」，bookName 用《》包裹供列表解析跳转 link。 */
+    public static String buildStockArrivedContent(String bookName) {
+        return "你订阅的《" + bookName + "》已到货，欢迎前往图书详情页查看当前库存并购买。";
+    }
+
     @Transactional(readOnly = true)
     public PageResponse<NotificationDto> listMine(String userId, String pageRaw, String sizeRaw, boolean unreadOnly) {
         int page = parsePage(pageRaw);
@@ -102,8 +156,11 @@ public class NotificationService {
         Page<UserNotificationEntity> result = unreadOnly
                 ? repository.findByUserIdAndIsRead(userId, false, pageable)
                 : repository.findByUserId(userId, pageable);
-        return PageResponse.of(result.getContent().stream().map(NotificationDto::from).toList(),
-                page, size, result.getTotalElements());
+        Map<String, String> bookIdByName = resolveArrivalBookIds(result.getContent());
+        List<NotificationDto> items = result.getContent().stream()
+                .map(row -> NotificationDto.from(row, arrivalLink(row, bookIdByName)))
+                .toList();
+        return PageResponse.of(items, page, size, result.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -121,7 +178,8 @@ public class NotificationService {
             row.setReadAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
             repository.save(row);
         }
-        return NotificationDto.from(row);
+        Map<String, String> bookIdByName = resolveArrivalBookIds(List.of(row));
+        return NotificationDto.from(row, arrivalLink(row, bookIdByName));
     }
 
     /** 全部标记已读：只更新当前未读行，返回本次真正标记的条数。 */
@@ -138,7 +196,46 @@ public class NotificationService {
             case ORDER_SHIPPED -> "订单号短码 #" + code + "：你的订单已由店主发货，当前状态为「已发货」，收到图书后可在订单详情确认收货。";
             case ORDER_COMPLETED -> "订单号短码 #" + code + "：你已确认收货，当前状态为「已完成」，感谢惠顾，欢迎再次光临。";
             case ORDER_CANCELLED -> "订单号短码 #" + code + "：订单已取消，库存已回补，当前状态为「已取消」。";
+            // 到货通知走 sendStockArrivedNotification（无订单号），此处仅为 switch 穷尽性兜底
+            case STOCK_ARRIVED -> "订阅图书已到货，欢迎前往图书详情页查看。";
         };
+    }
+
+    /**
+     * 不改 user_notification 表结构的前提下给到货通知补 link：
+     * 从正文《书名》提取书名，一次 findByNameIn 批量查出真实 bookId（book.name 有唯一约束），
+     * 图书已删除则查不到对应 id，link 返回 null（前端只标已读不跳转，不跳到错误页面）。
+     */
+    private Map<String, String> resolveArrivalBookIds(List<UserNotificationEntity> rows) {
+        if (bookRepository == null || rows == null || rows.isEmpty()) return Map.of();
+        Set<String> names = new HashSet<>();
+        for (UserNotificationEntity row : rows) {
+            if (row != null && NotificationType.STOCK_ARRIVED.name().equals(row.getType())) {
+                String name = extractBookName(row.getContent());
+                if (name != null) names.add(name);
+            }
+        }
+        if (names.isEmpty()) return Map.of();
+        Map<String, String> byName = new HashMap<>();
+        for (BookEntity book : bookRepository.findByNameIn(names)) {
+            byName.putIfAbsent(book.getName(), book.getId());
+        }
+        return byName;
+    }
+
+    private static String arrivalLink(UserNotificationEntity row, Map<String, String> bookIdByName) {
+        if (row == null || !NotificationType.STOCK_ARRIVED.name().equals(row.getType())) return null;
+        String bookName = extractBookName(row.getContent());
+        String bookId = bookName == null ? null : bookIdByName.get(bookName);
+        return bookId == null ? null : "/books/" + bookId;
+    }
+
+    private static String extractBookName(String content) {
+        if (content == null) return null;
+        int start = content.indexOf('《');
+        int end = start < 0 ? -1 : content.indexOf('》', start + 1);
+        if (start < 0 || end <= start + 1) return null;
+        return content.substring(start + 1, end);
     }
 
     /** 订单号短码：取 UUID 前 8 位并转大写（不足 8 位原样使用）。 */
