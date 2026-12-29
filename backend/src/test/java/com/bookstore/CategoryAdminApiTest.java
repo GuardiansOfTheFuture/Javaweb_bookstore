@@ -533,4 +533,243 @@ class CategoryAdminApiTest {
         assertTrue(updateAuditsFor(id).isEmpty(), "400 校验失败不写审计");
         assertEquals(auditsBefore, auditRepository.count());
     }
+
+    private List<AdminAuditLogEntity> mergeAuditsFor(String targetCategoryId) {
+        return auditRepository.findAll().stream()
+                .filter(row -> "CATEGORY_MERGE".equals(row.getAction()))
+                .filter(row -> targetCategoryId.equals(row.getTargetId()))
+                .toList();
+    }
+
+    private long mergeAuditCountForIds(String... ids) {
+        List<String> idList = List.of(ids);
+        return auditRepository.findAll().stream()
+                .filter(row -> "CATEGORY_MERGE".equals(row.getAction()))
+                .filter(row -> row.getTargetId() != null && idList.contains(row.getTargetId()))
+                .count();
+    }
+
+    private void performMerge(String admin, String sourceId, String targetId, int expectedStatus,
+                              String expectedMessage) throws Exception {
+        var request = post(ADMIN_URL + "/{id}/merge", sourceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("targetCategoryId", targetId)));
+        if (admin != null) request.header("Authorization", admin);
+        var result = mvc.perform(request).andExpect(status().is(expectedStatus));
+        if (expectedMessage != null) {
+            result.andExpect(jsonPath("$.message").value(expectedMessage));
+        }
+    }
+
+    /**
+     * 合并成功：源分类挂 2 本书、目标分类原有 1 本书（验证目标 bookCount 为合并后真实 3 而非写死值），
+     * 合并后 movedCount=2、源分类删除、3 本书全部关联目标分类且总图书数不变，恰好 1 条 CATEGORY_MERGE 审计。
+     */
+    @Test
+    void mergeCategoryWithBooksMovesAllToTargetDeletesSourceAndWritesOneAudit() throws Exception {
+        String admin = adminAuth();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String sourceName = "合并源分类-" + suffix;
+        String targetName = "合并目标分类-" + suffix;
+        String sourceId = createCategoryViaApi(admin, sourceName).path("id").asText();
+        String targetId = createCategoryViaApi(admin, targetName).path("id").asText();
+        CategoryEntity sourceEntity = categoryRepository.findById(sourceId).orElseThrow();
+        CategoryEntity targetEntity = categoryRepository.findById(targetId).orElseThrow();
+        BookEntity first = createBook("合并迁移书一", sourceEntity);
+        BookEntity second = createBook("合并迁移书二", sourceEntity);
+        BookEntity existing = createBook("目标原有书", targetEntity);
+
+        long totalBooksBefore = bookRepository.count();
+        long auditsBefore = auditRepository.count();
+
+        mvc.perform(post(ADMIN_URL + "/{id}/merge", sourceId)
+                        .header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("targetCategoryId", " " + targetId + " "))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("分类已合并"))
+                .andExpect(jsonPath("$.data.sourceName").value(sourceName))
+                .andExpect(jsonPath("$.data.targetCategory.id").value(targetId))
+                .andExpect(jsonPath("$.data.targetCategory.name").value(targetName))
+                .andExpect(jsonPath("$.data.targetCategory.bookCount").value(3))
+                .andExpect(jsonPath("$.data.movedCount").value(2));
+
+        assertFalse(categoryRepository.findById(sourceId).isPresent(), "合并后源分类行必须删除");
+        assertEquals(totalBooksBefore, bookRepository.count(), "合并绝不删除图书");
+        for (String bookId : List.of(first.getId(), second.getId(), existing.getId())) {
+            BookEntity afterBook = bookRepository.findById(bookId).orElseThrow();
+            assertEquals(targetId, afterBook.getCategoryId(), "全部图书关联目标分类且绝不置空");
+        }
+        assertEquals(0L, bookRepository.countByCategory_Id(sourceId));
+        assertEquals(3L, bookRepository.countByCategory_Id(targetId));
+
+        JsonNode list = data(mvc.perform(get(ADMIN_URL).header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn());
+        assertFalse(idsInOrder(list).contains(sourceId), "分类列表不再包含源分类");
+        assertTrue(idsInOrder(list).contains(targetId));
+        assertEquals(3L, countsById(list).get(targetId).longValue(), "列表目标 bookCount 为合并后真实本数");
+
+        List<AdminAuditLogEntity> mergeAudits = mergeAuditsFor(targetId);
+        assertEquals(1, mergeAudits.size(), "一次成功合并恰好写 1 条 CATEGORY_MERGE 审计");
+        assertEquals(auditsBefore + 1, auditRepository.count());
+        AdminAuditLogEntity audit = mergeAudits.get(0);
+        assertEquals("CATEGORY", audit.getTargetType());
+        assertEquals("demo", audit.getAdminUsername());
+        assertTrue(audit.getSummary().contains(sourceName), audit.getSummary());
+        assertTrue(audit.getSummary().contains(targetName), audit.getSummary());
+        assertTrue(audit.getSummary().contains("2 本"), audit.getSummary());
+
+        JsonNode publicList = data(mvc.perform(get("/api/categories"))
+                .andExpect(status().isOk()).andReturn());
+        assertFalse(idsInOrder(publicList).contains(sourceId), "公开分类列表同样不再出现已合并源分类");
+    }
+
+    @Test
+    void mergeEmptySourceCategorySucceedsWithMovedCountZeroAndDeletesSource() throws Exception {
+        String admin = adminAuth();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String sourceName = "空源合并分类-" + suffix;
+        String targetName = "空源合并目标-" + suffix;
+        String sourceId = createCategoryViaApi(admin, sourceName).path("id").asText();
+        String targetId = createCategoryViaApi(admin, targetName).path("id").asText();
+        CategoryEntity targetEntity = categoryRepository.findById(targetId).orElseThrow();
+        BookEntity targetBook = createBook("空源目标原有书", targetEntity);
+
+        long auditsBefore = auditRepository.count();
+        mvc.perform(post(ADMIN_URL + "/{id}/merge", sourceId)
+                        .header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("targetCategoryId", targetId))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sourceName").value(sourceName))
+                .andExpect(jsonPath("$.data.targetCategory.id").value(targetId))
+                .andExpect(jsonPath("$.data.targetCategory.bookCount").value(1))
+                .andExpect(jsonPath("$.data.movedCount").value(0));
+
+        assertFalse(categoryRepository.findById(sourceId).isPresent());
+        assertEquals(targetId, bookRepository.findById(targetBook.getId()).orElseThrow().getCategoryId());
+        List<AdminAuditLogEntity> mergeAudits = mergeAuditsFor(targetId);
+        assertEquals(1, mergeAudits.size());
+        assertEquals(auditsBefore + 1, auditRepository.count());
+        assertTrue(mergeAudits.get(0).getSummary().contains(sourceName));
+        assertTrue(mergeAudits.get(0).getSummary().contains(targetName));
+        assertTrue(mergeAudits.get(0).getSummary().contains("0 本"));
+    }
+
+    @Test
+    void mergeCategoryToItselfReturns400LeavesCategoryAndBooksUnchangedWithoutAudit() throws Exception {
+        String admin = adminAuth();
+        String name = "不可自并分类-" + UUID.randomUUID().toString().substring(0, 8);
+        String id = createCategoryViaApi(admin, name).path("id").asText();
+        CategoryEntity entity = categoryRepository.findById(id).orElseThrow();
+        BookEntity first = createBook("自并保留书一", entity);
+        BookEntity second = createBook("自并保留书二", entity);
+
+        long auditsBefore = auditRepository.count();
+        performMerge(admin, id, id, 400, "不能合并到自身，请选择其他目标分类");
+        performMerge(admin, id, "  " + id + "  ", 400, "不能合并到自身，请选择其他目标分类");
+
+        assertTrue(categoryRepository.findById(id).isPresent());
+        assertEquals(name, categoryRepository.findById(id).orElseThrow().getName());
+        assertEquals(id, bookRepository.findById(first.getId()).orElseThrow().getCategoryId());
+        assertEquals(id, bookRepository.findById(second.getId()).orElseThrow().getCategoryId());
+        assertEquals(2L, bookRepository.countByCategory_Id(id));
+        assertEquals(0L, mergeAuditCountForIds(id), "400 自并失败不写 CATEGORY_MERGE 审计");
+        assertEquals(auditsBefore, auditRepository.count(), "400 自并失败不写任何审计");
+    }
+
+    @Test
+    void mergeCategoryBlankTargetRequestReturns400ValidationWithoutAudit() throws Exception {
+        String admin = adminAuth();
+        String name = "目标校验源分类-" + UUID.randomUUID().toString().substring(0, 8);
+        String sourceId = createCategoryViaApi(admin, name).path("id").asText();
+        CategoryEntity sourceEntity = categoryRepository.findById(sourceId).orElseThrow();
+        BookEntity book = createBook("目标校验保留书", sourceEntity);
+        String url = ADMIN_URL + "/" + sourceId + "/merge";
+        long auditsBefore = auditRepository.count();
+
+        for (String badTarget : List.of("", "   ")) {
+            mvc.perform(post(url).header("Authorization", admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(Map.of("targetCategoryId", badTarget))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(400))
+                    .andExpect(jsonPath("$.message").value("请选择目标分类"));
+        }
+        mvc.perform(post(url).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+
+        assertTrue(categoryRepository.findById(sourceId).isPresent());
+        assertEquals(sourceId, bookRepository.findById(book.getId()).orElseThrow().getCategoryId());
+        assertEquals(0L, mergeAuditCountForIds(sourceId));
+        assertEquals(auditsBefore, auditRepository.count(), "参数校验失败不写审计");
+    }
+
+    @Test
+    void mergeMissingOrBlankSourceOrTargetReturns404LeavesSourceAndBooksUnchangedWithoutAudit() throws Exception {
+        String admin = adminAuth();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String sourceName = "404源分类-" + suffix;
+        String targetName = "404目标分类-" + suffix;
+        String sourceId = createCategoryViaApi(admin, sourceName).path("id").asText();
+        String targetId = createCategoryViaApi(admin, targetName).path("id").asText();
+        CategoryEntity sourceEntity = categoryRepository.findById(sourceId).orElseThrow();
+        BookEntity book = createBook("404保留书", sourceEntity);
+        String missingSourceId = "missing-merge-src-" + suffix;
+        String missingTargetId = "missing-merge-tgt-" + suffix;
+
+        long auditsBefore = auditRepository.count();
+        performMerge(admin, missingSourceId, targetId, 404, "分类不存在");
+        performMerge(admin, sourceId, missingTargetId, 404, "目标分类不存在");
+
+        // 服务层源/目标 id 空白同样按 404 人话处理，且不发起写操作。
+        BusinessException blankSourceError = assertThrows(BusinessException.class,
+                () -> catalogService.mergeCategory("   ", targetId));
+        assertEquals(404, blankSourceError.getStatus());
+        assertEquals("分类不存在", blankSourceError.getMessage());
+        BusinessException blankTargetError = assertThrows(BusinessException.class,
+                () -> catalogService.mergeCategory(sourceId, "   "));
+        assertEquals(404, blankTargetError.getStatus());
+        assertEquals("目标分类不存在", blankTargetError.getMessage());
+
+        CategoryEntity afterSource = categoryRepository.findById(sourceId).orElseThrow();
+        assertEquals(sourceName, afterSource.getName());
+        assertEquals("分类删除测试描述", afterSource.getDescription());
+        assertTrue(categoryRepository.findById(targetId).isPresent());
+        assertEquals(sourceId, bookRepository.findById(book.getId()).orElseThrow().getCategoryId());
+        assertEquals(1L, bookRepository.countByCategory_Id(sourceId));
+        assertEquals(0L, mergeAuditCountForIds(sourceId, targetId, missingSourceId, missingTargetId));
+        assertEquals(auditsBefore, auditRepository.count(), "404 失败不写任何审计");
+    }
+
+    @Test
+    void mergeCategoryAnonymousGets401NonAdminGets403AndNothingMergedOrAudited() throws Exception {
+        String admin = adminAuth();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String sourceId = createCategoryViaApi(admin, "合并鉴权源-" + suffix).path("id").asText();
+        String targetId = createCategoryViaApi(admin, "合并鉴权目标-" + suffix).path("id").asText();
+        CategoryEntity sourceEntity = categoryRepository.findById(sourceId).orElseThrow();
+        BookEntity book = createBook("鉴权保留书", sourceEntity);
+
+        String body = mapper.writeValueAsString(Map.of("targetCategoryId", targetId));
+        long auditsBefore = auditRepository.count();
+        mvc.perform(post(ADMIN_URL + "/{id}/merge", sourceId)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+
+        String user = registerNonAdmin();
+        mvc.perform(post(ADMIN_URL + "/{id}/merge", sourceId)
+                        .header("Authorization", user)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+
+        assertTrue(categoryRepository.findById(sourceId).isPresent());
+        assertTrue(categoryRepository.findById(targetId).isPresent());
+        assertEquals(sourceId, bookRepository.findById(book.getId()).orElseThrow().getCategoryId());
+        assertEquals(0L, mergeAuditCountForIds(sourceId, targetId));
+        assertEquals(auditsBefore, auditRepository.count(), "401/403 失败不写审计");
+    }
 }

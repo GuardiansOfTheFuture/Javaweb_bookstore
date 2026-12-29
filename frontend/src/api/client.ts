@@ -15,6 +15,7 @@ import type {
   BookSuggestion,
   Cart,
   Category,
+  CategoryMergeResult,
   ChangePasswordPayload,
   CoverCheckResult,
   Faq,
@@ -268,6 +269,12 @@ export const api = {
   /** 安全删除空分类：成功返回被删分类（bookCount=0）；有书分类 409 / 不存在 404 由 request 抛后端人话 message。 */
   deleteCategory: (id: string) =>
     request<Category>(`/admin/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** 合并分类：把源分类全部图书迁到目标分类并删除源分类；合并到自身 400 / 不存在 404 由 request 抛后端人话 message。 */
+  mergeCategory: (sourceId: string, targetCategoryId: string) =>
+    request<CategoryMergeResult>(`/admin/categories/${encodeURIComponent(sourceId)}/merge`, {
+      method: 'POST',
+      ...jsonBody({ targetCategoryId }),
+    }),
   createBook: (payload: BookPayload) =>
     request<Book>('/admin/books', { method: 'POST', ...jsonBody(payload) }),
   /** 后台图书批量导入：dryRun=true 只逐行校验不落库；false 好行入库坏行跳过；请求级 400 由 request 抛 ApiError(message)。 */
@@ -383,6 +390,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CATEGORY_CREATE: '新增分类',
   CATEGORY_UPDATE: '编辑分类',
   CATEGORY_DELETE: '删除分类',
+  CATEGORY_MERGE: '合并分类',
   BOOK_CREATE: '新增图书',
   BOOK_IMPORT: '批量导入图书',
   BOOK_UPDATE: '修改图书',

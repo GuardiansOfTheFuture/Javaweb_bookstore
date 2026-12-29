@@ -8,6 +8,7 @@ import com.bookstore.domain.CategoryEntity;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookQuery;
 import com.bookstore.dto.CategoryDto;
+import com.bookstore.dto.CategoryMergeResultDto;
 import com.bookstore.dto.BookSuggestDto;
 import com.bookstore.dto.RelatedBookDto;
 import com.bookstore.repository.BookRepository;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -339,6 +341,64 @@ public class CatalogService {
         CategoryDto deleted = CategoryDto.from(category, 0L);
         categoryRepository.delete(category);
         return deleted;
+    }
+
+    /**
+     * 合并分类：把源分类全部图书批量迁到目标分类（category 改为目标，绝不置空、绝不删书），再删除源分类。
+     * 1) 源 id 空白或不存在 → 404「分类不存在」；目标 id 空白或不存在 → 404「目标分类不存在」；
+     *    源与目标是同一分类 → 400「不能合并到自身，请选择其他目标分类」，不做任何改动；
+     * 2) 并发与防死锁：对源、目标两行分类按分类 id 字典序加 PESSIMISTIC_WRITE 锁（复用 findByIdForUpdate），
+     *    避免 A→B 与 B→A 并发互合并死锁；父行排他锁同时阻塞其它事务向源分类插入引用它的图书
+     *    （外键检查需父行共享锁），从而封住「批量迁移完成后、源分类删除前被并发塞入源分类图书」的窗口。
+     *    源分类为空时迁移图书数为 0（movedCount=0），等价于删除空源分类，同样允许；
+     * 3) 批量迁移用单条 JPQL UPDATE（见 BookRepository.moveBooksToCategory），flushAutomatically 先刷未提交变更、
+     *    clearAutomatically 清一级缓存避免旧实体脏引用，返回值即数据库真实迁移行数；
+     *    随后 deleteById 重新读托管态源分类并删除，再 categoryRepository.flush() 把 DELETE 立即发到数据库：
+     *    若极端情况下仍有 FK 引用残留，会在此处（Controller 返回与写审计之前）抛错并触发事务整体回滚，
+     *    源分类与图书全部恢复原样，同时 GlobalExceptionHandler 对 DataIntegrityViolationException 给 409 人话而非 500。
+     * 4) 目标分类 bookCount 在 DELETE flush 后用 countByCategory_Id 重新统计真实本数；
+     *    审计由 Controller 在本方法成功返回后统一记录，任何失败分支均在返回前抛异常、不写审计。
+     */
+    @Transactional
+    public CategoryMergeResultDto mergeCategory(String sourceId, String targetId) {
+        if (sourceId == null || sourceId.isBlank()) {
+            throw BusinessException.notFound("分类不存在");
+        }
+        if (targetId == null || targetId.isBlank()) {
+            throw BusinessException.notFound("目标分类不存在");
+        }
+        String srcId = sourceId.trim();
+        String tgtId = targetId.trim();
+
+        CategoryEntity source;
+        CategoryEntity target;
+        if (srcId.equals(tgtId)) {
+            source = categoryRepository.findByIdForUpdate(srcId)
+                    .orElseThrow(() -> BusinessException.notFound("分类不存在"));
+            throw BusinessException.badRequest("不能合并到自身，请选择其他目标分类");
+        } else if (srcId.compareTo(tgtId) < 0) {
+            Optional<CategoryEntity> first = categoryRepository.findByIdForUpdate(srcId);
+            Optional<CategoryEntity> second = categoryRepository.findByIdForUpdate(tgtId);
+            source = first.orElseThrow(() -> BusinessException.notFound("分类不存在"));
+            target = second.orElseThrow(() -> BusinessException.notFound("目标分类不存在"));
+        } else {
+            Optional<CategoryEntity> first = categoryRepository.findByIdForUpdate(tgtId);
+            Optional<CategoryEntity> second = categoryRepository.findByIdForUpdate(srcId);
+            source = second.orElseThrow(() -> BusinessException.notFound("分类不存在"));
+            target = first.orElseThrow(() -> BusinessException.notFound("目标分类不存在"));
+        }
+
+        String sourceName = source.getName();
+        String targetCategoryId = target.getId();
+        int movedCount = bookRepository.moveBooksToCategory(srcId, target);
+        categoryRepository.deleteById(srcId);
+        categoryRepository.flush();
+
+        long targetBookCount = bookRepository.countByCategory_Id(targetCategoryId);
+        CategoryEntity freshTarget = categoryRepository.findById(targetCategoryId)
+                .orElseThrow(() -> BusinessException.notFound("目标分类不存在"));
+        CategoryDto targetDto = CategoryDto.from(freshTarget, targetBookCount);
+        return new CategoryMergeResultDto(sourceName, targetDto, movedCount);
     }
 
 }

@@ -19,6 +19,13 @@ public final class AdminRequests {
             String description
     ) {}
 
+    /** 后台分类合并请求：目标分类 id 必填非空白；服务层再 trim 并校验存在性（404）与非自身（400）。 */
+    public record MergeCategoryRequest(
+            @NotBlank(message = "请选择目标分类")
+            @Size(max = 40, message = "目标分类 id 过长")
+            String targetCategoryId
+    ) {}
+
     public record BookRequest(
             @NotBlank(message = "请输入书名")
             @Size(max = 100, message = "书名过长")

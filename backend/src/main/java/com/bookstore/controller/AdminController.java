@@ -12,10 +12,12 @@ import com.bookstore.dto.AdminRequests.CategoryRequest;
 import com.bookstore.dto.AdminRequests.ConfirmBatchRequest;
 import com.bookstore.dto.AdminRequests.FaqEnabledRequest;
 import com.bookstore.dto.AdminRequests.FaqRequest;
+import com.bookstore.dto.AdminRequests.MergeCategoryRequest;
 import com.bookstore.dto.AdminRequests.RestockRequest;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookImportDto;
 import com.bookstore.dto.CategoryDto;
+import com.bookstore.dto.CategoryMergeResultDto;
 import com.bookstore.dto.CoverCheckDto;
 import com.bookstore.dto.FaqDto;
 import com.bookstore.dto.OrderConfirmBatchDto;
@@ -153,6 +155,22 @@ public class AdminController {
         auditService.record("CATEGORY_DELETE", "CATEGORY", category.id(),
                 "删除空分类「" + category.name() + "」");
         return ApiResponse.ok("空分类已删除", category);
+    }
+
+    /**
+     * 合并分类（把源分类全部图书迁到目标分类并删除源分类，类级 @RequireAdmin 覆盖）：
+     * 请求体 MergeCategoryRequest（targetCategoryId @NotBlank，@Valid 校验失败 400 不进 service）；
+     * 合并到自身 400、源不存在/空白 404「分类不存在」、目标不存在/空白 404「目标分类不存在」，
+     * 全部在返回前抛出且事务回滚，不写审计；成功记 1 条 CATEGORY_MERGE 审计（targetId=目标分类 id）。
+     */
+    @PostMapping("/categories/{id}/merge")
+    public ApiResponse<CategoryMergeResultDto> mergeCategory(@PathVariable String id,
+                                                             @Valid @RequestBody MergeCategoryRequest request) {
+        CategoryMergeResultDto result = catalogService.mergeCategory(id, request.targetCategoryId());
+        auditService.record("CATEGORY_MERGE", "CATEGORY", result.targetCategory().id(),
+                "合并分类「" + result.sourceName() + "」→「" + result.targetCategory().name()
+                        + "」，迁移 " + result.movedCount() + " 本书");
+        return ApiResponse.ok("分类已合并", result);
     }
 
     @GetMapping("/books")

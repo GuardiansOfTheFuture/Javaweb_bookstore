@@ -46,6 +46,11 @@ const deletingCategoryId = ref<string | null>(null)
 const editingCategoryId = ref<string | null>(null)
 const categorySaving = ref(false)
 const categoryEditForm = reactive({ name: '', description: '' })
+/** 分类合并：mergingCategoryId 标记当前展开合并区的分类（同一时间至多一个），categoryMerging 为提交中防重标记 */
+const mergingCategoryId = ref<string | null>(null)
+const mergeTargetId = ref('')
+const categoryMerging = ref(false)
+const mergeTargetOptions = computed(() => categories.value.filter(c => c.id !== mergingCategoryId.value))
 const emptyCategoryCount = computed(() => categories.value.filter(c => c.bookCount === 0).length)
 const orders = ref<Order[]>([])
 const faqs = ref<Faq[]>([])
@@ -638,7 +643,9 @@ async function saveCategory() {
  * 因此前一个分类未保存的修改会被直接丢弃（明确采用「切换即丢弃未保存输入」口径）。
  */
 function startEditCategory(category: Category) {
-  if (categorySaving.value) return
+  if (categorySaving.value || categoryMerging.value) return
+  mergingCategoryId.value = null
+  mergeTargetId.value = ''
   editingCategoryId.value = category.id
   categoryEditForm.name = category.name
   categoryEditForm.description = category.description ?? ''
@@ -676,9 +683,61 @@ async function saveEditedCategory() {
   }
 }
 
+/**
+ * 进入分类合并态：同一时间只展开一个分类的合并区，与编辑态互斥（打开合并区即关闭编辑态，
+ * 与编辑态切换「切换即丢弃未保存输入」口径一致）。再点一次当前卡片的「收起合并」可收起。
+ */
+function startMergeCategory(category: Category) {
+  if (categoryMerging.value || categorySaving.value || deletingCategoryId.value !== null
+      || categories.value.length <= 1) return
+  if (mergingCategoryId.value === category.id) {
+    cancelMergeCategory()
+    return
+  }
+  editingCategoryId.value = null
+  categoryEditForm.name = ''
+  categoryEditForm.description = ''
+  mergingCategoryId.value = category.id
+  mergeTargetId.value = ''
+}
+
+function cancelMergeCategory() {
+  if (categoryMerging.value) return
+  mergingCategoryId.value = null
+  mergeTargetId.value = ''
+}
+
+async function submitMergeCategory(source: Category) {
+  if (categoryMerging.value || categorySaving.value) return
+  if (categories.value.length <= 1) {
+    toast.show('当前只有一个分类，无法合并到其他分类', 'error')
+    return
+  }
+  const target = categories.value.find(c => c.id === mergeTargetId.value && c.id !== source.id)
+  if (!target) {
+    toast.show('请选择要合并到的目标分类', 'error')
+    return
+  }
+  if (!window.confirm(`确定将源分类「${source.name}」（${source.bookCount} 本书）合并到目标分类「${target.name}」（当前 ${target.bookCount} 本书）吗？源分类下的全部图书将移到目标分类，源分类将被删除且不可恢复。`)) return
+
+  categoryMerging.value = true
+  try {
+    const res = await api.mergeCategory(source.id, target.id)
+    toast.show(`已将「${res.sourceName}」合并到「${res.targetCategory.name}」，迁移 ${res.movedCount} 本书`)
+    mergingCategoryId.value = null
+    mergeTargetId.value = ''
+    await loadAll()
+  } catch (e) {
+    // 失败不退出合并态、不清空已选目标分类：toast 展示后端人话 message 供修改后重试。
+    fail(e, '合并分类失败，请稍后重试')
+  } finally {
+    categoryMerging.value = false
+  }
+}
+
 /** 仅空分类入口可达；后端仍会在同事务内复查本数，有书并发变更时返回 409 人话并原样拒绝。 */
 async function removeEmptyCategory(category: Category) {
-  if (category.bookCount > 0 || deletingCategoryId.value !== null) return
+  if (category.bookCount > 0 || deletingCategoryId.value !== null || categoryMerging.value) return
   if (!window.confirm(`确定删除空分类「${category.name}」吗？该分类当前 0 本书，删除后不可恢复。`)) return
   deletingCategoryId.value = category.id
   try {
@@ -1416,7 +1475,7 @@ async function confirmOrdersBatch() {
           <!-- 汇总行：空分类为 0 时也是正常统计文案，不使用告警色 -->
           <div class="px-1 pb-1">
             <p class="text-sm text-ink">共 {{ categories.length }} 个分类，其中 {{ emptyCategoryCount }} 个空分类</p>
-            <p class="text-xs text-muted mt-1">空分类可安全清理；有书分类不可删除，需先移走或修改图书分类。</p>
+            <p class="text-xs text-muted mt-1">空分类可安全清理；有书分类不可直接删除，可「合并到…」其他分类或先移走图书。</p>
           </div>
           <div v-for="c in categories" :key="c.id" class="card-surface px-5 py-4 min-w-0">
             <!-- 编辑态：名称/描述就地可改，保存/取消；保存中禁用防重复提交 -->
@@ -1445,34 +1504,73 @@ async function confirmOrdersBatch() {
                 <span class="text-[11px] text-muted">{{ c.bookCount }} 本书 · 改名不影响已关联图书，列表按名称升序排列</span>
               </div>
             </form>
-            <!-- 展示态：原有徽标、描述、id、删除入口不变，新增「编辑」按钮（有书/空分类均可编辑） -->
-            <div v-else class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <p class="font-display font-semibold text-sm break-words">{{ c.name }}</p>
-                  <span class="rounded-full bg-mist text-secondary px-2.5 py-0.5 text-[11px] shrink-0">{{ c.bookCount }} 本书</span>
-                  <span v-if="c.bookCount === 0"
-                    class="rounded-full bg-accent-soft text-accent-muted border border-accent-muted/30 px-2.5 py-0.5 text-[11px] shrink-0">空分类</span>
+            <!-- 展示态：原有徽标、描述、id、编辑/删除入口不变，补「合并到…」与就地合并展开区 -->
+            <div v-else class="space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="font-display font-semibold text-sm break-words">{{ c.name }}</p>
+                    <span class="rounded-full bg-mist text-secondary px-2.5 py-0.5 text-[11px] shrink-0">{{ c.bookCount }} 本书</span>
+                    <span v-if="c.bookCount === 0"
+                      class="rounded-full bg-accent-soft text-accent-muted border border-accent-muted/30 px-2.5 py-0.5 text-[11px] shrink-0">空分类</span>
+                  </div>
+                  <p class="text-xs text-muted mt-1 break-words">{{ c.description || '—' }}</p>
+                  <p v-if="c.bookCount === 0" class="text-[11px] text-muted mt-1.5">当前没有图书，可安全删除或合并到其他分类。</p>
                 </div>
-                <p class="text-xs text-muted mt-1 break-words">{{ c.description || '—' }}</p>
-                <p v-if="c.bookCount === 0" class="text-[11px] text-muted mt-1.5">当前没有图书，可安全删除。</p>
+                <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
+                  <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
+                  <button type="button"
+                    class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                    :disabled="categorySaving || categoryMerging || deletingCategoryId !== null"
+                    :aria-label="`编辑分类 ${c.name}`"
+                    @click="startEditCategory(c)">编辑</button>
+                  <!-- 只有一个分类时不提供合并目标，显示弱化说明；有 ≥2 个分类时显示「合并到…」 -->
+                  <button v-if="categories.length > 1" type="button"
+                    class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                    :disabled="categoryMerging || categorySaving || deletingCategoryId !== null"
+                    :aria-label="`合并分类 ${c.name}`"
+                    @click="startMergeCategory(c)">
+                    {{ mergingCategoryId === c.id ? '收起合并' : '合并到…' }}
+                  </button>
+                  <span v-else class="text-[11px] text-muted whitespace-nowrap">仅一个分类，不可合并</span>
+                  <!-- 有书分类直接不显示删除按钮；删除中禁用全部删除按钮防重复提交 -->
+                  <button v-if="c.bookCount === 0" type="button"
+                    class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                    :disabled="deletingCategoryId !== null || categoryMerging"
+                    :aria-label="`删除空分类 ${c.name}`"
+                    @click="removeEmptyCategory(c)">
+                    {{ deletingCategoryId === c.id ? '删除中…' : '删除空分类' }}
+                  </button>
+                </div>
               </div>
-              <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
-                <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
-                <button type="button"
-                  class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
-                  :disabled="categorySaving || deletingCategoryId !== null"
-                  :aria-label="`编辑分类 ${c.name}`"
-                  @click="startEditCategory(c)">编辑</button>
-                <!-- 有书分类直接不显示删除按钮；删除中禁用全部删除按钮防重复提交 -->
-                <button v-if="c.bookCount === 0" type="button"
-                  class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
-                  :disabled="deletingCategoryId !== null"
-                  :aria-label="`删除空分类 ${c.name}`"
-                  @click="removeEmptyCategory(c)">
-                  {{ deletingCategoryId === c.id ? '删除中…' : '删除空分类' }}
-                </button>
-              </div>
+              <!-- 合并就地展开区：下拉只列其他分类（含本数），同一时间只展开一个，合并中禁用防重复提交 -->
+              <form v-if="mergingCategoryId === c.id"
+                class="rounded-lg border border-line bg-canvas/60 p-4 space-y-3"
+                @submit.prevent="submitMergeCategory(c)">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-xs font-medium text-ink break-words">把「{{ c.name }}」合并到目标分类</p>
+                  <span class="text-[11px] text-muted shrink-0">源分类 {{ c.bookCount }} 本书</span>
+                </div>
+                <div>
+                  <label class="label-text" :for="`category-merge-target-${c.id}`">目标分类 *</label>
+                  <select :id="`category-merge-target-${c.id}`" v-model="mergeTargetId"
+                    class="input-field" :disabled="categoryMerging" required>
+                    <option value="" disabled>请选择目标分类</option>
+                    <option v-for="opt in mergeTargetOptions" :key="opt.id" :value="opt.id">{{ opt.name }}（{{ opt.bookCount }} 本书）</option>
+                  </select>
+                  <p class="text-[11px] text-muted mt-1.5 break-words">
+                    源分类的 {{ c.bookCount }} 本书将全部移到目标分类，源分类将被删除；图书不会被删除，也不会被置为未分类。
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="submit" class="btn-primary !px-4 !py-2 text-xs disabled:opacity-60"
+                    :disabled="categoryMerging || !mergeTargetId">
+                    {{ categoryMerging ? '合并中…' : '确认合并' }}
+                  </button>
+                  <button type="button" class="btn-ghost !px-4 !py-2 text-xs disabled:opacity-60"
+                    :disabled="categoryMerging" @click="cancelMergeCategory">取消</button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

@@ -13,6 +13,13 @@ export interface Category {
   bookCount: number
 }
 
+/** POST /api/admin/categories/{id}/merge 响应 data：源分类已删除，targetCategory.bookCount 为合并后真实本数。 */
+export interface CategoryMergeResult {
+  sourceName: string
+  targetCategory: Category
+  movedCount: number
+}
+
 export interface Book {
   id: string
   name: string

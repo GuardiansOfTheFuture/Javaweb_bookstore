@@ -1,6 +1,7 @@
 package com.bookstore.repository;
 
 import com.bookstore.domain.BookEntity;
+import com.bookstore.domain.CategoryEntity;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +72,16 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
 
     /** 指定分类的真实图书本数（category_id 等值匹配，与上面聚合按 category.id 分组的口径一致）。 */
     long countByCategory_Id(String categoryId);
+
+    /**
+     * 分类合并批量迁移：单条 UPDATE 把源分类全部图书的 category 改为目标分类实体（绝不置空、绝不删书），
+     * 返回受影响行数即本次迁移本数。movedCount 直接取 UPDATE 影响行数，无需迁移前后各 count 一次。
+     * flushAutomatically 先刷未落库变更；clearAutomatically 清空一级缓存，
+     * 防止迁移前已缓存的 BookEntity.category 旧引用残留（数据库行锁仍由当前事务持有，不受清缓存影响）。
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update BookEntity b set b.category = :target where b.category.id = :sourceId")
+    int moveBooksToCategory(@Param("sourceId") String sourceId, @Param("target") CategoryEntity target);
 
     /** AI 聊天知识库零命中推荐候选：真实 book 行，有库存（stock > 0）优先，再按 id 升序，数据库层截断至多 3 本。 */
     @Query("select b from BookEntity b order by case when b.stock is not null and b.stock > 0 then 0 else 1 end asc, b.id asc")
