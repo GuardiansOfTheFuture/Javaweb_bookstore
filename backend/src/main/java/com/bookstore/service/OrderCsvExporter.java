@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * 后台订单 CSV 导出拼装（纯 JDK，无新依赖）：UTF-8 BOM + 中文表头 + RFC 4180 引号转义 + 公式注入中和。
- * 数据源固定为 OrderService.listAdminOrders 返回的 OrderDto，不另写查询口径、不编造字段。
+ * 数据源固定为 OrderService.listAdminOrdersForExport 返回的 OrderDto（与运营台订单列表同一筛选口径），不另写查询口径、不编造字段。
  */
 public final class OrderCsvExporter {
     public static final int EXPORT_MAX_ROWS = 5000;

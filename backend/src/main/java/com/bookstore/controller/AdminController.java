@@ -343,23 +343,35 @@ public class AdminController {
         return ApiResponse.ok("封面已上传", Map.of("filename", filename));
     }
 
+    /**
+     * 运营台订单列表：服务端分页（page 默认 1、size 默认 10，钳制 page≥1、size 1~50，非数字 400 人话）
+     * + status 四态筛选（优先，非法含小写 400）/ 旧 state 兼容（false 只 PENDING、true 为 SHIPPED+COMPLETED，
+     * 历史 status=null 行按 state 推导归类）+ q 关键词（订单号/书名/用户名子串）。
+     * 响应 PageResponse<OrderDto>（items/page/size/totalElements/totalPages）；类级 @RequireAdmin 鉴权不变
+     * （未登录 401、非管理员 403）。数据概览统计走独立 /overview 全量聚合，不受本分页影响。
+     */
     @GetMapping("/orders")
-    public ApiResponse<List<OrderDto>> listOrders(
+    public ApiResponse<PageResponse<OrderDto>> listOrders(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) Boolean state,
-            @RequestParam(required = false) String status) {
-        return ApiResponse.ok(orderService.listAdminOrders(state, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.ok(orderService.listAdminOrders(page, size, state, status, q));
     }
 
     /**
-     * 后台订单 CSV 导出：与列表接口共用 listAdminOrders(state, status) 数据源与类级 @RequireAdmin 拦截，
-     * 非法 status 同样 400 人话（统一由 GlobalExceptionHandler 输出 JSON 错误，不套成功信封）。
-     * 最多导出前 5000 单，X-Export-Truncated 始终返回 true/false；成功后记 ORDER_EXPORT 审计。
+     * 后台订单 CSV 导出：与列表接口同一筛选口径（status 优先、state 兼容含历史推导、q 订单号/书名/用户名）
+     * 与类级 @RequireAdmin 拦截，非法 status 同样 400 人话（统一由 GlobalExceptionHandler 输出 JSON 错误，
+     * 不套成功信封）。不分页，最多导出前 5000 单，X-Export-Truncated 始终返回 true/false；
+     * 成功后记 ORDER_EXPORT 审计（含 q）。
      */
     @GetMapping("/orders/export")
     public ResponseEntity<byte[]> exportOrders(
             @RequestParam(required = false) Boolean state,
-            @RequestParam(required = false) String status) {
-        List<OrderDto> orders = orderService.listAdminOrders(state, status);
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q) {
+        List<OrderDto> orders = orderService.listAdminOrdersForExport(state, status, q);
         boolean truncated = orders.size() > OrderCsvExporter.EXPORT_MAX_ROWS;
         List<OrderDto> limited = truncated
                 ? orders.stream().limit(OrderCsvExporter.EXPORT_MAX_ROWS).toList()
@@ -375,9 +387,11 @@ public class AdminController {
         headers.set("X-Export-Truncated", String.valueOf(truncated));
 
         String statusDesc = status == null || status.isBlank() ? "未指定" : status.trim();
+        String keywordDesc = q == null || q.isBlank() ? "未指定" : q.trim();
         auditService.record("ORDER_EXPORT", "ORDER", null,
                 "导出订单 CSV " + limited.size() + " 单（state="
-                        + (state == null ? "未指定" : state) + "，status=" + statusDesc + "）"
+                        + (state == null ? "未指定" : state) + "，status=" + statusDesc
+                        + "，关键词：" + keywordDesc + "）"
                         + (truncated ? "，超过 5000 上限已截断" : ""));
         return new ResponseEntity<>(body, headers, HttpStatus.OK);
     }

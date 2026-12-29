@@ -16,6 +16,7 @@ import {
   orderStatusLabel,
 } from '@/api/client'
 import type { AdminAuditLog, AdminOverview, AdminPreviewChapter, Book, BookImportResult, BookImportRow, Category, CoverCheckResult, CoverIssue, Faq, KbSearchResult, KnowledgeOverview, Order, OrderConfirmBatchResult, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
+import PaginationBar from '@/components/PaginationBar.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePreviewStore } from '@/stores/preview'
@@ -69,7 +70,18 @@ const categoryMerging = ref(false)
 const movingCategoryId = ref<string | null>(null)
 const mergeTargetOptions = computed(() => categories.value.filter(c => c.id !== mergingCategoryId.value))
 const emptyCategoryCount = computed(() => categories.value.filter(c => c.bookCount === 0).length)
+const ADMIN_ORDER_PAGE_SIZE = 10
+/** orders 只保存运营台订单当前页数据；总数以服务端 totalElements 为准，概览统计走 /admin/overview 全量聚合不受分页影响 */
 const orders = ref<Order[]>([])
+const orderPage = ref(1)
+const orderTotalElements = ref(0)
+const orderTotalPages = ref(0)
+const orderLoading = ref(false)
+const orderLoadedOnce = ref(false)
+/** 订单关键词输入草稿：仅回车/搜索按钮提交，不逐字发请求；orderAppliedQ 为已生效关键词（导出亦用它） */
+const orderKeywordInput = ref('')
+const orderAppliedQ = ref('')
+let orderListSeq = 0
 const faqs = ref<Faq[]>([])
 const stockAlerts = ref<StockAlert | null>(null)
 const stockLoading = ref(false)
@@ -213,15 +225,15 @@ async function loadAll() {
   const overviewPromise = loadOverview()
   const zeroResultPromise = loadZeroResultKeywords()
   const booksPromise = loadBooks()
+  // 订单列表走独立分页加载（保留当前页/筛选/关键词，内部自 catch 保留旧列表），不与其它数据绑死
+  const ordersPromise = loadOrders()
   try {
-    const [c, o, f, s] = await Promise.all([
+    const [c, f, s] = await Promise.all([
       api.adminCategories(),
-      api.adminOrders(),
       api.adminFaqs(),
       api.lowStockAlerts(),
     ])
     categories.value = c
-    orders.value = o
     faqs.value = f
     stockAlerts.value = s
     for (const book of s.items) {
@@ -232,8 +244,84 @@ async function loadAll() {
     fail(e, '后台数据加载失败')
   }
   await booksPromise
+  await ordersPromise
   await overviewPromise
   await zeroResultPromise
+}
+
+/**
+ * 运营台订单分页加载：状态筛选 + 关键词 + 页码全走服务端，orders 只存当前页、总数用真实 totalElements。
+ * 失败保留旧列表/旧页码/旧总数只 toast 人话；当前页因发货等操作变空且 page>1 时自动退到最后一页重拉。
+ */
+async function loadOrders(targetPage: number = orderPage.value) {
+  const seq = ++orderListSeq
+  orderLoading.value = true
+  try {
+    const res = await api.adminOrders({
+      page: targetPage,
+      size: ADMIN_ORDER_PAGE_SIZE,
+      status: orderFilter.value === 'all' ? '' : orderFilter.value,
+      q: orderAppliedQ.value,
+    })
+    if (seq !== orderListSeq) return
+    if (res.items.length === 0 && targetPage > 1 && targetPage > res.totalPages) {
+      await loadOrders(Math.max(1, res.totalPages))
+      return
+    }
+    orders.value = res.items
+    orderPage.value = res.page
+    orderTotalElements.value = res.totalElements
+    orderTotalPages.value = res.totalPages
+    orderLoadedOnce.value = true
+  } catch (e) {
+    if (seq !== orderListSeq) return
+    fail(e, '订单列表加载失败，请稍后重试')
+  } finally {
+    if (seq === orderListSeq) orderLoading.value = false
+  }
+}
+
+const hasOrderFilter = computed(() => orderFilter.value !== 'all' || orderAppliedQ.value !== '')
+
+/** 切换状态胶囊：回第 1 页并清空已选（避免隐藏在其他筛选下的勾选单被误提交）。 */
+function selectOrderFilter(filter: OrderFilter) {
+  if (orderLoading.value || orderFilter.value === filter) return
+  orderFilter.value = filter
+  selectedOrderIds.value = []
+  void loadOrders(1)
+}
+
+/** 显式触发搜索（回车/按钮）：回第 1 页并清空已选。 */
+function submitOrderSearch() {
+  if (orderLoading.value) return
+  orderAppliedQ.value = orderKeywordInput.value.trim()
+  selectedOrderIds.value = []
+  void loadOrders(1)
+}
+
+function clearOrderSearch() {
+  if (orderLoading.value) return
+  orderKeywordInput.value = ''
+  if (!orderAppliedQ.value) return
+  orderAppliedQ.value = ''
+  selectedOrderIds.value = []
+  void loadOrders(1)
+}
+
+function clearOrderFilters() {
+  if (orderLoading.value) return
+  orderFilter.value = 'all'
+  orderKeywordInput.value = ''
+  orderAppliedQ.value = ''
+  selectedOrderIds.value = []
+  void loadOrders(1)
+}
+
+/** 翻页：清空已选（批量发货只作用于当前页），页码只在加载成功后更新，失败保留旧页。 */
+function goOrderPage(target: number) {
+  if (orderLoading.value || target < 1 || target > orderTotalPages.value || target === orderPage.value) return
+  selectedOrderIds.value = []
+  void loadOrders(target)
 }
 
 async function loadBooks(targetPage: number = bookPage.value) {
@@ -956,7 +1044,11 @@ async function exportOrders() {
   exportingOrders.value = true
   try {
     const current = orderFilter.value
-    const res = await api.exportAdminOrders(current === 'all' ? {} : { status: current })
+    // 导出按当前已生效筛选 + 关键词（不分页），与列表同一口径
+    const res = await api.exportAdminOrders({
+      ...(current === 'all' ? {} : { status: current }),
+      ...(orderAppliedQ.value ? { q: orderAppliedQ.value } : {}),
+    })
     saveBlobAsFile(res.blob, res.filename || 'orders.csv')
     if (res.truncated) {
       toast.show('仅导出前 5000 单，请缩小筛选范围')
@@ -1252,22 +1344,17 @@ async function removePreviewChapter(row: AdminPreviewChapter) {
   }
 }
 
-const filteredOrders = computed(() => orders.value.filter(o =>
-  orderFilter.value === 'all' ? true : orderEffectiveStatus(o) === orderFilter.value))
+// orders 已是服务端按状态+关键词筛好的当前页，不再前端二次过滤；概览统计不依赖本列表
+const filteredOrders = computed(() => orders.value)
 
 // ---- 后台订单批量确认发货（仅 PENDING 可勾选；部分失败逐单持久展示） ----
 const selectedOrderIds = ref<string[]>([])
 const batchConfirming = ref(false)
 const batchResult = ref<OrderConfirmBatchResult | null>(null)
-const filteredPendingOrders = computed(() =>
-  filteredOrders.value.filter(o => orderEffectiveStatus(o) === 'PENDING'))
+const pagePendingOrders = computed(() =>
+  orders.value.filter(o => orderEffectiveStatus(o) === 'PENDING'))
 const failedBatchItems = computed(() =>
   (batchResult.value?.results ?? []).filter(item => item.outcome === 'FAILED'))
-
-/** 切换订单筛选时清空已选（二选一：选「切换清空」，避免隐藏在其他筛选下的勾选单被误提交）。 */
-watch(orderFilter, () => {
-  selectedOrderIds.value = []
-})
 
 /** 列表刷新（如单笔发货或他人并发流转）后同步剔除已不再处于 PENDING 的已选 id。 */
 watch(orders, (list) => {
@@ -1275,11 +1362,11 @@ watch(orders, (list) => {
   selectedOrderIds.value = selectedOrderIds.value.filter(id => pendingIds.has(id))
 })
 
-/** 全选只作用于当前 filteredOrders 里的 PENDING 订单，不混入其他状态。 */
+/** 全选只作用于当前页的 PENDING 订单，不混入其他状态、也不跨页。 */
 function selectCurrentPending() {
   if (batchConfirming.value) return
   const merged = new Set(selectedOrderIds.value)
-  for (const order of filteredPendingOrders.value) merged.add(order.id)
+  for (const order of pagePendingOrders.value) merged.add(order.id)
   selectedOrderIds.value = Array.from(merged)
 }
 
@@ -2054,31 +2141,40 @@ async function confirmOrdersBatch() {
         </div>
       </div>
 
-      <!-- 订单管理 -->
+      <!-- 订单管理：状态胶囊 + 关键词搜索 + 服务端分页（每页 10 笔，共 N 笔用真实 total） -->
       <div v-if="tab === 'orders'" class="mt-8">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div class="flex flex-wrap gap-2">
-            <button v-for="f in orderTabs" :key="f.key"
-              @click="orderFilter = f.key" class="pill whitespace-nowrap" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <button v-for="f in orderTabs" :key="f.key" type="button" :disabled="orderLoading"
+              @click="selectOrderFilter(f.key)" class="pill whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
+            <span v-if="orderLoadedOnce" class="text-xs text-muted ml-1">共 {{ orderTotalElements }} 笔</span>
           </div>
           <button type="button" @click="exportOrders" :disabled="exportingOrders"
             class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60">
             {{ exportingOrders ? '导出中…' : '导出 CSV' }}
           </button>
         </div>
+        <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mb-5" @submit.prevent="submitOrderSearch">
+          <label for="admin-order-search-input" class="sr-only">搜索订单号、书名或用户名</label>
+          <input id="admin-order-search-input" v-model="orderKeywordInput" type="search"
+            placeholder="搜索订单号、书名或用户名…" class="input-field !border-jd-red flex-1 min-w-0" />
+          <button type="submit" :disabled="orderLoading" class="btn-primary !px-6 shrink-0">搜索</button>
+          <button v-if="orderKeywordInput || orderAppliedQ" type="button" :disabled="orderLoading"
+            class="btn-ghost shrink-0" @click="clearOrderSearch">清除</button>
+        </form>
 
-        <!-- 批量确认发货工具区：仅 PENDING 可勾选，全选只作用于当前筛选的待发货单 -->
+        <!-- 批量确认发货工具区：仅 PENDING 可勾选，全选只作用于当前页的待发货单 -->
         <div class="flex flex-wrap items-center gap-2.5 mb-4">
           <button type="button" class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60"
-            :disabled="batchConfirming || !filteredPendingOrders.length" aria-label="全选当前待发货"
-            @click="selectCurrentPending">全选当前待发货</button>
+            :disabled="batchConfirming || !pagePendingOrders.length" aria-label="全选本页待发货"
+            @click="selectCurrentPending">全选本页待发货</button>
           <button v-if="selectedOrderIds.length" type="button"
             class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60"
             :disabled="batchConfirming" @click="selectedOrderIds = []">清空已选</button>
           <button type="button" class="btn-primary !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60"
             :disabled="selectedOrderIds.length === 0 || batchConfirming" aria-label="批量确认发货"
             @click="confirmOrdersBatch">批量确认发货（已选 {{ selectedOrderIds.length }} 笔）</button>
-          <span class="text-xs text-muted">仅待发货订单可勾选；切换筛选会清空已选；单次最多 100 笔</span>
+          <span class="text-xs text-muted">仅待发货订单可勾选；全选只作用于本页，切换筛选/搜索/页码会清空已选；单次最多 100 笔</span>
         </div>
 
         <!-- 批量结果提示区：不随 toast 消失，失败订单号与原因逐条列出，可手动关闭 -->
@@ -2120,8 +2216,15 @@ async function confirmOrdersBatch() {
               <button v-if="orderEffectiveStatus(order) === 'PENDING'" @click="confirmOrder(order.id)" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
             </div>
           </div>
-          <p v-if="!filteredOrders.length" class="text-sm text-muted text-center py-10">该状态下暂无订单</p>
+          <div v-if="orderLoading && !orderLoadedOnce" class="text-sm text-muted text-center py-10" aria-busy="true">订单加载中…</div>
+          <div v-else-if="orderLoadedOnce && !filteredOrders.length && hasOrderFilter" class="text-center py-10">
+            <p class="text-sm text-muted">没有符合条件的订单</p>
+            <button type="button" class="btn-primary !px-5 !py-2 text-xs mt-4" @click="clearOrderFilters">清除筛选</button>
+          </div>
+          <p v-else-if="orderLoadedOnce && !filteredOrders.length" class="text-sm text-muted text-center py-10">还没有订单</p>
         </div>
+        <PaginationBar :page="orderPage" :total-pages="orderTotalPages" :total-elements="orderTotalElements"
+          unit="笔" :disabled="orderLoading || batchConfirming" @change="goOrderPage" />
       </div>
 
       <!-- FAQ 管理（保存后立即生效于知识库检索与 AI 聊天窗） -->

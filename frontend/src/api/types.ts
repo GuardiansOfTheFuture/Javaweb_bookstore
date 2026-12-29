@@ -174,6 +174,19 @@ export interface MyOrdersParams {
   q?: string
 }
 
+/**
+ * GET /api/admin/orders（运营台订单）可选参数：page 默认 1、size 默认 10（后端钳制 page≥1、size 1~50）；
+ * status 空=全部且优先于旧 state（false=只 PENDING、true=SHIPPED+COMPLETED，历史 status=null 按 state 推导）；
+ * q 为订单号/书名/用户名关键词。响应 PageResponse<Order>，totalElements 为真实总数（概览统计走 /admin/overview 全量聚合）。
+ */
+export interface AdminOrdersParams {
+  page?: number
+  size?: number
+  status?: OrderStatus | ''
+  state?: boolean
+  q?: string
+}
+
 /** 批量确认发货逐单结果类型：SHIPPED=本次真正流转，ALREADY_SHIPPED=此前已发货幂等跳过，FAILED=失败。 */
 export type OrderConfirmBatchOutcome = 'SHIPPED' | 'ALREADY_SHIPPED' | 'FAILED'
 

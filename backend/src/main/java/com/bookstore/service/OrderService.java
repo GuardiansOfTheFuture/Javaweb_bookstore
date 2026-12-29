@@ -316,18 +316,7 @@ public class OrderService {
                 requested != null, requested == null ? null : requested.name(),
                 pattern != null, pattern,
                 PageRequest.of(safePage - 1, safeSize));
-        List<OrderEntity> orders = result.getContent();
-        Map<String, List<OrderItemEntity>> itemsByOrder = new LinkedHashMap<>();
-        if (!orders.isEmpty()) {
-            List<String> orderIds = orders.stream().map(OrderEntity::getId).toList();
-            for (OrderItemEntity item : orderItemRepository.findByOrderIdsWithBook(orderIds)) {
-                itemsByOrder.computeIfAbsent(item.getOrder().getId(), k -> new ArrayList<>()).add(item);
-            }
-        }
-        List<OrderDto> items = orders.stream()
-                .map(order -> toDto(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
-                .toList();
-        return PageResponse.of(items, safePage, safeSize, result.getTotalElements());
+        return PageResponse.of(toDtos(result.getContent()), safePage, safeSize, result.getTotalElements());
     }
 
     /** LIKE 通配符字面转义（转义符 '!'），与 BookSearchCustomImpl.escapeLike 同一口径，防止 %/_/! 通配注入。 */
@@ -345,31 +334,103 @@ public class OrderService {
         return toDto(order, orderItemRepository.findByOrderIdOrderById(orderId));
     }
 
+    /**
+     * 运营台订单服务端分页 + 状态筛选 + 关键词搜索（GET /api/admin/orders 新契约，与「我的订单」同一口径）：
+     * - page/size 钳制与图书/我的订单一致（page≥1、size 1~50），非数字在控制器绑定阶段 400 人话；
+     * - status 四态筛选复用 OrderStatus.parseFilter（非法含小写 400 人话）且优先于旧 state；
+     *   旧 state 兼容语义保留：state=false 只含 PENDING、state=true 含 SHIPPED+COMPLETED；
+     * - 历史 status=null（或非四态）行在仓储 JPQL 内按 state 推导归类（true→SHIPPED、false/null→PENDING，
+     *   与 resolvedStatus 及我的订单同口径），status 与 state 两条路径都含推导行；
+     * - q trim 后非空才生效：小写 + escapeLike 转义拼 %pattern%，匹配订单号、任一书名（EXISTS 子查询，
+     *   一单多行只出现一次）或下单用户名子串，大小写不敏感；已删书不参与书名匹配、订单号/用户名仍可搜；
+     * - 筛选/排序（ordertime 倒序 + id 倒序）/分页全在数据库层，count 与数据同 WHERE，本页明细批量组装无 N+1；
+     * - 响应复用 PageResponse<OrderDto>，items 字段一个不少。管理员鉴权由控制器类级 @RequireAdmin 保证。
+     * 注意统计口径：运营台数据概览（今日/累计订单、状态分布等）走独立的 AdminOverviewService 全量聚合，
+     * 不依赖本分页列表，分页不会把概览数字算小（README 已写清）。
+     */
     @Transactional(readOnly = true)
-    public List<OrderDto> listAdminOrders(Boolean state) {
-        return listAdminOrders(state, null);
+    public PageResponse<OrderDto> listAdminOrders(int page, int size, Boolean state, String status, String q) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        AdminOrderFilter filter = adminOrderFilter(state, status, q);
+        Page<OrderEntity> result = orderRepository.findAdminOrders(
+                filter.hasFilter(), filter.statusNames(),
+                filter.includeDerivedPending(), filter.includeDerivedShipped(),
+                filter.pattern() != null, filter.pattern(),
+                PageRequest.of(safePage - 1, safeSize));
+        return PageResponse.of(toDtos(result.getContent()), safePage, safeSize, result.getTotalElements());
     }
 
     /**
-     * 后台订单筛选：status 优先（非法值 400 人话）；兼容旧 state 参数但语义修正——
-     * state=false 只查 PENDING（不混入已取消），state=true 查 SHIPPED + COMPLETED。
+     * 运营台订单 CSV 导出数据源：与分页列表同一筛选口径（status 优先、state 兼容含推导、q 三路匹配），
+     * 不分页——一次最多取 EXPORT_MAX_ROWS + 1 单供控制器判断是否截断（保留既有截断与响应头行为），
+     * 明细批量组装无逐单 N+1，导出字段仍为完整 OrderDto 不变。
      */
     @Transactional(readOnly = true)
-    public List<OrderDto> listAdminOrders(Boolean state, String status) {
+    public List<OrderDto> listAdminOrdersForExport(Boolean state, String status, String q) {
+        AdminOrderFilter filter = adminOrderFilter(state, status, q);
+        List<OrderEntity> orders = orderRepository.findAdminOrdersForExport(
+                filter.hasFilter(), filter.statusNames(),
+                filter.includeDerivedPending(), filter.includeDerivedShipped(),
+                filter.pattern() != null, filter.pattern(),
+                PageRequest.of(0, OrderCsvExporter.EXPORT_MAX_ROWS + 1));
+        return toDtos(orders);
+    }
+
+    /** 运营台订单筛选归一结果：有效状态集合 + 历史推导开关 + LIKE pattern（null=不搜关键词）。 */
+    private record AdminOrderFilter(boolean hasFilter, List<String> statusNames,
+                                    boolean includeDerivedPending, boolean includeDerivedShipped,
+                                    String pattern) {}
+
+    /**
+     * 把 status/state/q 归一成仓储查询参数：status 非空优先（parseFilter 非法 400），
+     * 否则 state=false→{PENDING}、state=true→{SHIPPED, COMPLETED}、均未给→不筛选；
+     * 推导开关按集合是否含 PENDING/SHIPPED 给出；无筛选时 statusNames 传占位单元素避免空 IN。
+     */
+    private AdminOrderFilter adminOrderFilter(Boolean state, String status, String q) {
         OrderStatus requested = OrderStatus.parseFilter(status);
-        List<OrderEntity> orders;
+        List<String> statusNames;
+        boolean hasFilter;
         if (requested != null) {
-            orders = orderRepository.findByStatusOrderByOrdertimeDesc(requested.name());
+            statusNames = List.of(requested.name());
+            hasFilter = true;
         } else if (state == null) {
-            orders = orderRepository.findAllByOrderByOrdertimeDesc();
+            statusNames = List.of(OrderStatus.PENDING.name());
+            hasFilter = false;
         } else if (state) {
-            orders = orderRepository.findByStatusInOrderByOrdertimeDesc(
-                    List.of(OrderStatus.SHIPPED.name(), OrderStatus.COMPLETED.name()));
+            statusNames = List.of(OrderStatus.SHIPPED.name(), OrderStatus.COMPLETED.name());
+            hasFilter = true;
         } else {
-            orders = orderRepository.findByStatusOrderByOrdertimeDesc(OrderStatus.PENDING.name());
+            statusNames = List.of(OrderStatus.PENDING.name());
+            hasFilter = true;
+        }
+        String keyword = q == null ? "" : q.trim();
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        return new AdminOrderFilter(hasFilter, statusNames,
+                hasFilter && statusNames.contains(OrderStatus.PENDING.name()),
+                hasFilter && statusNames.contains(OrderStatus.SHIPPED.name()),
+                pattern);
+    }
+
+    /**
+     * 批量组装 OrderDto：本批全部订单明细一次（导出大批量时按 1000 单分片）批量取出分组，无逐单 N+1；
+     * 每单明细顺序与单笔查询一致（仓储按 order id、明细 id 升序）。
+     */
+    private List<OrderDto> toDtos(List<OrderEntity> orders) {
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<OrderItemEntity>> itemsByOrder = new LinkedHashMap<>();
+        List<String> orderIds = orders.stream().map(OrderEntity::getId).toList();
+        for (int from = 0; from < orderIds.size(); from += 1000) {
+            List<String> chunk = orderIds.subList(from, Math.min(orderIds.size(), from + 1000));
+            for (OrderItemEntity item : orderItemRepository.findByOrderIdsWithBook(chunk)) {
+                itemsByOrder.computeIfAbsent(item.getOrder().getId(), k -> new ArrayList<>()).add(item);
+            }
         }
         return orders.stream()
-                .map(order -> toDto(order, orderItemRepository.findByOrderIdOrderById(order.getId())))
+                .map(order -> toDto(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
                 .toList();
     }
 

@@ -371,10 +371,17 @@ class OrderLifecycleApiTest {
                 .andExpect(status().isOk());
 
         for (String s : List.of("PENDING", "SHIPPED", "COMPLETED", "CANCELLED")) {
+            String expectedIdForQuery = switch (s) {
+                case "PENDING" -> pendingId;
+                case "SHIPPED" -> shippedId;
+                case "COMPLETED" -> completedId;
+                default -> cancelledId;
+            };
+            // 分页契约下用 q=订单号 精确收窄，避免共享测试库中目标单被挤出第一页
             MvcResult res = mvc.perform(get("/api/admin/orders").header("Authorization", demo)
-                            .param("status", s))
+                            .param("status", s).param("q", expectedIdForQuery))
                     .andExpect(status().isOk()).andReturn();
-            JsonNode rows = data(res);
+            JsonNode rows = data(res).path("items");
             assertTrue(rows.size() >= 1, "每个状态筛选都至少含本测试造出的该状态订单");
             boolean found = false;
             String expectedId = switch (s) {
@@ -393,20 +400,25 @@ class OrderLifecycleApiTest {
 
         // state=false 只返回 PENDING，已取消绝不混入
         MvcResult falseRows = mvc.perform(get("/api/admin/orders").header("Authorization", demo)
-                        .param("state", "false")).andExpect(status().isOk()).andReturn();
+                        .param("state", "false").param("size", "50")).andExpect(status().isOk()).andReturn();
         boolean sawCancelledInFalse = false;
-        for (JsonNode row : data(falseRows)) {
+        for (JsonNode row : data(falseRows).path("items")) {
             assertEquals("PENDING", row.path("status").asText());
             assertFalse(row.path("state").asBoolean());
             if (cancelledId.equals(row.path("id").asText())) sawCancelledInFalse = true;
         }
         assertFalse(sawCancelledInFalse, "state=false 不能混入已取消订单");
+        MvcResult cancelledInFalse = mvc.perform(get("/api/admin/orders").header("Authorization", demo)
+                        .param("state", "false").param("q", cancelledId))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals(0, data(cancelledInFalse).path("totalElements").asLong(),
+                "state=false + q=已取消单号 应查不到（已取消不混入待发货）");
 
         // state=true 返回 SHIPPED + COMPLETED
         MvcResult trueRows = mvc.perform(get("/api/admin/orders").header("Authorization", demo)
-                        .param("state", "true")).andExpect(status().isOk()).andReturn();
+                        .param("state", "true").param("q", completedId)).andExpect(status().isOk()).andReturn();
         boolean sawCompleted = false;
-        for (JsonNode row : data(trueRows)) {
+        for (JsonNode row : data(trueRows).path("items")) {
             assertTrue(row.path("status").asText().equals("SHIPPED")
                     || row.path("status").asText().equals("COMPLETED"));
             assertTrue(row.path("state").asBoolean());

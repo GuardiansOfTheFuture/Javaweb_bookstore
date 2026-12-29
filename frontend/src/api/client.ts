@@ -8,6 +8,7 @@ import type {
   BookPreview,
   KnowledgeOverview,
   MyOrdersParams,
+  AdminOrdersParams,
   PreviewChapterPayload,
   AuthResult,
   Book,
@@ -380,23 +381,28 @@ export const api = {
     form.append('file', file)
     return request<{ filename: string }>('/admin/books/covers', { method: 'POST', body: form })
   },
-  /** 后台订单筛选：优先用 status（四态之一），旧布尔 state 参数仍兼容（false=PENDING，true=SHIPPED+COMPLETED）。 */
-  adminOrders: (params: { status?: OrderStatus | ''; state?: boolean } | boolean = {}) => {
+  /**
+   * 运营台订单服务端分页：page/size/status/state/q，响应 PageResponse<Order>（totalElements 为真实总数）；
+   * status 优先于旧 state，q 匹配订单号/书名/用户名。概览统计不走本接口（/admin/overview 全量聚合）。
+   */
+  adminOrders: (params: AdminOrdersParams = {}) => {
     const sp = new URLSearchParams()
-    if (typeof params === 'boolean') {
-      sp.set('state', String(params))
-    } else {
-      if (params.status) sp.set('status', params.status)
-      if (params.state !== undefined) sp.set('state', String(params.state))
-    }
+    if (params.page) sp.set('page', String(params.page))
+    if (params.size) sp.set('size', String(params.size))
+    if (params.status) sp.set('status', params.status)
+    if (params.state !== undefined) sp.set('state', String(params.state))
+    const keyword = params.q?.trim()
+    if (keyword) sp.set('q', keyword)
     const query = sp.toString()
-    return request<Order[]>(`/admin/orders${query ? `?${query}` : ''}`)
+    return request<PageResponse<Order>>(`/admin/orders${query ? `?${query}` : ''}`)
   },
-  /** 后台订单 CSV 导出：参数语义与 adminOrders 一致；带 Bearer 拉 Blob，避免裸 <a href> 丢鉴权头。 */
-  exportAdminOrders: (params: { status?: OrderStatus | ''; state?: boolean } = {}) => {
+  /** 后台订单 CSV 导出：筛选语义与 adminOrders 一致（含 q，不分页）；带 Bearer 拉 Blob，避免裸 <a href> 丢鉴权头。 */
+  exportAdminOrders: (params: { status?: OrderStatus | ''; state?: boolean; q?: string } = {}) => {
     const sp = new URLSearchParams()
     if (params.status) sp.set('status', params.status)
     if (params.state !== undefined) sp.set('state', String(params.state))
+    const keyword = params.q?.trim()
+    if (keyword) sp.set('q', keyword)
     const query = sp.toString()
     return downloadCsv(`/admin/orders/export${query ? `?${query}` : ''}`)
   },

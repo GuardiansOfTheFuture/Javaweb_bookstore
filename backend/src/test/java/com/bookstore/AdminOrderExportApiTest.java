@@ -229,13 +229,13 @@ class AdminOrderExportApiTest {
         MvcResult listRes = mvc.perform(get("/api/admin/orders")
                         .header("Authorization", admin))
                 .andExpect(status().isOk()).andReturn();
-        int listCount = data(listRes).size();
+        int listCount = data(listRes).path("totalElements").asInt();
         assertEquals(listCount + 1, rows.size(), "未筛选导出单数应与列表接口一致");
         for (List<String> row : rows) {
             assertEquals(13, row.size(), "每行必须恰好 13 列");
         }
         if (!rows.isEmpty() && listCount > 0) {
-            assertEquals(data(listRes).get(0).path("id").asText(), rows.get(1).get(0), "默认按下单时间倒序首单一致");
+            assertEquals(data(listRes).path("items").get(0).path("id").asText(), rows.get(1).get(0), "默认按下单时间倒序首单一致");
             assertTrue(rows.get(1).get(1).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"),
                     "下单时间格式应为 yyyy-MM-dd HH:mm:ss：" + rows.get(1).get(1));
         }
@@ -250,11 +250,12 @@ class AdminOrderExportApiTest {
     @Test
     void statusFilterExportsOnlyThatStatusAndIllegalStatusMatchesList() throws Exception {
         String admin = demoAuth();
-        UserEntity u = createExportUser("exp-filter-" + UUID.randomUUID().toString().substring(0, 6));
+        String filterUsername = "exp-filter-" + UUID.randomUUID().toString().substring(0, 6);
+        UserEntity u = createExportUser(filterUsername);
         OrderEntity pending = createOrder(u, OrderStatus.PENDING, 50.0, "张三", "13800000001", "地址A", 1);
         OrderEntity shipped = createOrder(u, OrderStatus.SHIPPED, 80.0, "李四", "13800000002", "地址B", 2);
 
-        MvcResult exportRes = mvc.perform(get("/api/admin/orders/export?status=SHIPPED")
+        MvcResult exportRes = mvc.perform(get("/api/admin/orders/export?status=SHIPPED&q=" + filterUsername)
                         .header("Authorization", admin))
                 .andExpect(status().isOk()).andReturn();
         List<List<String>> rows = parseCsv(csvText(exportRes));
@@ -268,11 +269,11 @@ class AdminOrderExportApiTest {
         assertTrue(exportedIds.contains(shipped.getId()));
         assertFalse(exportedIds.contains(pending.getId()));
 
-        MvcResult listRes = mvc.perform(get("/api/admin/orders?status=SHIPPED")
+        MvcResult listRes = mvc.perform(get("/api/admin/orders?status=SHIPPED&q=" + filterUsername)
                         .header("Authorization", admin))
                 .andExpect(status().isOk()).andReturn();
         Set<String> listIds = new HashSet<>();
-        for (JsonNode n : data(listRes)) listIds.add(n.path("id").asText());
+        for (JsonNode n : data(listRes).path("items")) listIds.add(n.path("id").asText());
         assertEquals(listIds, exportedIds, "导出与列表 status 筛选口径必须完全一致");
 
         MvcResult badList = mvc.perform(get("/api/admin/orders?status=NOT_A_STATUS")
