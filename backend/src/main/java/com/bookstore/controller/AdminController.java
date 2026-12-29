@@ -470,9 +470,14 @@ public class AdminController {
         return ApiResponse.ok("批量确认发货处理完成", result);
     }
 
+    /** 后台 FAQ 分页列表：类级 @RequireAdmin 已覆盖鉴权；分页/关键词/启停过滤由 FaqService 校验，只读不写审计。 */
     @GetMapping("/faqs")
-    public ApiResponse<List<FaqDto>> listFaqs() {
-        return ApiResponse.ok(faqService.listAll());
+    public ApiResponse<PageResponse<FaqDto>> listFaqs(
+            @RequestParam(defaultValue = "1") String page,
+            @RequestParam(defaultValue = "10") String size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String enabled) {
+        return ApiResponse.ok(faqService.list(page, size, q, enabled));
     }
 
     @PostMapping("/faqs")

@@ -480,7 +480,17 @@ export const api = {
       ...jsonBody({ orderIds }),
     }),
 
-  adminFaqs: () => request<Faq[]>('/admin/faqs'),
+  /** 后台 FAQ 服务端分页：page/size/q/enabled，响应 PageResponse<Faq>（含停用行，totalElements 为筛选后条数）。 */
+  adminFaqs: (params: { page?: number; size?: number; q?: string; enabled?: boolean } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.page) sp.set('page', String(params.page))
+    if (params.size) sp.set('size', String(params.size))
+    const keyword = params.q?.trim()
+    if (keyword) sp.set('q', keyword)
+    if (params.enabled !== undefined) sp.set('enabled', String(params.enabled))
+    const query = sp.toString()
+    return request<PageResponse<Faq>>(`/admin/faqs${query ? `?${query}` : ''}`)
+  },
   createFaq: (payload: FaqPayload) =>
     request<Faq>('/admin/faqs', { method: 'POST', ...jsonBody(payload) }),
   updateFaq: (id: string, payload: FaqPayload) =>

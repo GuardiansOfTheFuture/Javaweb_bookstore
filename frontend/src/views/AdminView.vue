@@ -91,6 +91,19 @@ const orderKeywordInput = ref('')
 const orderAppliedQ = ref('')
 let orderListSeq = 0
 const faqs = ref<Faq[]>([])
+const FAQ_PAGE_SIZE = 10
+const faqPage = ref(1)
+const faqTotalElements = ref(0)
+const faqTotalPages = ref(0)
+const faqLoading = ref(false)
+const faqLoadedOnce = ref(false)
+/** FAQ 关键词输入草稿：仅回车/搜索按钮提交；faqAppliedQ 为已生效关键词 */
+const faqKeywordInput = ref('')
+const faqAppliedQ = ref('')
+/** 启停筛选：'' 全部（含停用）/ 'true' 启用中 / 'false' 已停用 */
+const faqEnabledFilter = ref<'' | 'true' | 'false'>('')
+let faqListSeq = 0
+const hasFaqFilter = computed(() => faqAppliedQ.value !== '' || faqEnabledFilter.value !== '')
 const stockAlerts = ref<StockAlert | null>(null)
 const stockLoading = ref(false)
 const restockingId = ref<string | null>(null)
@@ -270,14 +283,14 @@ async function loadAll() {
   const booksPromise = loadBooks()
   // 订单列表走独立分页加载（保留当前页/筛选/关键词，内部自 catch 保留旧列表），不与其它数据绑死
   const ordersPromise = loadOrders()
+  // FAQ 列表走独立分页加载（保留当前页/搜索/启停筛选，内部自 catch 保留旧列表）
+  const faqsPromise = loadFaqs()
   try {
-    const [c, f, s] = await Promise.all([
+    const [c, s] = await Promise.all([
       api.adminCategories(),
-      api.adminFaqs(),
       api.lowStockAlerts(),
     ])
     categories.value = c
-    faqs.value = f
     stockAlerts.value = s
     for (const book of s.items) {
       if (restockQty[book.id] === undefined) restockQty[book.id] = '10'
@@ -288,8 +301,98 @@ async function loadAll() {
   }
   await booksPromise
   await ordersPromise
+  await faqsPromise
   await overviewPromise
   await zeroResultPromise
+}
+
+/** FAQ 搜索/启停/页码同步 URL query（faqQ/faqEnabled/faqPage），刷新可恢复、非法值回退。 */
+function applyFaqQueryToState() {
+  faqAppliedQ.value = typeof route.query.faqQ === 'string' ? route.query.faqQ.trim() : ''
+  faqKeywordInput.value = faqAppliedQ.value
+  const enabled = typeof route.query.faqEnabled === 'string' ? route.query.faqEnabled.trim() : ''
+  faqEnabledFilter.value = enabled === 'true' || enabled === 'false' ? enabled : ''
+  const rawPage = typeof route.query.faqPage === 'string'
+    ? Number.parseInt(route.query.faqPage, 10)
+    : NaN
+  faqPage.value = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1
+}
+
+function syncFaqQuery() {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key !== 'faqQ' && key !== 'faqEnabled' && key !== 'faqPage' && typeof value === 'string') query[key] = value
+  }
+  if (faqAppliedQ.value) query.faqQ = faqAppliedQ.value
+  if (faqEnabledFilter.value) query.faqEnabled = faqEnabledFilter.value
+  if (faqPage.value > 1) query.faqPage = String(faqPage.value)
+  void router.replace({ path: route.path, query })
+}
+
+/**
+ * 后台 FAQ 分页加载：关键词 + 启停筛选 + 页码全走服务端，faqs 只存当前页。
+ * 失败保留旧列表/旧总数只 toast；当前页变空且超出总页数时自动退到最后一页重拉。
+ */
+async function loadFaqs(targetPage: number = faqPage.value) {
+  const seq = ++faqListSeq
+  faqLoading.value = true
+  try {
+    const res = await api.adminFaqs({
+      page: targetPage,
+      size: FAQ_PAGE_SIZE,
+      q: faqAppliedQ.value,
+      enabled: faqEnabledFilter.value === '' ? undefined : faqEnabledFilter.value === 'true',
+    })
+    if (seq !== faqListSeq) return
+    if (res.items.length === 0 && targetPage > 1 && targetPage > res.totalPages) {
+      await loadFaqs(Math.max(1, res.totalPages))
+      return
+    }
+    faqs.value = res.items
+    faqPage.value = res.page
+    faqTotalElements.value = res.totalElements
+    faqTotalPages.value = res.totalPages
+    faqLoadedOnce.value = true
+    syncFaqQuery()
+  } catch (e) {
+    if (seq !== faqListSeq) return
+    fail(e, '常见问题列表加载失败，请稍后重试')
+  } finally {
+    if (seq === faqListSeq) faqLoading.value = false
+  }
+}
+
+function goFaqPage(target: number) {
+  if (faqLoading.value || target < 1 || target > faqTotalPages.value || target === faqPage.value) return
+  void loadFaqs(target)
+}
+
+function submitFaqSearch() {
+  if (faqLoading.value) return
+  faqAppliedQ.value = faqKeywordInput.value.trim()
+  void loadFaqs(1)
+}
+
+function clearFaqSearch() {
+  if (faqLoading.value) return
+  faqKeywordInput.value = ''
+  if (!faqAppliedQ.value) return
+  faqAppliedQ.value = ''
+  void loadFaqs(1)
+}
+
+function selectFaqEnabled(value: '' | 'true' | 'false') {
+  if (faqLoading.value || faqEnabledFilter.value === value) return
+  faqEnabledFilter.value = value
+  void loadFaqs(1)
+}
+
+function clearFaqFilters() {
+  if (faqLoading.value) return
+  faqKeywordInput.value = ''
+  faqAppliedQ.value = ''
+  faqEnabledFilter.value = ''
+  void loadFaqs(1)
 }
 
 /**
@@ -446,7 +549,9 @@ async function ensureAdminDataLoaded() {
 
 onMounted(async () => {
   applyAuditQueryToState()
+  applyFaqQueryToState()
   if (route.query.auditQ || route.query.auditAction || route.query.auditPage) tab.value = 'audit'
+  else if (route.query.faqQ || route.query.faqEnabled || route.query.faqPage) tab.value = 'faqs'
   await auth.ensureSession()
   await ensureAdminDataLoaded()
   if (tab.value === 'audit' && auth.isAdmin) void loadAuditLogs()
@@ -2479,6 +2584,28 @@ async function confirmOrdersBatch() {
         </form>
 
         <div class="lg:col-span-8 space-y-3">
+          <div class="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+            <div class="flex gap-1.5" role="group" aria-label="按启用状态筛选常见问题">
+              <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
+                :class="faqEnabledFilter === '' ? '!bg-primary !text-on-primary' : ''"
+                :disabled="faqLoading" @click="selectFaqEnabled('')">全部</button>
+              <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
+                :class="faqEnabledFilter === 'true' ? '!bg-primary !text-on-primary' : ''"
+                :disabled="faqLoading" @click="selectFaqEnabled('true')">启用中</button>
+              <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
+                :class="faqEnabledFilter === 'false' ? '!bg-primary !text-on-primary' : ''"
+                :disabled="faqLoading" @click="selectFaqEnabled('false')">已停用</button>
+            </div>
+            <form class="flex gap-2" @submit.prevent="submitFaqSearch">
+              <input v-model="faqKeywordInput" type="search" maxlength="100"
+                class="input-field !w-full sm:!w-56 !py-2 text-sm"
+                placeholder="搜问题 / 回答 / 关键词" aria-label="搜索常见问题" />
+              <button type="submit" class="btn-primary !px-4 !py-2 text-xs shrink-0" :disabled="faqLoading">搜索</button>
+              <button v-if="faqKeywordInput || faqAppliedQ" type="button"
+                class="btn-ghost !px-3 !py-2 text-xs shrink-0" :disabled="faqLoading"
+                @click="clearFaqSearch">清除</button>
+            </form>
+          </div>
           <div v-for="faq in faqs" :key="faq.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-start gap-4">
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -2500,7 +2627,14 @@ async function confirmOrdersBatch() {
               <button @click="removeFaq(faq)" class="text-xs text-muted hover:text-accent-muted">删除</button>
             </div>
           </div>
-          <p v-if="!faqs.length" class="text-sm text-muted text-center py-10">暂无常见问题，可在左侧新增</p>
+          <div v-if="!faqs.length && faqLoadedOnce && hasFaqFilter" class="text-center py-10">
+            <p class="text-sm text-muted">没有匹配的常见问题</p>
+            <button type="button" class="btn-primary !px-5 !py-2 text-xs mt-4" :disabled="faqLoading" @click="clearFaqFilters">清除筛选</button>
+          </div>
+          <p v-else-if="!faqs.length && faqLoadedOnce" class="text-sm text-muted text-center py-10">暂无常见问题，可在左侧新增</p>
+          <p v-else-if="!faqs.length" class="text-sm text-muted text-center py-10">正在加载常见问题…</p>
+          <PaginationBar :page="faqPage" :total-pages="faqTotalPages" :total-elements="faqTotalElements"
+            unit="条" :disabled="faqLoading" @change="goFaqPage" />
         </div>
       </div>
 
