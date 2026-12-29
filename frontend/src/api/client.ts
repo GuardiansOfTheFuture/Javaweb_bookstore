@@ -319,11 +319,12 @@ export const api = {
   },
 
   /** 站内通知（全部需登录；目标用户只从后端会话取，不传 userId）。 */
-  notifications: (params: { page?: number; size?: number; unreadOnly?: boolean } = {}) => {
+  notifications: (params: { page?: number; size?: number; unreadOnly?: boolean; q?: string } = {}) => {
     const sp = new URLSearchParams()
     if (params.page) sp.set('page', String(params.page))
     if (params.size) sp.set('size', String(params.size))
     if (params.unreadOnly) sp.set('unreadOnly', 'true')
+    if (params.q) sp.set('q', params.q)
     const query = sp.toString()
     return request<PageResponse<Notification>>(`/notifications${query ? `?${query}` : ''}`)
   },

@@ -11,9 +11,37 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface UserNotificationRepository extends JpaRepository<UserNotificationEntity, String> {
-    Page<UserNotificationEntity> findByUserId(String userId, Pageable pageable);
 
-    Page<UserNotificationEntity> findByUserIdAndIsRead(String userId, Boolean isRead, Pageable pageable);
+    /**
+     * 本人通知服务端分页 + 未读/关键词筛选（JPQL，H2 与 MySQL 8 通用，与审计日志分页同一模式）：
+     * - userId 只取登录态，仅本人行；unreadOnly 与 q 关键词模糊可叠加；
+     * - pattern 已由服务层 trim + 小写 + escapeLike 转义并拼好 %pattern%：匹配标题、正文、类型或
+     *   关联订单 id（可空，coalesce 兜底）子串（大小写不敏感，转义符 '!' 防 %/_ 通配注入）；
+     * - createdAt 倒序 + id 倒序稳定兜底，分页由 Pageable 交数据库 LIMIT/OFFSET，
+     *   countQuery 与数据查询共用同一 WHERE，totalElements 为筛选后条数。
+     */
+    @Query(value = "select n from UserNotificationEntity n"
+            + " where n.userId = :userId"
+            + " and (:unreadOnly = false or n.isRead is null or n.isRead = false)"
+            + " and (:hasPattern = false"
+            + "   or lower(n.title) like :pattern escape '!'"
+            + "   or lower(n.content) like :pattern escape '!'"
+            + "   or lower(n.type) like :pattern escape '!'"
+            + "   or lower(coalesce(n.relatedOrderId, '')) like :pattern escape '!')"
+            + " order by n.createdAt desc, n.id desc",
+            countQuery = "select count(n) from UserNotificationEntity n"
+                    + " where n.userId = :userId"
+                    + " and (:unreadOnly = false or n.isRead is null or n.isRead = false)"
+                    + " and (:hasPattern = false"
+                    + "   or lower(n.title) like :pattern escape '!'"
+                    + "   or lower(n.content) like :pattern escape '!'"
+                    + "   or lower(n.type) like :pattern escape '!'"
+                    + "   or lower(coalesce(n.relatedOrderId, '')) like :pattern escape '!')")
+    Page<UserNotificationEntity> findPage(@Param("userId") String userId,
+                                          @Param("unreadOnly") boolean unreadOnly,
+                                          @Param("hasPattern") boolean hasPattern,
+                                          @Param("pattern") String pattern,
+                                          Pageable pageable);
 
     long countByUserIdAndIsRead(String userId, Boolean isRead);
 

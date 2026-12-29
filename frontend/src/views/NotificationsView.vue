@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, formatDateTime, parseBookstoreDate } from '@/api/client'
 import type { Notification } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import PaginationBar from '@/components/PaginationBar.vue'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useToastStore } from '@/stores/toast'
 
 const PAGE_SIZE = 10
 
+const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
 const unreadStore = useNotificationsStore()
@@ -18,18 +20,35 @@ const page = ref(1)
 const totalPages = ref(0)
 const totalElements = ref(0)
 const unreadOnly = ref(false)
+const keywordInput = ref('')
+const appliedQ = ref('')
+const loadedOnce = ref(false)
 const loading = ref(false)
 const markingAll = ref(false)
 const openingId = ref<string | null>(null)
 
 let requestSeq = 0
 
-const pageNumbers = computed(() => {
-  const total = totalPages.value
-  if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1)
-  const start = Math.max(1, Math.min(page.value - 2, total - 4))
-  return Array.from({ length: 5 }, (_, i) => start + i)
-})
+/** 搜索词/未读筛选/页码同步 URL query（q/unread/page），刷新可恢复、非法页码回退 1。 */
+function applyQueryToState() {
+  const q = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  appliedQ.value = q
+  keywordInput.value = q
+  unreadOnly.value = route.query.unread === 'true' || route.query.unread === '1'
+  const rawPage = typeof route.query.page === 'string' ? Number.parseInt(route.query.page, 10) : NaN
+  page.value = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1
+}
+
+function syncQuery() {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key !== 'q' && key !== 'unread' && key !== 'page' && typeof value === 'string') query[key] = value
+  }
+  if (appliedQ.value) query.q = appliedQ.value
+  if (unreadOnly.value) query.unread = 'true'
+  if (page.value > 1) query.page = String(page.value)
+  void router.replace({ path: route.path, query })
+}
 
 async function load() {
   const seq = ++requestSeq
@@ -39,18 +58,22 @@ async function load() {
       page: page.value,
       size: PAGE_SIZE,
       unreadOnly: unreadOnly.value,
+      q: appliedQ.value || undefined,
     })
     if (seq !== requestSeq) return
     if (res.totalElements > 0 && res.items.length === 0 && page.value > res.totalPages) {
       page.value = Math.max(1, res.totalPages)
+      syncQuery()
       await load()
       return
     }
     items.value = res.items
     totalElements.value = res.totalElements
     totalPages.value = res.totalPages
+    loadedOnce.value = true
   } catch (e) {
     if (seq !== requestSeq) return
+    // 失败保留旧列表/旧总数，只 toast 人话，不白屏
     toast.show(e instanceof Error ? e.message : '通知加载失败，请稍后重试', 'error')
   } finally {
     if (seq === requestSeq) loading.value = false
@@ -61,12 +84,33 @@ function switchFilter(nextUnreadOnly: boolean) {
   if (unreadOnly.value === nextUnreadOnly) return
   unreadOnly.value = nextUnreadOnly
   page.value = 1
+  syncQuery()
+  void load()
+}
+
+/** 显式触发搜索（回车/点按钮，不逐键请求）：应用 q 并回第 1 页，可与未读筛选叠加。 */
+function submitSearch() {
+  if (loading.value) return
+  appliedQ.value = keywordInput.value.trim()
+  page.value = 1
+  syncQuery()
+  void load()
+}
+
+function clearSearch() {
+  if (loading.value) return
+  keywordInput.value = ''
+  if (!appliedQ.value) return
+  appliedQ.value = ''
+  page.value = 1
+  syncQuery()
   void load()
 }
 
 function goPage(target: number) {
   if (loading.value || target < 1 || target > totalPages.value || target === page.value) return
   page.value = target
+  syncQuery()
   void load()
 }
 
@@ -136,6 +180,7 @@ function relativeTime(value: string): string {
 }
 
 onMounted(() => {
+  applyQueryToState()
   void load()
   void unreadStore.refreshUnreadCount()
 })
@@ -172,6 +217,24 @@ onMounted(() => {
           @click="switchFilter(true)"
         >未读{{ unreadStore.unreadCount > 0 ? `（${unreadStore.badgeText}）` : '' }}</button>
       </div>
+      <form class="flex gap-2 flex-wrap" @submit.prevent="submitSearch">
+        <input
+          v-model="keywordInput"
+          type="search"
+          maxlength="100"
+          class="input-field !w-52 sm:!w-64 !py-2 text-sm"
+          placeholder="搜标题 / 正文 / 类型 / 订单号"
+          aria-label="搜索通知"
+        />
+        <button type="submit" class="btn-primary !px-4 !py-2 text-xs shrink-0" :disabled="loading">搜索</button>
+        <button
+          v-if="keywordInput || appliedQ"
+          type="button"
+          class="btn-ghost !px-3 !py-2 text-xs shrink-0"
+          :disabled="loading"
+          @click="clearSearch"
+        >清除</button>
+      </form>
       <button
         type="button"
         class="btn-ghost !px-4 !py-2 text-xs sm:text-sm"
@@ -186,8 +249,17 @@ onMounted(() => {
     </div>
 
     <EmptyState
-      v-else-if="!items.length && unreadOnly"
-      title="没有未读消息"
+      v-else-if="!items.length && loadedOnce && appliedQ"
+      title="没有匹配的通知"
+      description="换个关键词再试，或清除搜索看全部通知。"
+      class="mt-6"
+    >
+      <button type="button" class="btn-primary" @click="clearSearch">清除搜索</button>
+    </EmptyState>
+
+    <EmptyState
+      v-else-if="!items.length && loadedOnce && unreadOnly"
+      title="没有未读通知"
       description="未读通知都已处理完啦；切换到「全部」可以回看历史通知。"
       class="mt-6"
     >
@@ -195,12 +267,21 @@ onMounted(() => {
     </EmptyState>
 
     <EmptyState
-      v-else-if="!items.length"
-      title="还没有消息通知"
+      v-else-if="!items.length && loadedOnce"
+      title="还没有通知"
       description="在这里能看到订单进度提醒和订阅图书的到货提醒。去挑几本喜欢的书看看吧。"
       class="mt-6"
     >
       <RouterLink to="/" class="btn-primary">去逛逛书目</RouterLink>
+    </EmptyState>
+
+    <EmptyState
+      v-else-if="!items.length && !loading"
+      title="通知加载失败"
+      description="网络或服务暂时不可用，稍后再试一次。"
+      class="mt-6"
+    >
+      <button type="button" class="btn-primary" @click="load">重新加载</button>
     </EmptyState>
 
     <template v-else>
@@ -246,21 +327,15 @@ onMounted(() => {
         </li>
       </ul>
 
-      <div v-if="totalPages > 1" class="mt-8 flex flex-wrap items-center justify-between gap-4">
-        <span class="text-xs text-muted">第 {{ page }} / {{ totalPages }} 页 · 共 {{ totalElements }} 条通知</span>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="page <= 1 || loading" @click="goPage(page - 1)">上一页</button>
-          <button
-            v-for="p in pageNumbers"
-            :key="p"
-            type="button"
-            class="w-8 h-8 rounded-md text-xs transition"
-            :class="p === page ? 'bg-primary text-on-primary border border-primary' : 'border border-line text-muted hover:border-accent-muted hover:text-accent-muted'"
-            @click="goPage(p)"
-          >{{ p }}</button>
-          <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="page >= totalPages || loading" @click="goPage(page + 1)">下一页</button>
-        </div>
-      </div>
+      <PaginationBar
+        :page="page"
+        :total-pages="totalPages"
+        :total-elements="totalElements"
+        unit="条通知"
+        :disabled="loading"
+        @change="goPage"
+      />
+      <p v-if="loadedOnce && totalPages <= 1" class="text-xs text-muted mt-6">共 {{ totalElements }} 条通知</p>
     </template>
   </div>
 </template>

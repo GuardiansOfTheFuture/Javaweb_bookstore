@@ -32,9 +32,10 @@ public class NotificationController {
     public ApiResponse<PageResponse<NotificationDto>> list(
             @RequestParam(defaultValue = "1") String page,
             @RequestParam(defaultValue = "10") String size,
-            @RequestParam(defaultValue = "false") boolean unreadOnly) {
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
+            @RequestParam(required = false) String q) {
         String userId = AuthContext.require().userId();
-        return ApiResponse.ok(notificationService.listMine(userId, page, size, unreadOnly));
+        return ApiResponse.ok(notificationService.listMine(userId, page, size, unreadOnly, q));
     }
 
     @GetMapping("/unread-count")

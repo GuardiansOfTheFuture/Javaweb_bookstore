@@ -15,6 +15,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -23,7 +24,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -147,15 +147,25 @@ public class NotificationService {
         return "你订阅的《" + bookName + "》已到货，欢迎前往图书详情页查看当前库存并购买。";
     }
 
+    /**
+     * 本人通知分页列表：created_at 倒序（同刻 id 倒序兜底），unreadOnly 只看未读，
+     * q 关键词对标题/正文/类型/关联订单 id 不区分大小写模糊匹配（trim + 小写 + escapeLike 转义，
+     * 空=不筛选，超过 100 字 400 人话），两者可叠加；筛选/排序/分页全在数据库层，
+     * totalElements 为筛选后条数。page/size 沿用既有口径（page≥1、size 1~100，越界/非数字 400 人话）。
+     */
     @Transactional(readOnly = true)
-    public PageResponse<NotificationDto> listMine(String userId, String pageRaw, String sizeRaw, boolean unreadOnly) {
+    public PageResponse<NotificationDto> listMine(String userId, String pageRaw, String sizeRaw,
+                                                  boolean unreadOnly, String q) {
         int page = parsePage(pageRaw);
         int size = parseSize(sizeRaw);
-        PageRequest pageable = PageRequest.of(page - 1, size,
-                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-        Page<UserNotificationEntity> result = unreadOnly
-                ? repository.findByUserIdAndIsRead(userId, false, pageable)
-                : repository.findByUserId(userId, pageable);
+        String keyword = q == null ? "" : q.trim();
+        if (keyword.length() > 100) {
+            throw BusinessException.badRequest("搜索关键词过长，请缩短后重试");
+        }
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<UserNotificationEntity> result = repository.findPage(
+                userId, unreadOnly, pattern != null, pattern, PageRequest.of(page - 1, size));
         Map<String, String> bookIdByName = resolveArrivalBookIds(result.getContent());
         List<NotificationDto> items = result.getContent().stream()
                 .map(row -> NotificationDto.from(row, arrivalLink(row, bookIdByName)))
@@ -246,6 +256,11 @@ public class NotificationService {
         String trimmed = orderId.trim();
         String shortId = trimmed.length() <= 8 ? trimmed : trimmed.substring(0, 8);
         return shortId.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与审计日志 escapeLike 同一口径，防止 %/_/! 通配注入。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private static int parsePage(String raw) {
