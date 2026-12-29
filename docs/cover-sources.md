@@ -4,7 +4,7 @@
 
 | 文件 | 书名 | 图片来源 media_url | 来源页 page_url |
 |---|---|---|---|
-| demo-book-01.jpg | 深入理解计算机系统 | https://img.alicdn.com/bao/uploaded/i1/2455255647/O1CN01I2Ht2z1raN81OXcNk_!!2455255647.jpg | https://book.idnshop.cc/books/23874393707 |
+| demo-book-01.jpg | 深入理解计算机系统 | https://img.alicdn.com/i3/756849246/O1CN01gQGIQj2IAioyWiCM7-756849246.png | https://www.taouq.com/id-2KjRavNiotge6O7nMZIaK7tDtD-JRMPPdFaK47wV2aSV/ |
 | demo-book-02.jpg | 人工智能：一种现代方法 | https://www.hainan-biuh.edu.cn/wp-content/uploads/2025/02/035081-01-2-768x0-c-default.webp | https://www.hainan-biuh.edu.cn/en/2025/02/13/four-biuh-students-listed-top-10-reading-champions-in-lian/ |
 | demo-book-03.jpg | 算法导论 | https://ask.qcloudimg.com/http-save/yehe-2802732/t0ryrcrqoq.jpeg | https://cloud.tencent.com/developer/article/1369108 |
 | demo-book-04.jpg | 数据密集型应用系统设计 | https://gcs.rimg.com.tw/g1/7/e1/cf/22121751638479_757.jpg | https://www.ruten.com.tw/item/22121751638479/ |
