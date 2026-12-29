@@ -10,6 +10,7 @@ import com.bookstore.dto.StockAlertDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CategoryRepository;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -213,8 +214,10 @@ public class AdminService {
                 continue;
             }
             // 与 resolveImage 相同的 normalize + startsWith + isRegularFile 防穿越判断，但不调用其抛 404 分支、不暴露路径。
+            // imagesDir 依赖启动目录（相对路径），演示封面同时打包在 classpath:/covers/ 兜底，两处任一存在即正常。
             Path target = imagesDir.resolve(image).normalize();
-            if (!target.startsWith(imagesDir) || !Files.isRegularFile(target)) {
+            boolean onDisk = target.startsWith(imagesDir) && Files.isRegularFile(target);
+            if (!onDisk && !hasBundledCover(image)) {
                 fileMissingCount++;
                 issues.add(new CoverCheckDto.CoverIssue(book.getId(), book.getName(), image,
                         "FILE_NOT_FOUND", "封面文件不存在：" + image));
@@ -237,6 +240,34 @@ public class AdminService {
             throw BusinessException.notFound("图片不存在");
         }
         return target;
+    }
+
+    /** 演示封面打包在 classpath:/covers/，不依赖启动目录与 imagesDir 相对路径。 */
+    public boolean hasBundledCover(String filename) {
+        if (filename == null || !filename.matches(IMAGE_FILENAME_PATTERN)) return false;
+        try (InputStream in = getClass().getResourceAsStream("/covers/" + filename)) {
+            return in != null;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 读取封面字节：先 imagesDir（后台上传优先），缺失时回退 classpath:/covers/ 打包演示封面。
+     * 此前 imagesDir 为相对路径 ../BookStore/WebRoot/images，启动目录不同就整站封面 404 变占位卡。
+     */
+    public byte[] readImage(String filename) throws IOException {
+        if (filename == null || !filename.matches(IMAGE_FILENAME_PATTERN)) {
+            throw BusinessException.notFound("图片不存在");
+        }
+        Path target = imagesDir.resolve(filename).normalize();
+        if (target.startsWith(imagesDir) && Files.isRegularFile(target)) {
+            return Files.readAllBytes(target);
+        }
+        try (InputStream in = getClass().getResourceAsStream("/covers/" + filename)) {
+            if (in != null) return in.readAllBytes();
+        }
+        throw BusinessException.notFound("图片不存在");
     }
 
     private void apply(BookEntity book, BookRequest request, CategoryEntity category) {

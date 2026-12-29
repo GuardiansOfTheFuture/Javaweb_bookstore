@@ -209,7 +209,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_AI_API_KEY` | 空 | 模型 Key，**只从环境变量读取，绝不写入仓库**；默认空为「知识库模式」，不发任何外部模型请求、只查本店书目与 FAQ，配了 Key 才走模型且仍只依据检索结果 |
 | `BOOKSTORE_AI_BASE_URL` / `BOOKSTORE_AI_MODEL` | `https://api.openai.com/v1` / `gpt-4o-mini` | OpenAI 兼容接口与模型 |
 | `BOOKSTORE_AI_TIMEOUT` | `10` | 模型请求超时秒数 |
-| `BOOKSTORE_IMAGES_DIR` | `../BookStore/WebRoot/images` | 封面上传/读取目录 |
+| `BOOKSTORE_IMAGES_DIR` | `../BookStore/WebRoot/images` | 封面上传/读取目录；演示封面同时打包在 `backend/src/main/resources/covers/`，目录缺失时 `/api/images` 自动回退打包封面，不依赖启动目录。封面来源见 `docs/cover-sources.md` |
 | `BOOKSTORE_FRONTEND_DIR` | `../frontend/dist` | 生产静态 SPA 目录 |
 | `BOOKSTORE_SPA_ENABLED` | `true` | 是否启用 SPA history 回退 |
 | `BOOKSTORE_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | 开发 CORS 白名单 |
@@ -281,7 +281,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET | `/api/admin/audit-logs?page=1&size=20&action=` | 管理员 | **审计只读查询**：`page ≥ 1`、`size` 1-100（越界人话报错），按 `created_at` 倒序返回 `PageResponse<AdminAuditLogDto>`；`action` 可选过滤（如 `BOOK_CREATE`）；无删除/修改审计接口 |
 | GET | `/api/kb/search?q=&limit=5` | 公开 | 知识库检索（书目实时查库 + `faq` 表启用行 + **公开 10% 上限内试读检索**，`BookHit.stock` 返回真实值，null 仍为 null；表为空时返回人话空结果不 500）。响应在原有 `books` / `faqs` 外新增 `previews: [{ source:"preview", bookId, bookName, chapterNo, chapterTitle, snippet, previewPercent:10, score }]`：命中试读标题或**上限内**正文时返回 `source="preview"` 与书名/章名，`snippet` 只从截断后的安全 `content` 截取（锁定章仅标题命中时 `snippet=""`）。无试读命中时 `message` 保持旧文案不变，有试读命中时形如「找到 X 本相关图书、Y 条常见问题、Z 处试读章节（可免费试读前10%）。」（详见「知识库维护与试读纳入检索契约」） |
 | POST | `/api/ai/chat` `{message}` | 公开 | **AI 知识库对话（只基于本店书目 + 启用 FAQ + 公开 10% 试读元数据）**：默认 `BOOKSTORE_AI_API_KEY` 为空时不发任何外部模型请求，返回 `mode="retrieval-fallback"` 的人话知识库回答（无「未调用大模型/兜底/null」等技术词，逐本报真实书名/作者/价格/库存，FAQ 原样引用，结尾固定「以上来自本店书目与常见问题，价格和库存以图书页面为准。」）；有试读命中时回答附「相关试读章节」行提示「可免费试读前10%，到该书详情页点击「试读」即可阅读」，绝不引用或复述上限外正文，也不编造价格/库存/运费。配 Key 后才调模型且只依据检索结果（grounding JSON 含 `previews`，system prompt 禁止推测未解锁内容），返回 `mode="rag"`（模型异常仍退回知识库回答）。**契约字段**：`books` 始终是检索命中的书（零命中为 `[]`），`faqs` 为命中的常见问题，`previews` 为安全试读命中列表（6 参旧构造器兼容缺省为空），`recommendations` **仅在书目/FAQ/试读三者全部零命中时**填从 `book` 表真实取的至多 3 本书（`stock>0` 有库存优先、再按 `id` 升序，价格/库存真实，库里没书则 `[]`，`score=0`），绝不混入 `books` 冒充命中（详见「AI 知识库模式契约」） |
-| GET | `/api/images/{filename}` | 公开 | 演示/上传封面 |
+| GET | `/api/images/{filename}` | 公开 | 上传封面优先，缺失回退 classpath 打包演示封面（中文版封面图） |
 | GET | `/api/health` | 公开 | **健康检查/探活**：统一 `ApiResponse`，`data` 含 `status=UP`、`application`（应用名）、`time`（ISO-8601 当前时间）、`database=UP`；对数据源执行 `select 1`，库不通返回 503「数据库暂时连不上，服务当前不健康，请稍后重试」，不泄露连接串/账号，不引入 actuator |
 
 ## 新旧技术对照
