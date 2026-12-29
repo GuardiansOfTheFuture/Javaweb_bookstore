@@ -3,6 +3,7 @@ package com.bookstore.controller;
 import com.bookstore.common.ApiResponse;
 import com.bookstore.config.AuthContext;
 import com.bookstore.config.RequireAuth;
+import com.bookstore.dto.BuyAgainDto;
 import com.bookstore.dto.CartRequests.CreateOrderRequest;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.ShippingSnapshot;
@@ -75,5 +76,21 @@ public class OrderController {
     public ApiResponse<OrderDto> confirmReceipt(@PathVariable String id) {
         return ApiResponse.ok("已确认收货，订单已完成",
                 orderService.confirmReceipt(id, AuthContext.require().userId()));
+    }
+
+    /**
+     * 一键复购（再次购买）：只接收路径 id 与 X-Cart-Token 请求头（可空，空时服务端生成新 token 并在 cart.cartToken 带回），
+     * 不接收请求体 userId/价格/数量；复购必须本人（管理员复购他人订单同样 403）。
+     */
+    @PostMapping("/{id}/buy-again")
+    @RequireAuth
+    public ApiResponse<BuyAgainDto> buyAgain(
+            @PathVariable String id,
+            @RequestHeader(value = "X-Cart-Token", required = false) String cartToken) {
+        BuyAgainDto result = orderService.buyAgain(id, AuthContext.require().userId(), cartToken);
+        String message = result.addedTotalQuantity() > 0
+                ? "已加入购物车 " + result.addedTotalQuantity() + " 件"
+                : "没有可加入的商品";
+        return ApiResponse.ok(message, result);
     }
 }

@@ -17,6 +17,7 @@ import type {
   BookReview,
   BookReviewSummary,
   BookSuggestion,
+  BuyAgainResult,
   Cart,
   Category,
   CategoryMergeResult,
@@ -247,6 +248,19 @@ export const api = {
   /** 确认收货：仅本人 SHIPPED 订单转为 COMPLETED；已 COMPLETED 幂等返回。 */
   confirmReceipt: (id: string) =>
     request<Order>(`/orders/${encodeURIComponent(id)}/confirm-receipt`, { method: 'POST' }),
+  /**
+   * 订单一键复购（再次购买）：POST 不带请求体，request() 自动带 Bearer 与本地 X-Cart-Token。
+   * 响应购物车嵌套在 cart 字段（cart.cartToken），这里同步保存服务端下发/新生成的购物车 token。
+   */
+  buyAgain: async (id: string): Promise<BuyAgainResult> => {
+    const result = await request<BuyAgainResult>(`/orders/${encodeURIComponent(id)}/buy-again`, {
+      method: 'POST',
+    })
+    if (result?.cart?.cartToken) {
+      localStorage.setItem(CART_TOKEN_KEY, result.cart.cartToken)
+    }
+    return result
+  },
 
   /** 站内通知（全部需登录；目标用户只从后端会话取，不传 userId）。 */
   notifications: (params: { page?: number; size?: number; unreadOnly?: boolean } = {}) => {
@@ -437,6 +451,17 @@ export function coverUrl(image: string | null | undefined): string {
 
 export function formatPrice(value: number): string {
   return Number(value).toFixed(2)
+}
+
+/** 一键复购 toast 汇总文案：具体跳过/封顶原因由页面内 BuyAgainResultCard 完整列出，toast 保持简短。 */
+export function buyAgainToastText(result: BuyAgainResult): string {
+  if (result.addedTotalQuantity <= 0) {
+    return '没有可加入的商品：本次未加入任何商品，原因见下方明细'
+  }
+  if (result.skippedCount > 0) {
+    return `已加入购物车 ${result.addedTotalQuantity} 件，${result.skippedCount} 项未全量加入（原因见下方明细）`
+  }
+  return `已加入购物车 ${result.addedTotalQuantity} 件`
 }
 
 /** 概览计数格式化：整数四舍五入取整 + 千分位分隔，非有限值兜底 0。 */

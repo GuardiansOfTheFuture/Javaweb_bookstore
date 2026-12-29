@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
-import type { Cart } from '@/api/types'
+import type { BuyAgainResult, Cart } from '@/api/types'
 import { useToastStore } from './toast'
 
 export const useCartStore = defineStore('cart', () => {
@@ -52,5 +52,12 @@ export const useCartStore = defineStore('cart', () => {
     cart.value = await api.clearCart()
   }
 
-  return { cart, loading, totalQuantity, totalPrice, refresh, add, update, remove, clear }
+  /** 订单一键复购：合并后直接用接口返回的完整购物车刷新徽标数量（cartToken 已由 api.buyAgain 保存）。 */
+  async function buyAgain(orderId: string): Promise<BuyAgainResult> {
+    const result = await api.buyAgain(orderId)
+    cart.value = result.cart
+    return result
+  }
+
+  return { cart, loading, totalQuantity, totalPrice, refresh, add, update, remove, clear, buyAgain }
 })

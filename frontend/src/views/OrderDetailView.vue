@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   api,
+  ApiError,
+  buyAgainToastText,
   coverUrl,
   formatDateTime,
   formatPrice,
@@ -10,16 +12,22 @@ import {
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { Order } from '@/api/types'
+import type { BuyAgainResult, Order } from '@/api/types'
+import BuyAgainResultCard from '@/components/BuyAgainResultCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { useCartStore } from '@/stores/cart'
 import { useToastStore } from '@/stores/toast'
 
 const route = useRoute()
+const router = useRouter()
 const toast = useToastStore()
+const cartStore = useCartStore()
 const order = ref<Order | null>(null)
 const loading = ref(true)
 const acting = ref(false)
 const actionError = ref('')
+const buyAgainLoading = ref(false)
+const buyAgainResult = ref<BuyAgainResult | null>(null)
 
 const currentStatus = computed(() => (order.value ? orderEffectiveStatus(order.value) : 'PENDING'))
 const activeStepIndex = computed(() =>
@@ -38,6 +46,7 @@ const normalSteps = computed(() => {
 
 async function load() {
   loading.value = true
+  buyAgainResult.value = null
   try {
     order.value = await api.order(String(route.params.id))
   } catch (e) {
@@ -101,6 +110,29 @@ function printOrderSheet() {
   window.print()
 }
 
+/** 一键复购：所有状态均可点击；只按后端结果汇总 toast 并展示页面内明细卡片，不自动跳购物车（由用户点「去购物车」）。 */
+async function buyAgainCurrentOrder() {
+  const o = order.value
+  if (!o || buyAgainLoading.value || acting.value) return
+  buyAgainLoading.value = true
+  actionError.value = ''
+  try {
+    const result = await cartStore.buyAgain(o.id)
+    buyAgainResult.value = result
+    toast.show(buyAgainToastText(result), result.addedTotalQuantity > 0 ? 'success' : 'error')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      const msg = e.message || '请先登录后再操作'
+      toast.show(msg, 'error')
+      router.push({ path: '/login', query: { redirect: route.fullPath } })
+      return
+    }
+    reportError(e, '再次购买失败，请稍后重试')
+  } finally {
+    buyAgainLoading.value = false
+  }
+}
+
 onMounted(load)
 watch(() => route.params.id, load)
 </script>
@@ -152,6 +184,19 @@ watch(() => route.params.id, load)
               @click="confirmCurrentReceipt"
               class="btn-primary !px-5 !py-2 text-xs"
             >{{ acting ? '处理中…' : '确认收货' }}</button>
+            <!-- 再次购买与订单原状态无关：待发货/已发货/已完成/已取消均展示 -->
+            <button
+              type="button"
+              :disabled="buyAgainLoading || acting"
+              :aria-busy="buyAgainLoading"
+              @click="buyAgainCurrentOrder"
+              class="btn-wine-line"
+            >{{ buyAgainLoading ? '加入中…' : '再次购买' }}</button>
+            <RouterLink
+              v-if="buyAgainResult && buyAgainResult.addedTotalQuantity > 0"
+              to="/cart"
+              class="self-center text-xs text-jd-red-text hover:underline"
+            >去购物车 →</RouterLink>
           </div>
         </div>
       </div>
@@ -159,6 +204,13 @@ watch(() => route.params.id, load)
       <p v-if="actionError" class="rounded-md border border-accent-muted/30 bg-accent-muted/10 px-5 py-3 text-sm text-accent-muted break-words">
         {{ actionError }}
       </p>
+
+      <BuyAgainResultCard
+        v-if="buyAgainResult"
+        :result="buyAgainResult"
+        :caption="`再次购买 · 订单 ${order.id.slice(0, 14)}…`"
+        @close="buyAgainResult = null"
+      />
 
       <!-- 订单状态时间线：正常链路 待发货→已发货→已完成；已取消单独展示取消时间与说明 -->
       <div class="card-surface p-6 sm:p-8">

@@ -184,6 +184,33 @@ export interface OrderConfirmBatchResult {
   results: OrderConfirmBatchResultItem[]
 }
 
+/**
+ * POST /api/orders/{id}/buy-again 单条合并明细：requestedQuantity 为合并同书多行后的请求数量，
+ * addedQuantity 为本次实际加入数量；全量加入 reason 为「已加入」，封顶/跳过均带人话原因。
+ */
+export interface BuyAgainItemResult {
+  bookId: string | null
+  bookName: string
+  requestedQuantity: number
+  addedQuantity: number
+  reason: string
+}
+
+/**
+ * POST /api/orders/{id}/buy-again 响应 data：
+ * - added：实际加入数量 > 0 的明细（含部分封顶加入，reason 注明封顶原因）；
+ * - skipped：实际加入数量 = 0 的明细（完全跳过）；
+ * - addedTotalQuantity：本次共加入件数；
+ * - skippedCount：未全量加入的条数 = skipped.length + added 中部分封顶的条数。
+ */
+export interface BuyAgainResult {
+  cart: Cart
+  added: BuyAgainItemResult[]
+  skipped: BuyAgainItemResult[]
+  addedTotalQuantity: number
+  skippedCount: number
+}
+
 /** 收货地址簿行：无 userId 字段，归属只由后端登录会话决定。 */
 export interface Address {
   id: string

@@ -33,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class CartService {
     private static final long TTL_MS = 7L * 24 * 3600 * 1000;
-    private static final int MAX_QUANTITY_PER_BOOK = 99;
+    /** 购物车单书数量上限 99（包内共享给 OrderService.buyAgain 计算封顶余量）。 */
+    static final int MAX_QUANTITY_PER_BOOK = 99;
 
     private final BookRepository bookRepository;
     private final CartItemRepository cartItemRepository;
@@ -144,6 +145,44 @@ public class CartService {
         String effective = ensureToken(token);
         cartItemRepository.deleteByCartToken(effective);
         return CartDto.empty(effective);
+    }
+
+    /**
+     * 一键复购内部合并写入口（仅供 OrderService.buyAgain 在同一事务内调用，不改变 addItem 抛异常口径）：
+     * 把调用方已按库存算好的各书增量累加进指定购物车（同书累加而非覆盖），单书总量防御性封顶 99 且绝不削减已有数量；
+     * increments 中 null/<=0 的项直接忽略。token 为空时生成新 token 并随返回的 CartDto 带回；全跳过（increments 全空）时
+     * 不新增/修改任何购物车行，只回传合并后的当前购物车快照。
+     */
+    @Transactional
+    public CartDto addManyCapped(String token, Map<String, Integer> increments) {
+        String effective = ensureToken(token);
+        Map<String, Integer> clean = increments == null ? Map.of() : increments;
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (Map.Entry<String, Integer> entry : clean.entrySet()) {
+            String bookId = entry.getKey();
+            Integer addQty = entry.getValue();
+            if (bookId == null || addQty == null || addQty <= 0) {
+                continue;
+            }
+            CartItemEntity row = cartItemRepository
+                    .findByCartTokenAndBookId(effective, bookId).orElse(null);
+            int current = row == null ? 0 : row.getQuantity();
+            int next = Math.max(current, Math.min(MAX_QUANTITY_PER_BOOK, current + addQty));
+            if (next <= 0) {
+                continue;
+            }
+            if (row == null) {
+                row = new CartItemEntity();
+                row.setId(UUID.randomUUID().toString());
+                row.setCartToken(effective);
+                row.setBookId(bookId);
+                row.setCreatedAt(now);
+            }
+            row.setQuantity(next);
+            row.setUpdatedAt(now);
+            cartItemRepository.save(row);
+        }
+        return buildCart(effective, rowsOf(effective));
     }
 
     /** Used by OrderService inside a transaction; returns a snapshot of line items. */

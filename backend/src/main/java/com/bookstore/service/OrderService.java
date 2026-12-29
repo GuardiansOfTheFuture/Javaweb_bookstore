@@ -9,6 +9,9 @@ import com.bookstore.domain.OrderItemEntity;
 import com.bookstore.domain.OrderStatus;
 import com.bookstore.domain.UserEntity;
 import com.bookstore.dto.AdminRequests.ConfirmBatchRequest;
+import com.bookstore.dto.BuyAgainDto;
+import com.bookstore.dto.BuyAgainDto.BuyAgainItemDto;
+import com.bookstore.dto.CartDto;
 import com.bookstore.dto.OrderConfirmBatchDto;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.OrderDto.OrderItemDto;
@@ -500,6 +503,112 @@ public class OrderService {
         // 仅 completeIfShipped 命中 1 行（真正 SHIPPED→COMPLETED）才通知；已 COMPLETED 幂等返回在上面已返回
         notifyOrderEvent(fresh.getUserId(), NotificationType.ORDER_COMPLETED, orderId);
         return toDto(fresh, orderItemRepository.findByOrderIdOrderById(orderId));
+    }
+
+    /**
+     * 订单一键复购（再次购买）：把本人订单的商品合并进当前 X-Cart-Token 购物车。
+     * 口径（与 README「订单一键复购契约」一致）：
+     * 1) 归属：订单不存在 404「订单不存在」；不是本人订单一律 403「只能复购自己的订单」——与 getOrderForUser 的
+     *    404（不存在）/403（他人）状态码口径一致，但刻意不启用 getOrderForUser 的 admin 放行：管理员能看他人详情，
+     *    也绝不能复购他人订单；userId 只取登录态，控制器不接收请求体，前端传价格/数量/userId 均无效。
+     * 2) 空订单（无任何订单商品行）：400「这笔订单没有可再次购买的商品」，不返回空成功、不生成新 token、不动购物车。
+     * 3) 合并方式：同一本书在订单里出现多行先按 bookId 合并请求数量再处理（与逐行累加结果等价，且明细一书一条更清晰）。
+     * 4) 逐书规则：图书已删除/不存在 → 跳过（orderitem 无书名快照列，书已删时 bookName 回退「该图书」）；stock=0 → 跳过记缺货；
+     *    stock>0 → 实际加入 min(请求数量, stock - 购物车已有数量)，且单书总量不超过 99；stock=NULL → 按请求数量加入但受 99 上限封顶。
+     * 5) 非幂等：重复点击「再次购买」每次都按上述规则再累加一遍（直到库存/99 封顶），不做幂等去重、不静默吞掉；复购只加购物车，不扣库存、不建订单。
+     * 6) 事务与部分跳过：本方法 @Transactional，写购物车复用 cartService.addManyCapped 同事务提交；单条缺货/删书/封顶只记入明细，
+     *    不回滚其它已加入的书。全部跳过时仍返回 200（added 为空、skipped 明细、未变的购物车）。
+     * 7) skippedCount 口径：未全量加入的合并商品条数 = skipped.size()（加入 0 本）+ added 中 addedQuantity < requestedQuantity 的部分封顶条数；
+     *    added 只放实际加入数量 > 0 的明细（含部分封顶），故 added 与 skipped 列表互不重叠。
+     */
+    @Transactional
+    public BuyAgainDto buyAgain(String orderId, String userId, String cartToken) {
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> BusinessException.notFound("订单不存在"));
+        if (userId == null || !userId.equals(order.getUserId())) {
+            throw BusinessException.forbidden("只能复购自己的订单");
+        }
+
+        List<Object[]> rows = orderItemRepository.findBuyAgainLines(orderId);
+        if (rows.isEmpty()) {
+            throw BusinessException.badRequest("这笔订单没有可再次购买的商品");
+        }
+
+        // 同一本书多行先合并请求数量；bookId 为空的异常行单独收集按已删书跳过报告
+        Map<String, Integer> requestedByBook = new LinkedHashMap<>();
+        List<Integer> nullBookQuantities = new ArrayList<>();
+        for (Object[] row : rows) {
+            int qty = row[0] instanceof Number n ? Math.max(0, n.intValue()) : 0;
+            Object rawBookId = row.length > 1 ? row[1] : null;
+            String bookId = rawBookId == null ? null : rawBookId.toString();
+            if (bookId == null || bookId.isBlank()) {
+                nullBookQuantities.add(qty);
+            } else {
+                requestedByBook.merge(bookId, qty, (a, b) -> (int) Math.min(Integer.MAX_VALUE, (long) a + (long) b));
+            }
+        }
+
+        Map<String, Integer> currentCart = cartService.snapshot(cartToken);
+        List<BuyAgainItemDto> added = new ArrayList<>();
+        List<BuyAgainItemDto> skipped = new ArrayList<>();
+        Map<String, Integer> increments = new LinkedHashMap<>();
+        int partialCount = 0;
+
+        for (Map.Entry<String, Integer> entry : requestedByBook.entrySet()) {
+            String bookId = entry.getKey();
+            int requested = entry.getValue();
+            BookEntity book = bookRepository.findById(bookId).orElse(null);
+            if (book == null) {
+                skipped.add(new BuyAgainItemDto(bookId, "该图书", requested, 0,
+                        "该图书已下架或被删除，已跳过"));
+                continue;
+            }
+            boolean hasName = book.getName() != null && !book.getName().isBlank();
+            String bookName = hasName ? book.getName() : "该图书";
+            String label = hasName ? "《" + bookName + "》" : bookName;
+            Integer stock = book.getStock();
+            if (stock != null && stock <= 0) {
+                skipped.add(new BuyAgainItemDto(bookId, bookName, requested, 0,
+                        label + "暂时缺货，已跳过"));
+                continue;
+            }
+
+            int current = currentCart.getOrDefault(bookId, 0);
+            int maxAllowed = stock != null
+                    ? Math.min(CartService.MAX_QUANTITY_PER_BOOK, stock)
+                    : CartService.MAX_QUANTITY_PER_BOOK;
+            int room = Math.max(0, maxAllowed - current);
+            int actual = Math.min(requested, room);
+            boolean stockLimited = stock != null && stock <= CartService.MAX_QUANTITY_PER_BOOK;
+
+            if (actual <= 0) {
+                String reason = stockLimited
+                        ? label + "库存只有 " + stock + " 本，购物车中已有 " + current + " 本，未再加入"
+                        : label + "购物车单书已达 " + CartService.MAX_QUANTITY_PER_BOOK
+                                + " 本上限（当前已有 " + current + " 本），未再加入";
+                skipped.add(new BuyAgainItemDto(bookId, bookName, requested, 0, reason));
+            } else if (actual < requested) {
+                String reason = stockLimited
+                        ? label + "库存只有 " + stock + " 本，已按库存上限加入 " + actual + " 本"
+                        : label + "购物车单书最多 " + CartService.MAX_QUANTITY_PER_BOOK
+                                + " 本，已按上限加入 " + actual + " 本";
+                added.add(new BuyAgainItemDto(bookId, bookName, requested, actual, reason));
+                increments.put(bookId, actual);
+                partialCount++;
+            } else {
+                added.add(new BuyAgainItemDto(bookId, bookName, requested, actual, "已加入"));
+                increments.put(bookId, actual);
+            }
+        }
+
+        for (Integer qty : nullBookQuantities) {
+            skipped.add(new BuyAgainItemDto(null, "该图书", qty, 0, "该图书已下架或被删除，已跳过"));
+        }
+
+        CartDto cart = cartService.addManyCapped(cartToken, increments);
+        int addedTotalQuantity = added.stream().mapToInt(BuyAgainItemDto::addedQuantity).sum();
+        int skippedCount = skipped.size() + partialCount;
+        return new BuyAgainDto(cart, List.copyOf(added), List.copyOf(skipped), addedTotalQuantity, skippedCount);
     }
 
     /** 通知发送双保险：NotificationService 内部已吞异常打 warn，这里再兜一层（含单测 5 参构造 null）。 */
