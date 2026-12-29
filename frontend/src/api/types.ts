@@ -227,11 +227,25 @@ export interface KbFaqHit {
   score: number
 }
 
+/** 知识库检索中的试读命中：source 固定为 "preview"，snippet 只取公开 10% 上限内正文。 */
+export interface KbPreviewHit {
+  source: 'preview' | string
+  bookId: string
+  bookName: string
+  chapterNo: number
+  chapterTitle: string
+  snippet: string
+  previewPercent: number
+  score: number
+}
+
 export interface KbSearchResult {
   query: string
   message: string
   books: KbBookHit[]
   faqs: KbFaqHit[]
+  /** 公开 10% 上限内试读命中；旧后端或未启用时可能缺省，前端按 [] 处理。 */
+  previews?: KbPreviewHit[]
 }
 
 export interface AiChatResult {
@@ -242,6 +256,59 @@ export interface AiChatResult {
   faqs: KbFaqHit[]
   /** 仅知识库零命中时返回的真实图书推荐（不混入 books 冒充命中）；库里无书时为空数组。 */
   recommendations?: KbBookHit[]
+  previews?: KbPreviewHit[]
+}
+
+/** GET /api/books/{id}/preview 中的单章：charCount 为整章完整字数，content 只含上限内安全正文。 */
+export interface BookPreviewChapter {
+  chapterNo: number
+  title: string
+  content: string
+  charCount: number
+  readable: boolean
+  truncated: boolean
+}
+
+/** GET /api/books/{id}/preview 公开试读响应。 */
+export interface BookPreview {
+  bookId: string
+  totalChapters: number
+  totalChars: number
+  previewLimitChars: number
+  previewPercent: number
+  chapters: BookPreviewChapter[]
+  hasPreview: boolean
+}
+
+/** 后台试读章节 CRUD 行（管理端可见完整正文）。 */
+export interface AdminPreviewChapter {
+  id: string
+  bookId: string
+  chapterNo: number
+  title: string
+  content: string
+  charCount: number
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface PreviewChapterPayload {
+  chapterNo: number
+  title: string
+  content: string
+}
+
+/** GET /api/admin/knowledge/overview：后台知识库维护概览真实聚合。 */
+export interface KnowledgeOverview {
+  bookCount: number
+  categoryCount: number
+  faqCount: number
+  enabledFaqCount: number
+  previewChapterCount: number
+  previewCoveredBookCount: number
+  zeroResultWindowDays: number
+  zeroResultKeywordCount: number
+  zeroResultKeywords: ZeroResultKeyword[]
 }
 
 export interface RegisterPayload {

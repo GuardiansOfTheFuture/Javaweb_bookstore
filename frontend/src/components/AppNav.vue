@@ -145,58 +145,62 @@ async function handleLogout() {
 </script>
 
 <template>
-  <header class="fixed top-4 inset-x-0 z-50 px-4 sm:px-6">
-    <div class="max-w-7xl mx-auto glass-nav rounded-lg px-3 sm:px-6 py-3">
-      <div class="flex items-center gap-2.5 sm:gap-4">
+  <!-- 电商顶栏：白底固定条，Logo + 红描边大搜索框（红色搜索按钮）+ 购物车入口（红色角标） -->
+  <header class="fixed top-0 inset-x-0 z-50 bg-surface border-b border-line shadow-soft">
+    <div class="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8">
+      <div class="h-16 flex items-center gap-2.5 sm:gap-5">
         <RouterLink to="/" class="flex items-center shrink-0 min-w-0" aria-label="纸间书店首页">
-          <BrandLogo variant="glass" :size="32" show-text text-class="text-[17px] text-ink" />
+          <BrandLogo variant="glass" :size="32" show-text text-class="text-[16px] sm:text-[17px] text-ink font-semibold" />
         </RouterLink>
 
-        <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-md relative" @submit.prevent="submitSearch">
-          <input
-            v-model="search"
-            type="search"
-            placeholder="搜索书名、作者或主题…"
-            autocomplete="off"
-            role="combobox"
-            aria-autocomplete="list"
-            aria-controls="desktop-suggest-list"
-            :aria-expanded="suggestOpen && suggestScope === 'desktop'"
-            class="w-full rounded-full border border-line bg-canvas pl-11 pr-4 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
-            @focus="focusSearch('desktop')"
-            @keydown.down.prevent="moveActive(1)"
-            @keydown.up.prevent="moveActive(-1)"
-            @keydown.enter="onEnterKey"
-            @keydown.esc.prevent="closeSuggestions"
-          />
-          <button type="submit" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted hover:text-accent-muted" aria-label="搜索">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          </button>
+        <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-xl relative" @submit.prevent="submitSearch">
+          <div class="flex w-full items-stretch rounded-lg border-2 border-jd-red bg-surface overflow-hidden focus-within:ring-2 focus-within:ring-jd-red/15">
+            <input
+              v-model="search"
+              type="search"
+              placeholder="搜索书名、作者或主题，如「算法」「三体」…"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls="desktop-suggest-list"
+              :aria-expanded="suggestOpen && suggestScope === 'desktop'"
+              class="flex-1 min-w-0 bg-transparent pl-3.5 pr-2 py-2 text-sm text-ink placeholder:text-muted/80 outline-none"
+              @focus="focusSearch('desktop')"
+              @keydown.down.prevent="moveActive(1)"
+              @keydown.up.prevent="moveActive(-1)"
+              @keydown.enter="onEnterKey"
+              @keydown.esc.prevent="closeSuggestions"
+            />
+            <button type="submit" class="shrink-0 bg-jd-red hover:bg-jd-red-dark text-white text-sm font-medium px-4 lg:px-5 transition flex items-center gap-1.5" aria-label="搜索">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span class="hidden lg:inline">搜索</span>
+            </button>
+          </div>
 
           <div
             v-if="suggestOpen && suggestScope === 'desktop'"
-            class="absolute left-0 right-0 top-full mt-2 z-50 card-surface overflow-hidden shadow-glass"
+            class="absolute left-0 right-0 top-full mt-1.5 z-50 card-surface overflow-hidden shadow-glass"
           >
             <ul v-if="suggestions.length" id="desktop-suggest-list" role="listbox" class="py-1.5 max-h-80 overflow-y-auto">
               <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
                 <button
                   type="button"
                   class="w-full flex items-center gap-3 px-3 py-2 text-left transition"
-                  :class="index === activeIndex ? 'bg-canvas' : 'hover:bg-canvas/60'"
+                  :class="index === activeIndex ? 'bg-canvas' : 'hover:bg-canvas/70'"
                   @mousedown.prevent
                   @mouseenter="activeIndex = index"
                   @click="selectSuggestion(item)"
                 >
-                  <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-canvas text-accent-muted flex items-center justify-center text-xs font-display">
+                  <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-canvas text-accent-muted flex items-center justify-center text-xs">
                     <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" class="w-full h-full object-cover" />
                     <span v-else>书</span>
                   </span>
                   <span class="min-w-0 flex-1">
-                    <span class="block text-sm font-medium truncate">{{ item.name }}</span>
+                    <span class="block text-sm font-medium text-ink truncate">{{ item.name }}</span>
                     <span class="block text-xs text-muted truncate mt-0.5">{{ item.author }}</span>
                   </span>
                   <span class="text-right shrink-0">
-                    <span class="block text-sm font-semibold text-ink">¥{{ formatPrice(item.price) }}</span>
+                    <span class="block text-sm font-semibold text-jd-red-text tabular-nums">¥{{ formatPrice(item.price) }}</span>
                     <span class="block text-[10px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
                   </span>
                 </button>
@@ -206,38 +210,39 @@ async function handleLogout() {
           </div>
         </form>
 
-        <nav class="hidden md:flex items-center gap-1 text-sm ml-auto">
-          <RouterLink to="/" class="px-3 py-2 rounded-md transition hover:text-accent-muted tracking-wide" :class="route.path === '/' ? 'text-accent-muted font-medium' : 'text-muted'">书目</RouterLink>
-          <RouterLink to="/orders" class="px-3 py-2 rounded-md transition hover:text-accent-muted tracking-wide" :class="route.path.startsWith('/orders') ? 'text-accent-muted font-medium' : 'text-muted'">我的订单</RouterLink>
-          <RouterLink v-if="auth.isAuthenticated" to="/favorites" class="px-3 py-2 rounded-md transition hover:text-accent-muted tracking-wide" :class="route.path === '/favorites' ? 'text-accent-muted font-medium' : 'text-muted'">我的收藏</RouterLink>
-          <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-md transition hover:text-accent-muted tracking-wide" :class="route.path.startsWith('/admin') ? 'text-accent-muted font-medium' : 'text-muted'">运营台</RouterLink>
+        <nav class="hidden lg:flex items-center gap-0.5 text-sm ml-auto shrink-0">
+          <RouterLink to="/" class="px-2.5 py-2 rounded-md transition hover:text-jd-red-text whitespace-nowrap" :class="route.path === '/' ? 'text-jd-red-text font-medium' : 'text-ink'">书目</RouterLink>
+          <RouterLink to="/orders" class="px-2.5 py-2 rounded-md transition hover:text-jd-red-text whitespace-nowrap" :class="route.path.startsWith('/orders') ? 'text-jd-red-text font-medium' : 'text-ink'">我的订单</RouterLink>
+          <RouterLink v-if="auth.isAuthenticated" to="/favorites" class="px-2.5 py-2 rounded-md transition hover:text-jd-red-text whitespace-nowrap" :class="route.path === '/favorites' ? 'text-jd-red-text font-medium' : 'text-ink'">我的收藏</RouterLink>
+          <RouterLink v-if="auth.isAdmin" to="/admin" class="px-2.5 py-2 rounded-md transition hover:text-jd-red-text whitespace-nowrap" :class="route.path.startsWith('/admin') ? 'text-jd-red-text font-medium' : 'text-ink'">运营台</RouterLink>
         </nav>
 
-        <div class="flex items-center gap-1.5 sm:gap-2 ml-auto md:ml-0">
-          <button @click="theme.toggle()" class="w-9 h-9 rounded-md border border-line flex items-center justify-center text-muted hover:text-accent-muted transition" :aria-label="theme.isDark ? '切换浅色' : '切换深色'">
+        <div class="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0 shrink-0">
+          <button @click="theme.toggle()" class="w-9 h-9 rounded-lg border border-line flex items-center justify-center text-muted hover:text-ink transition" :aria-label="theme.isDark ? '切换浅色' : '切换深色'">
             <svg v-if="theme.isDark" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
             <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
           </button>
 
-          <RouterLink to="/cart" class="relative w-9 h-9 rounded-md border border-line flex items-center justify-center text-muted hover:text-accent-muted transition shrink-0" aria-label="购物车">
+          <RouterLink to="/cart" class="relative h-9 px-2.5 rounded-lg border border-line bg-surface flex items-center justify-center gap-1.5 text-ink hover:border-jd-red hover:text-jd-red-text transition shrink-0" aria-label="购物车" title="购物车">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
-            <span v-if="cart.totalQuantity" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-on-primary text-[10px] font-bold flex items-center justify-center">{{ cart.totalQuantity }}</span>
+            <span class="hidden xl:inline text-xs font-medium">购物车</span>
+            <span v-if="cart.totalQuantity" class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-jd-red text-white text-[10px] font-bold flex items-center justify-center">{{ cart.totalQuantity }}</span>
           </RouterLink>
 
           <RouterLink
             v-if="auth.isAuthenticated"
             to="/notifications"
-            class="relative w-9 h-9 rounded-md border flex items-center justify-center transition shrink-0"
-            :class="route.path === '/notifications' ? 'border-accent-muted/60 text-accent-muted bg-accent-soft' : 'border-line text-muted hover:text-accent-muted'"
+            class="relative w-9 h-9 rounded-lg border flex items-center justify-center transition shrink-0"
+            :class="route.path === '/notifications' ? 'border-accent-muted/60 text-accent-muted bg-accent-soft' : 'border-line text-muted hover:text-ink'"
             :aria-label="notifications.unreadCount > 0 ? `消息通知，${notifications.unreadCount} 条未读` : '消息通知'"
             title="消息通知"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-            <span v-if="notifications.unreadCount > 0" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-on-primary text-[10px] font-bold flex items-center justify-center leading-none">{{ notifications.badgeText }}</span>
+            <span v-if="notifications.unreadCount > 0" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-jd-red text-white text-[10px] font-bold flex items-center justify-center leading-none">{{ notifications.badgeText }}</span>
           </RouterLink>
 
           <template v-if="auth.isAuthenticated">
-            <div class="relative hidden sm:block pl-2 border-l border-line">
+            <div class="relative hidden md:block pl-2 border-l border-line">
               <button
                 type="button"
                 @click="userMenuOpen = !userMenuOpen"
@@ -246,55 +251,57 @@ async function handleLogout() {
                 :aria-expanded="userMenuOpen"
               >
                 <span class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-semibold">{{ (auth.user?.username || '我').slice(0, 1).toUpperCase() }}</span>
-                <span class="max-w-[90px] truncate">{{ auth.user?.username || '我的账号' }}</span>
+                <span class="max-w-[80px] truncate">{{ auth.user?.username || '我的账号' }}</span>
                 <svg class="w-3 h-3 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div v-if="userMenuOpen" class="absolute right-0 top-full mt-2 w-44 card-surface p-1.5 flex flex-col gap-0.5 animate-in" role="menu">
                 <span class="px-3 py-2 text-[11px] text-muted border-b border-line mb-0.5 truncate">{{ auth.user?.username || '我的账号' }}</span>
-                <RouterLink to="/orders" class="px-3 py-2 rounded-md text-sm text-muted hover:text-accent-muted hover:bg-canvas/60 transition">我的订单</RouterLink>
-                <RouterLink to="/favorites" class="px-3 py-2 rounded-md text-sm hover:text-accent-muted hover:bg-canvas/60 transition" :class="route.path === '/favorites' ? 'text-accent-muted font-medium' : 'text-muted'">我的收藏</RouterLink>
-                <RouterLink to="/notifications" class="flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm hover:text-accent-muted hover:bg-canvas/60 transition" :class="route.path === '/notifications' ? 'text-accent-muted font-medium' : 'text-muted'">
+                <RouterLink to="/orders" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition">我的订单</RouterLink>
+                <RouterLink to="/favorites" class="px-3 py-2 rounded-md text-sm hover:text-ink hover:bg-canvas transition" :class="route.path === '/favorites' ? 'text-jd-red-text font-medium' : 'text-muted'">我的收藏</RouterLink>
+                <RouterLink to="/notifications" class="flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm hover:text-ink hover:bg-canvas transition" :class="route.path === '/notifications' ? 'text-jd-red-text font-medium' : 'text-muted'">
                   <span>消息通知</span>
-                  <span v-if="notifications.unreadCount > 0" class="px-1.5 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-bold leading-none">{{ notifications.badgeText }}</span>
+                  <span v-if="notifications.unreadCount > 0" class="px-1.5 py-0.5 rounded-full bg-jd-red text-white text-[10px] font-bold leading-none">{{ notifications.badgeText }}</span>
                 </RouterLink>
-                <RouterLink to="/addresses" class="px-3 py-2 rounded-md text-sm hover:text-accent-muted hover:bg-canvas/60 transition" :class="route.path === '/addresses' ? 'text-accent-muted font-medium' : 'text-muted'">收货地址</RouterLink>
-                <RouterLink to="/account" class="px-3 py-2 rounded-md text-sm hover:text-accent-muted hover:bg-canvas/60 transition" :class="route.path === '/account' ? 'text-accent-muted font-medium' : 'text-muted'">账号设置</RouterLink>
-                <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-md text-sm text-muted hover:text-accent-muted hover:bg-canvas/60 transition">运营台</RouterLink>
-                <button @click="handleLogout" class="text-left px-3 py-2 rounded-md text-sm text-muted hover:text-accent-muted hover:bg-canvas/60 transition border-t border-line mt-0.5">退出登录</button>
+                <RouterLink to="/addresses" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition">收货地址</RouterLink>
+                <RouterLink to="/account" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition">账号设置</RouterLink>
+                <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition">运营台</RouterLink>
+                <button @click="handleLogout" class="text-left px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition border-t border-line mt-0.5">退出登录</button>
               </div>
             </div>
           </template>
-          <RouterLink v-else to="/login" class="btn-primary !px-4 !py-2 text-xs sm:text-sm">登录</RouterLink>
+          <RouterLink v-else to="/login" class="btn-primary !px-3.5 !py-2 !text-xs">登录</RouterLink>
 
-          <button @click="mobileOpen = !mobileOpen" class="md:hidden w-9 h-9 rounded-full border border-line flex items-center justify-center text-muted" aria-label="菜单">
+          <button @click="mobileOpen = !mobileOpen" class="lg:hidden w-9 h-9 rounded-lg border border-line flex items-center justify-center text-muted" aria-label="菜单">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
         </div>
       </div>
 
-      <div v-if="mobileOpen" class="md:hidden mt-3 pt-3 border-t border-line space-y-3 animate-in">
+      <div v-if="mobileOpen" class="lg:hidden pb-3 pt-1 border-t border-line space-y-3 animate-in">
         <form ref="mobileSearchForm" class="relative" @submit.prevent="submitSearch">
-          <input
-            v-model="search"
-            type="search"
-            placeholder="搜索书名、作者或主题…"
-            autocomplete="off"
-            role="combobox"
-            aria-autocomplete="list"
-            aria-controls="mobile-suggest-list"
-            :aria-expanded="suggestOpen && suggestScope === 'mobile'"
-            class="input-field !rounded-full pl-10"
-            @focus="focusSearch('mobile')"
-            @keydown.down.prevent="moveActive(1)"
-            @keydown.up.prevent="moveActive(-1)"
-            @keydown.enter="onEnterKey"
-            @keydown.esc.prevent="closeSuggestions"
-          />
-          <button type="submit" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-label="搜索"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          <div class="flex items-stretch rounded-lg border-2 border-jd-red bg-surface overflow-hidden">
+            <input
+              v-model="search"
+              type="search"
+              placeholder="搜索书名、作者或主题…"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls="mobile-suggest-list"
+              :aria-expanded="suggestOpen && suggestScope === 'mobile'"
+              class="flex-1 min-w-0 bg-transparent pl-3.5 pr-2 py-2 text-sm text-ink outline-none"
+              @focus="focusSearch('mobile')"
+              @keydown.down.prevent="moveActive(1)"
+              @keydown.up.prevent="moveActive(-1)"
+              @keydown.enter="onEnterKey"
+              @keydown.esc.prevent="closeSuggestions"
+            />
+            <button type="submit" class="shrink-0 bg-jd-red text-white text-sm font-medium px-4" aria-label="搜索">搜索</button>
+          </div>
 
           <div
             v-if="suggestOpen && suggestScope === 'mobile'"
-            class="absolute left-0 right-0 top-full mt-2 z-50 card-surface overflow-hidden shadow-glass"
+            class="absolute left-0 right-0 top-full mt-1.5 z-50 card-surface overflow-hidden shadow-glass"
           >
             <ul v-if="suggestions.length" id="mobile-suggest-list" role="listbox" class="py-1.5 max-h-72 overflow-y-auto">
               <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
@@ -306,16 +313,16 @@ async function handleLogout() {
                   @mouseenter="activeIndex = index"
                   @click="selectSuggestion(item)"
                 >
-                  <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-canvas text-accent-muted flex items-center justify-center text-xs font-display">
+                  <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-canvas text-accent-muted flex items-center justify-center text-xs">
                     <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" class="w-full h-full object-cover" />
                     <span v-else>书</span>
                   </span>
                   <span class="min-w-0 flex-1">
-                    <span class="block text-sm font-medium truncate">{{ item.name }}</span>
+                    <span class="block text-sm font-medium text-ink truncate">{{ item.name }}</span>
                     <span class="block text-xs text-muted truncate mt-0.5">{{ item.author }}</span>
                   </span>
                   <span class="text-right shrink-0">
-                    <span class="block text-sm font-semibold text-ink">¥{{ formatPrice(item.price) }}</span>
+                    <span class="block text-sm font-semibold text-jd-red-text">¥{{ formatPrice(item.price) }}</span>
                     <span class="block text-[10px] text-muted mt-0.5">{{ item.matchType === 'TITLE' ? '书名命中' : '作者命中' }}</span>
                   </span>
                 </button>

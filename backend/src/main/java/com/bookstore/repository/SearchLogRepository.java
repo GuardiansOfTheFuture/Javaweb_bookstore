@@ -32,4 +32,9 @@ public interface SearchLogRepository extends JpaRepository<SearchLogEntity, Stri
             + "where s.resultCount = 0 and s.createdAt >= :since group by s.keyword "
             + "order by count(s) desc, max(s.createdAt) desc, s.keyword asc")
     List<Object[]> findZeroResultKeywords(@Param("since") LocalDateTime since, Pageable pageable);
+
+    /** 知识库维护概览：窗口内零结果搜索的去重关键词个数（单条 count distinct 查询，无 N+1）。 */
+    @Query("select count(distinct s.keyword) from SearchLogEntity s "
+            + "where s.resultCount = 0 and s.createdAt >= :since")
+    long countDistinctZeroResultKeywords(@Param("since") LocalDateTime since);
 }

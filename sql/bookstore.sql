@@ -33,6 +33,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-search-log.sql。
 -- 2026-12-29 category 新增 sort_order int not null default 0（分类展示排序：sort_order 升序、同值按名称升序）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-category-sort.sql。
+-- 2026-12-29 新增第 16 张表 book_preview_chapter（图书试读章节，公开只按全书试读总字数 10% 截断开放）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-book-preview.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -264,4 +266,23 @@ create table if not exists search_log
     result_count int not null,
     created_at datetime not null,
     key search_log_keyword_created_at_idx (keyword, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 图书试读章节（第 16 张表）：book_id 为真实外键引用 book(id)，ON DELETE CASCADE 保证删书时级联清理试读行。
+-- 同书章序由 (book_id, chapter_no) 唯一约束保证不重复；char_count 与正文长度一致（content.length()）。
+-- 公开接口只开放全书试读章节总字数 10%（向下取整）以内的正文，上限外正文绝不返回；
+-- 演示种子正文均为明确标注「演示试读」的导读式示例内容，非原著正文。
+create table if not exists book_preview_chapter
+(
+    id varchar(40) not null primary key,
+    book_id varchar(40) not null,
+    chapter_no int not null,
+    title varchar(200) not null,
+    content mediumtext not null,
+    char_count int not null,
+    created_at datetime not null,
+    updated_at datetime not null,
+    constraint book_preview_chapter_book_FK foreign key(book_id) references book(id) on delete cascade,
+    constraint book_preview_chapter_book_no_UQ unique(book_id, chapter_no),
+    key book_preview_chapter_book_idx (book_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

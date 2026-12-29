@@ -15,18 +15,20 @@ import {
   orderEffectiveStatus,
   orderStatusLabel,
 } from '@/api/client'
-import type { AdminAuditLog, AdminOverview, Book, BookImportResult, BookImportRow, Category, CoverCheckResult, CoverIssue, Faq, Order, OrderConfirmBatchResult, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
+import type { AdminAuditLog, AdminOverview, AdminPreviewChapter, Book, BookImportResult, BookImportRow, Category, CoverCheckResult, CoverIssue, Faq, KbSearchResult, KnowledgeOverview, Order, OrderConfirmBatchResult, OrderStatus, StockAlert, ZeroResultKeyword } from '@/api/types'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
+import { usePreviewStore } from '@/stores/preview'
 import { useToastStore } from '@/stores/toast'
 
-type Tab = 'books' | 'stock' | 'categories' | 'orders' | 'faqs' | 'audit'
+type Tab = 'books' | 'stock' | 'categories' | 'orders' | 'faqs' | 'knowledge' | 'audit'
 const tabs: { key: Tab; label: string }[] = [
   { key: 'books', label: '图书管理' },
   { key: 'stock', label: '库存预警' },
   { key: 'categories', label: '分类管理' },
   { key: 'orders', label: '订单管理' },
   { key: 'faqs', label: 'FAQ 管理' },
+  { key: 'knowledge', label: '知识库' },
   { key: 'audit', label: '操作审计' },
 ]
 type OrderFilter = 'all' | OrderStatus
@@ -39,6 +41,7 @@ const orderTabs: { key: OrderFilter; label: string }[] = [
 ]
 const auth = useAuthStore()
 const toast = useToastStore()
+const previewStore = usePreviewStore()
 const tab = ref<Tab>('books')
 const ADMIN_BOOK_PAGE_SIZE = 20
 /** books 只保存当前页数据，不再承担全量书目缓存职责 */
@@ -360,10 +363,14 @@ function formatAuditTime(value: string): string {
   return formatDateTime(value)
 }
 
-// 切到「操作审计」/「库存预警」标签时拉取最新数据（含刚完成的后台操作/补货）。
+// 切到「操作审计」/「库存预警」/「知识库」标签时拉取最新数据（含刚完成的后台操作/补货/试读维护）。
 watch(tab, (value) => {
   if (value === 'audit') loadAuditLogs()
   if (value === 'stock') loadLowStock()
+  if (value === 'knowledge') {
+    void loadKnowledgeOverview()
+    void initKnowledgePreviewBooks()
+  }
 })
 
 async function loadLowStock() {
@@ -1034,6 +1041,217 @@ async function removeFaq(faq: Faq) {
   }
 }
 
+// ---- 知识库维护：概览统计 + 检索测试 + FAQ 入口 + 试读章节 CRUD（全部走 @RequireAdmin 后端接口） ----
+const kbOverview = ref<KnowledgeOverview | null>(null)
+const kbOverviewLoading = ref(false)
+const kbOverviewError = ref('')
+let kbOverviewSeq = 0
+
+async function loadKnowledgeOverview() {
+  const seq = ++kbOverviewSeq
+  kbOverviewLoading.value = true
+  kbOverviewError.value = ''
+  try {
+    const data = await api.adminKnowledgeOverview()
+    if (seq !== kbOverviewSeq) return
+    kbOverview.value = data
+  } catch (e) {
+    if (seq !== kbOverviewSeq) return
+    kbOverviewError.value = e instanceof Error ? e.message : '知识库概览加载失败，请稍后重试'
+  } finally {
+    if (seq === kbOverviewSeq) kbOverviewLoading.value = false
+  }
+}
+
+const kbTestQuery = ref('')
+const kbTestLoading = ref(false)
+const kbTestResult = ref<KbSearchResult | null>(null)
+const kbTestError = ref('')
+let kbTestSeq = 0
+
+async function runKnowledgeSearch(preset?: string) {
+  const q = (preset ?? kbTestQuery.value).trim()
+  if (!q) {
+    toast.show('请输入要测试的检索关键词', 'error')
+    return
+  }
+  if (preset !== undefined) kbTestQuery.value = q
+  const seq = ++kbTestSeq
+  kbTestLoading.value = true
+  kbTestError.value = ''
+  try {
+    const res = await api.kbSearch(q, 10)
+    if (seq !== kbTestSeq) return
+    kbTestResult.value = res
+  } catch (e) {
+    if (seq !== kbTestSeq) return
+    kbTestResult.value = null
+    kbTestError.value = e instanceof Error ? e.message : '知识库检索测试失败，请稍后重试'
+  } finally {
+    if (seq === kbTestSeq) kbTestLoading.value = false
+  }
+}
+
+const previewBookOptions = ref<Book[]>([])
+const previewBookKeyword = ref('')
+const previewBookId = ref('')
+const previewBookLoading = ref(false)
+const previewChapters = ref<AdminPreviewChapter[]>([])
+const previewChaptersLoading = ref(false)
+const previewChaptersError = ref('')
+const previewSaving = ref(false)
+const previewDeletingId = ref<string | null>(null)
+const editingPreviewId = ref<string | null>(null)
+const previewForm = reactive({ chapterNo: 1, title: '', content: '' })
+let previewBookSeq = 0
+let previewListSeq = 0
+
+const previewBookTitle = computed(() =>
+  previewBookOptions.value.find(b => b.id === previewBookId.value)?.name || '')
+
+const suggestedNextChapterNo = computed(() =>
+  previewChapters.value.reduce((max, row) => Math.max(max, row.chapterNo), 0) + 1)
+
+function resetPreviewForm() {
+  editingPreviewId.value = null
+  previewForm.chapterNo = suggestedNextChapterNo.value
+  previewForm.title = ''
+  previewForm.content = ''
+}
+
+async function loadPreviewChapters() {
+  const bookId = previewBookId.value
+  const seq = ++previewListSeq
+  if (!bookId) {
+    previewChapters.value = []
+    previewChaptersError.value = ''
+    previewChaptersLoading.value = false
+    return
+  }
+  previewChaptersLoading.value = true
+  previewChaptersError.value = ''
+  try {
+    const rows = await api.adminPreviewChapters(bookId)
+    if (seq !== previewListSeq) return
+    previewChapters.value = rows
+  } catch (e) {
+    if (seq !== previewListSeq) return
+    previewChapters.value = []
+    previewChaptersError.value = e instanceof Error ? e.message : '试读章节加载失败，请稍后重试'
+  } finally {
+    if (seq === previewListSeq) previewChaptersLoading.value = false
+  }
+}
+
+async function searchPreviewBookOptions(keepSelection = false) {
+  const seq = ++previewBookSeq
+  previewBookLoading.value = true
+  try {
+    const kw = previewBookKeyword.value.trim()
+    const res = await api.books({ page: 1, size: 50, ...(kw ? { q: kw } : {}) })
+    if (seq !== previewBookSeq) return
+    previewBookOptions.value = res.items
+    const stillPresent = keepSelection && res.items.some(b => b.id === previewBookId.value)
+    if (!stillPresent) {
+      previewBookId.value = res.items[0]?.id || ''
+      await loadPreviewChapters()
+      resetPreviewForm()
+    }
+  } catch (e) {
+    if (seq === previewBookSeq) fail(e, '候选图书加载失败，请稍后重试')
+  } finally {
+    if (seq === previewBookSeq) previewBookLoading.value = false
+  }
+}
+
+async function initKnowledgePreviewBooks() {
+  if (!previewBookOptions.value.length) {
+    await searchPreviewBookOptions(false)
+  } else {
+    await loadPreviewChapters()
+  }
+}
+
+async function onPreviewBookSelect() {
+  await loadPreviewChapters()
+  resetPreviewForm()
+}
+
+function editPreviewChapter(row: AdminPreviewChapter) {
+  editingPreviewId.value = row.id
+  previewForm.chapterNo = row.chapterNo
+  previewForm.title = row.title
+  previewForm.content = row.content
+}
+
+async function savePreviewChapter() {
+  if (previewSaving.value) return
+  const bookId = previewBookId.value
+  if (!bookId) {
+    toast.show('请先选择要维护试读的图书', 'error')
+    return
+  }
+  const chapterNo = Number(previewForm.chapterNo)
+  const title = previewForm.title.trim()
+  const content = previewForm.content.trim()
+  if (!Number.isInteger(chapterNo) || chapterNo < 1) {
+    toast.show('章序必须为不小于 1 的整数', 'error')
+    return
+  }
+  if (!title) {
+    toast.show('请输入章节标题', 'error')
+    return
+  }
+  if (title.length > 200) {
+    toast.show('章节标题不能超过 200 个字', 'error')
+    return
+  }
+  if (!content) {
+    toast.show('请输入章节试读正文', 'error')
+    return
+  }
+  if (content.length > 20000) {
+    toast.show('章节试读正文不能超过 20000 个字', 'error')
+    return
+  }
+  previewSaving.value = true
+  try {
+    const payload = { chapterNo, title, content }
+    if (editingPreviewId.value) {
+      await api.updatePreviewChapter(bookId, editingPreviewId.value, payload)
+      toast.show(`《${previewBookTitle.value || '该书'}》试读章节已更新`)
+    } else {
+      await api.createPreviewChapter(bookId, payload)
+      toast.show(`《${previewBookTitle.value || '该书'}》试读章节已新增`)
+    }
+    await loadPreviewChapters()
+    resetPreviewForm()
+    await Promise.all([loadKnowledgeOverview(), previewStore.refresh()])
+  } catch (e) {
+    fail(e, '保存试读章节失败')
+  } finally {
+    previewSaving.value = false
+  }
+}
+
+async function removePreviewChapter(row: AdminPreviewChapter) {
+  if (previewDeletingId.value) return
+  if (!window.confirm(`确定删除第 ${row.chapterNo} 章「${row.title}」吗？删除后前台试读与知识库检索会立即停止展示该章节。`)) return
+  previewDeletingId.value = row.id
+  try {
+    await api.deletePreviewChapter(row.bookId, row.id)
+    if (editingPreviewId.value === row.id) resetPreviewForm()
+    toast.show(`第 ${row.chapterNo} 章试读已删除`)
+    await loadPreviewChapters()
+    resetPreviewForm()
+    await Promise.all([loadKnowledgeOverview(), previewStore.refresh()])
+  } catch (e) {
+    fail(e, '删除试读章节失败')
+  } finally {
+    previewDeletingId.value = null
+  }
+}
+
 const filteredOrders = computed(() => orders.value.filter(o =>
   orderFilter.value === 'all' ? true : orderEffectiveStatus(o) === orderFilter.value))
 
@@ -1329,8 +1547,8 @@ async function confirmOrdersBatch() {
 
       <div id="admin-tabs-bar" class="flex gap-2 mt-8 border-b border-line pb-3 overflow-x-auto">
         <button v-for="t in tabs" :key="t.key" @click="tab = t.key"
-          class="rounded-md px-5 py-2 text-sm tracking-wide transition whitespace-nowrap shrink-0"
-          :class="tab === t.key ? 'bg-primary text-on-primary border border-primary' : 'border border-transparent text-muted hover:text-accent-muted'">
+          class="rounded-lg px-4 sm:px-5 py-2 text-sm font-medium transition whitespace-nowrap shrink-0"
+          :class="tab === t.key ? 'bg-jd-red text-white border border-jd-red' : 'border border-line bg-surface text-muted hover:text-jd-red-text'">
           {{ t.label }}
           <span v-if="t.key === 'stock' && lowStockCount > 0"
             class="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-accent-muted">{{ lowStockCount }}</span>
@@ -1964,6 +2182,250 @@ async function confirmOrdersBatch() {
           </div>
           <p v-if="!faqs.length" class="text-sm text-muted text-center py-10">暂无常见问题，可在左侧新增</p>
         </div>
+      </div>
+
+      <!-- 知识库维护：真实概览统计 + 公开检索测试 + FAQ 快捷入口 + 试读章节维护 -->
+      <div v-if="tab === 'knowledge'" class="mt-8 space-y-6">
+        <!-- 1. 概览统计 -->
+        <section class="card-surface p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-ink">知识库概览</h2>
+              <p class="text-xs text-muted mt-1">数据实时来自数据库聚合；AI 知识库默认无 Key 检索模式，只引用本店书目、FAQ 与公开 10% 上限内试读内容。</p>
+            </div>
+            <button type="button" class="btn-ghost !px-4 !py-2 text-xs" :disabled="kbOverviewLoading" @click="loadKnowledgeOverview">
+              {{ kbOverviewLoading ? '刷新中…' : '刷新统计' }}
+            </button>
+          </div>
+
+          <div v-if="kbOverviewError" class="rounded-lg border border-line bg-canvas p-4 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-ink">知识库概览加载失败：{{ kbOverviewError }}</p>
+            <button type="button" class="btn-primary !px-4 !py-2 text-xs" @click="loadKnowledgeOverview">重试</button>
+          </div>
+          <div v-else-if="kbOverviewLoading && !kbOverview" class="py-10 text-center text-sm text-muted">正在统计知识库数据…</div>
+          <div v-else class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div class="rounded-lg border border-line bg-canvas p-3.5">
+              <p class="text-xs text-muted">书目数</p>
+              <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.bookCount ?? 0 }}</p>
+              <p class="text-[11px] text-muted mt-1">本店在库图书</p>
+            </div>
+            <div class="rounded-lg border border-line bg-canvas p-3.5">
+              <p class="text-xs text-muted">分类数</p>
+              <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.categoryCount ?? 0 }}</p>
+              <p class="text-[11px] text-muted mt-1">全部图书分类</p>
+            </div>
+            <div class="rounded-lg border border-line bg-canvas p-3.5">
+              <p class="text-xs text-muted">FAQ 数</p>
+              <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.faqCount ?? 0 }}</p>
+              <p class="text-[11px] text-muted mt-1">启用中 {{ kbOverview?.enabledFaqCount ?? 0 }} 条</p>
+            </div>
+            <div class="rounded-lg border border-preview-teal/30 bg-preview-teal-soft/60 p-3.5">
+              <p class="text-xs text-preview-teal-text font-medium">试读章节数</p>
+              <p class="text-2xl font-bold text-preview-teal-text mt-1.5 tabular-nums">{{ kbOverview?.previewChapterCount ?? 0 }}</p>
+              <p class="text-[11px] text-muted mt-1">覆盖 {{ kbOverview?.previewCoveredBookCount ?? 0 }} 本图书</p>
+            </div>
+            <div class="rounded-lg border border-line bg-canvas p-3.5">
+              <p class="text-xs text-muted">零结果词数</p>
+              <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.zeroResultKeywordCount ?? 0 }}</p>
+              <p class="text-[11px] text-muted mt-1">近 {{ kbOverview?.zeroResultWindowDays ?? 30 }} 天去重词数</p>
+            </div>
+            <div class="rounded-lg border border-line bg-canvas p-3.5 flex flex-col justify-between">
+              <p class="text-xs text-muted">试读公开口径</p>
+              <p class="text-sm font-semibold text-ink mt-1.5">前 10% 字数截断</p>
+              <p class="text-[11px] text-muted mt-1">超上限章节不返回正文</p>
+            </div>
+          </div>
+
+          <div v-if="kbOverview?.zeroResultKeywords?.length" class="mt-4 pt-4 border-t border-line">
+            <p class="text-xs font-medium text-ink mb-2">近期零结果搜索词（点击可直接测检索）：</p>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="row in kbOverview.zeroResultKeywords"
+                :key="row.keyword"
+                type="button"
+                class="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink hover:border-jd-red/50 hover:text-jd-red-text transition"
+                :title="`近 ${kbOverview.zeroResultWindowDays} 天零结果 ${row.count} 次`"
+                @click="runKnowledgeSearch(row.keyword)"
+              >{{ row.keyword }} <span class="text-muted">({{ row.count }})</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 检索测试框 -->
+        <section class="card-surface p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 class="text-lg font-bold text-ink">检索测试</h2>
+            <span class="text-xs text-muted">调用公开 GET /api/kb/search，与前台 AI 助手同一检索源</span>
+          </div>
+          <form class="flex flex-col sm:flex-row gap-2.5" @submit.prevent="runKnowledgeSearch()">
+            <label for="kb-test-input" class="sr-only">检索测试关键词</label>
+            <input id="kb-test-input" v-model="kbTestQuery" type="search" maxlength="100"
+              placeholder="输入书名、作者、FAQ 关键词或试读章节标题关键词…" class="input-field flex-1 min-w-0" />
+            <button type="submit" class="btn-primary !px-6 shrink-0" :disabled="kbTestLoading">
+              {{ kbTestLoading ? '检索中…' : '检索测试' }}
+            </button>
+          </form>
+
+          <p v-if="kbTestError" class="mt-4 text-sm text-jd-red-text">{{ kbTestError }}</p>
+          <template v-if="kbTestResult && !kbTestLoading">
+            <p class="mt-4 rounded-lg bg-canvas px-4 py-3 text-xs sm:text-sm text-ink">{{ kbTestResult.message }}</p>
+            <div class="mt-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <!-- 命中图书 -->
+              <div class="rounded-lg border border-line p-4 min-w-0">
+                <h3 class="text-sm font-semibold text-ink mb-3">命中图书（{{ kbTestResult.books.length }}）</h3>
+                <div v-if="kbTestResult.books.length" class="space-y-3">
+                  <div v-for="b in kbTestResult.books" :key="b.id" class="border-b border-line last:border-0 pb-3 last:pb-0">
+                    <div class="flex items-center justify-between gap-2">
+                      <RouterLink :to="`/books/${b.id}`" class="text-sm font-medium text-ink hover:text-jd-red-text truncate">《{{ b.name }}》</RouterLink>
+                      <StockBadge :stock="b.stock" />
+                    </div>
+                    <p class="text-xs text-muted mt-1">{{ b.author }} · <span class="text-jd-red-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
+                  </div>
+                </div>
+                <p v-else class="text-xs text-muted py-4">本次未命中图书</p>
+              </div>
+
+              <!-- 命中 FAQ -->
+              <div class="rounded-lg border border-line p-4 min-w-0">
+                <h3 class="text-sm font-semibold text-ink mb-3">命中常见问题（{{ kbTestResult.faqs.length }}）</h3>
+                <div v-if="kbTestResult.faqs.length" class="space-y-2.5">
+                  <details v-for="(f, idx) in kbTestResult.faqs" :key="idx" class="rounded-lg border border-line bg-canvas px-3 py-2 text-xs" open>
+                    <summary class="cursor-pointer font-medium text-ink">{{ f.question }}</summary>
+                    <p class="text-muted mt-2 leading-relaxed whitespace-pre-line">{{ f.answer }}</p>
+                  </details>
+                </div>
+                <p v-else class="text-xs text-muted py-4">本次未命中常见问题</p>
+              </div>
+
+              <!-- 命中试读（只含公开 10% 上限内片段） -->
+              <div class="rounded-lg border border-preview-teal/30 p-4 min-w-0">
+                <h3 class="text-sm font-semibold text-ink mb-3">命中试读章节（{{ kbTestResult.previews?.length || 0 }}）</h3>
+                <div v-if="kbTestResult.previews?.length" class="space-y-3">
+                  <div v-for="(p, idx) in kbTestResult.previews" :key="`${p.bookId}-${p.chapterNo}-${idx}`" class="border-b border-line last:border-0 pb-3 last:pb-0">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-xs font-medium text-ink truncate">《{{ p.bookName }}》</p>
+                      <span class="shrink-0 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[10px] font-medium text-preview-teal-text">来源 {{ p.source }} · 前{{ p.previewPercent }}%</span>
+                    </div>
+                    <p class="text-xs text-ink mt-1.5">第 {{ p.chapterNo }} 章 · {{ p.chapterTitle }}</p>
+                    <p v-if="p.snippet" class="text-xs text-muted mt-1 leading-relaxed">{{ p.snippet }}</p>
+                    <p v-else class="text-[11px] text-muted mt-1">仅标题命中（该章正文不在公开试读上限内，不返回正文）</p>
+                    <RouterLink :to="`/books/${p.bookId}`" class="inline-block text-[11px] text-preview-teal-text hover:underline mt-1">查看该书详情 →</RouterLink>
+                  </div>
+                </div>
+                <p v-else class="text-xs text-muted py-4">本次未命中试读章节</p>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        <!-- 3. FAQ 管理入口保留 -->
+        <section class="card-surface px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-ink">FAQ 常见问题维护</h2>
+            <p class="text-xs text-muted mt-1">现有 FAQ 新增、编辑、启停、删除功能完整保留在「FAQ 管理」页签，保存后实时作用于知识库检索。</p>
+          </div>
+          <button type="button" class="btn-ghost !px-4 !py-2 text-xs shrink-0 hover:!text-jd-red-text" @click="tab = 'faqs'">前往 FAQ 管理 →</button>
+        </section>
+
+        <!-- 4. 试读章节维护 -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- 左：选书 + 表单 -->
+          <div class="lg:col-span-5 card-surface p-5 space-y-4 lg:sticky lg:top-20">
+            <div>
+              <h2 class="text-lg font-bold text-ink">试读章节维护</h2>
+              <p class="text-xs text-muted mt-1 leading-relaxed">
+                公开试读按该书全部试读章节总字数的 10% 严格截断，后台保存的是完整章节正文；超出上限部分不会公开返回。演示导读类内容请在标题或正文注明「演示试读」。
+              </p>
+            </div>
+
+            <!-- 选书（关键词搜索 + 下拉选择） -->
+            <form class="flex gap-2" @submit.prevent="searchPreviewBookOptions(false)">
+              <label for="preview-book-kw" class="sr-only">搜索要维护试读的图书</label>
+              <input id="preview-book-kw" v-model="previewBookKeyword" type="search" maxlength="60" placeholder="按书名/作者搜索图书…" class="input-field !py-2 text-xs flex-1 min-w-0" />
+              <button type="submit" class="btn-ghost !px-3 !py-2 text-xs shrink-0" :disabled="previewBookLoading">
+                {{ previewBookLoading ? '…' : '搜书' }}
+              </button>
+            </form>
+            <div>
+              <label for="preview-book-select" class="label-text">选择图书</label>
+              <select id="preview-book-select" v-model="previewBookId" class="input-field !py-2.5 text-sm" @change="onPreviewBookSelect">
+                <option value="" disabled>请选择图书（当前候选 {{ previewBookOptions.length }} 本）</option>
+                <option v-for="b in previewBookOptions" :key="b.id" :value="b.id">{{ b.name }} · {{ b.author }}</option>
+              </select>
+            </div>
+
+            <form class="space-y-3.5 pt-3 border-t border-line" @submit.prevent="savePreviewChapter">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-ink">{{ editingPreviewId ? '编辑试读章节' : '新增试读章节' }}</h3>
+                <span v-if="previewBookTitle" class="text-xs text-muted truncate max-w-[180px]">{{ previewBookTitle }}</span>
+              </div>
+              <div>
+                <label class="label-text">章序（整数，同书内唯一）*</label>
+                <input v-model.number="previewForm.chapterNo" type="number" min="1" step="1" required class="input-field" />
+              </div>
+              <div>
+                <label class="label-text">章节标题 *（{{ previewForm.title.length }}/200）</label>
+                <input v-model="previewForm.title" maxlength="200" required placeholder="例如：演示试读 · 核心看点导读" class="input-field" />
+              </div>
+              <div>
+                <label class="label-text">章节正文 *（{{ previewForm.content.length }}/20000）</label>
+                <textarea v-model="previewForm.content" rows="6" maxlength="20000" required placeholder="填写该章公开试读内容。注意：公开接口只按总字数 10% 返回，超出部分读者需购买后阅读。" class="input-field resize-y leading-relaxed"></textarea>
+              </div>
+              <div class="flex gap-2">
+                <button type="submit" class="btn-primary flex-1" :disabled="previewSaving || !previewBookId">
+                  {{ previewSaving ? '保存中…' : (editingPreviewId ? '保存修改' : '新增章节') }}
+                </button>
+                <button v-if="editingPreviewId" type="button" class="btn-ghost" :disabled="previewSaving" @click="resetPreviewForm">取消编辑</button>
+                <button v-else type="button" class="btn-ghost" :disabled="!previewChapters.length" @click="resetPreviewForm">下一章</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 右：章节列表 -->
+          <div class="lg:col-span-7 space-y-3 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+              <h3 class="text-sm font-semibold text-ink">
+                {{ previewBookTitle ? `《${previewBookTitle}》试读章节` : '试读章节列表' }}（{{ previewChapters.length }}）
+              </h3>
+              <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="previewChaptersLoading || !previewBookId" @click="loadPreviewChapters">
+                刷新列表
+              </button>
+            </div>
+
+            <div v-if="previewChaptersLoading" class="card-surface py-12 text-center text-sm text-muted">正在加载该书试读章节…</div>
+            <div v-else-if="previewChaptersError" class="card-surface px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm text-ink">{{ previewChaptersError }}</p>
+              <button type="button" class="btn-primary !px-4 !py-2 text-xs" @click="loadPreviewChapters">重试</button>
+            </div>
+            <template v-else>
+              <div v-for="row in previewChapters" :key="row.id"
+                class="card-surface p-4 sm:p-5"
+                :class="editingPreviewId === row.id ? 'ring-1 ring-jd-red border-jd-red' : ''">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="rounded bg-preview-teal-soft px-2 py-0.5 text-[11px] font-semibold text-preview-teal-text">第 {{ row.chapterNo }} 章</span>
+                      <p class="text-sm font-semibold text-ink break-words">{{ row.title }}</p>
+                      <span class="text-[11px] text-muted">完整 {{ row.charCount }} 字</span>
+                    </div>
+                    <p class="text-xs text-muted mt-2 whitespace-pre-wrap leading-relaxed line-clamp-3 break-words">{{ row.content }}</p>
+                    <p class="text-[11px] text-muted mt-2">更新时间：{{ row.updatedAt ? formatDateTime(row.updatedAt) : '—' }}</p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="previewSaving" @click="editPreviewChapter(row)">编辑</button>
+                    <button type="button" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-jd-red-text hover:bg-jd-red-soft transition disabled:opacity-60"
+                      :disabled="previewDeletingId !== null" @click="removePreviewChapter(row)">
+                      {{ previewDeletingId === row.id ? '删除中…' : '删除' }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <p v-if="!previewChapters.length" class="card-surface py-12 text-center text-sm text-muted">
+                {{ previewBookId ? '该书还没有试读章节，可在左侧新增；未维护试读的图书前台会如实显示暂未开放试读。' : '请先搜索并选择一本图书。' }}
+              </p>
+            </template>
+          </div>
+        </section>
       </div>
 
       <!-- 操作审计（只读）：后台写操作自动留痕，按时间倒序，无删除/修改入口 -->

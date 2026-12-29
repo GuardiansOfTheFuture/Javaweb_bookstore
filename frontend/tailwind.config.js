@@ -20,6 +20,13 @@ export default {
         'accent-soft': 'rgb(var(--accent-soft) / <alpha-value>)',
         mist: 'rgb(var(--mist) / <alpha-value>)',
         'on-primary': 'rgb(var(--on-primary) / <alpha-value>)',
+        'jd-red': 'rgb(var(--jd-red) / <alpha-value>)',
+        'jd-red-text': 'rgb(var(--jd-red-text) / <alpha-value>)',
+        'jd-red-dark': 'rgb(var(--jd-red-dark) / <alpha-value>)',
+        'jd-red-soft': 'rgb(var(--jd-red-soft) / <alpha-value>)',
+        'preview-teal': 'rgb(var(--preview-teal) / <alpha-value>)',
+        'preview-teal-text': 'rgb(var(--preview-teal-text) / <alpha-value>)',
+        'preview-teal-soft': 'rgb(var(--preview-teal-soft) / <alpha-value>)',
       },
       fontFamily: {
         display: ['"Noto Serif SC"', '"Source Han Serif SC"', '"Songti SC"', '"STSong"', 'Georgia', 'serif'],

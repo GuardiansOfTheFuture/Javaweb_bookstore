@@ -1,9 +1,13 @@
 import type {
   Address,
   AddressPayload,
+  AdminPreviewChapter,
   AiChatResult,
   AdminAuditLog,
   AdminOverview,
+  BookPreview,
+  KnowledgeOverview,
+  PreviewChapterPayload,
   AuthResult,
   Book,
   BookImportResult,
@@ -154,6 +158,11 @@ export const api = {
   /** 公开相关推荐：limit 默认 6（后端合法 1~12）；无评价书 averageRating 仍为 null。 */
   relatedBooks: (id: string, limit = 6) =>
     request<RelatedBook[]>(`/books/${encodeURIComponent(id)}/related?limit=${encodeURIComponent(String(limit))}`),
+  /** 公开试读前 10%：严格字数截断，目录全量展示但锁定章 content 为空串。 */
+  bookPreview: (id: string) =>
+    request<BookPreview>(`/books/${encodeURIComponent(id)}/preview`),
+  /** 有可试读内容的书籍 id 列表：供书卡一次性判断「可试读」标签，无 N+1。 */
+  previewableBookIds: () => request<string[]>('/books/previewable-ids'),
 
   login: (username: string, password: string) =>
     request<AuthResult>('/auth/login', { method: 'POST', ...jsonBody({ username, password }) }),
@@ -380,6 +389,26 @@ export const api = {
       ...jsonBody({ enabled }),
     }),
 
+  /** 后台知识库概览（@RequireAdmin）：真实聚合，无 N+1。 */
+  adminKnowledgeOverview: () => request<KnowledgeOverview>('/admin/knowledge/overview'),
+  /** 后台试读章节 CRUD（@RequireAdmin）：完整正文仅管理端返回。 */
+  adminPreviewChapters: (bookId: string) =>
+    request<AdminPreviewChapter[]>(`/admin/books/${encodeURIComponent(bookId)}/preview-chapters`),
+  createPreviewChapter: (bookId: string, payload: PreviewChapterPayload) =>
+    request<AdminPreviewChapter>(`/admin/books/${encodeURIComponent(bookId)}/preview-chapters`, {
+      method: 'POST',
+      ...jsonBody(payload),
+    }),
+  updatePreviewChapter: (bookId: string, chapterId: string, payload: PreviewChapterPayload) =>
+    request<AdminPreviewChapter>(`/admin/books/${encodeURIComponent(bookId)}/preview-chapters/${encodeURIComponent(chapterId)}`, {
+      method: 'PUT',
+      ...jsonBody(payload),
+    }),
+  deletePreviewChapter: (bookId: string, chapterId: string) =>
+    request<void>(`/admin/books/${encodeURIComponent(bookId)}/preview-chapters/${encodeURIComponent(chapterId)}`, {
+      method: 'DELETE',
+    }),
+
   /** 审计只读查询：按时间倒序分页，可选 action 过滤；后端不提供删除/修改审计的接口。 */
   adminAuditLogs: (params: { page?: number; size?: number; action?: string } = {}) => {
     const sp = new URLSearchParams()
@@ -433,6 +462,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   FAQ_UPDATE: '修改 FAQ',
   FAQ_DELETE: '删除 FAQ',
   FAQ_TOGGLE: '启用/停用 FAQ',
+  PREVIEW_CREATE: '新增试读章节',
+  PREVIEW_UPDATE: '修改试读章节',
+  PREVIEW_DELETE: '删除试读章节',
 }
 export const AUDIT_ACTION_OPTIONS = Object.entries(AUDIT_ACTION_LABELS).map(([value, label]) => ({ value, label }))
 
@@ -446,6 +478,7 @@ const AUDIT_TARGET_LABELS: Record<string, string> = {
   COVER: '封面',
   ORDER: '订单',
   FAQ: '常见问题',
+  BOOK_PREVIEW: '试读章节',
 }
 
 /** 对象列显示「中文类型 · 截断 id」，未知类型原样显示，不白屏。 */

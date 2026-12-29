@@ -8,12 +8,14 @@ import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useNotificationsStore } from '@/stores/notifications'
+import { usePreviewStore } from '@/stores/preview'
 import { useToastStore } from '@/stores/toast'
 
 const auth = useAuthStore()
 const cart = useCartStore()
 const favorites = useFavoritesStore()
 const notifications = useNotificationsStore()
+const previewStore = usePreviewStore()
 const toast = useToastStore()
 const route = useRoute()
 
@@ -22,6 +24,7 @@ onMounted(() => {
   cart.refresh()
   favorites.refresh()
   void notifications.refreshUnreadCount()
+  void previewStore.ensureLoaded()
 })
 
 // 登录/注册拿到令牌后从后端拉取收藏与未读通知；登出或 401 清会话时立即清空两者。
@@ -50,7 +53,7 @@ watch(
 <template>
   <div class="min-h-screen flex flex-col">
     <AppNav />
-    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20">
+    <main class="flex-1 w-full max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-20 pb-24 lg:pb-20">
       <RouterView v-slot="{ Component }">
         <Transition name="fade" mode="out-in">
           <component :is="Component" />

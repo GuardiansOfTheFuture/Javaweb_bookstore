@@ -3,6 +3,7 @@ USE bookstore;
 DELETE FROM cart_item WHERE book_id LIKE 'demo-%';
 DELETE FROM orderitem WHERE id LIKE 'demo-%';
 DELETE FROM orders WHERE id LIKE 'demo-%';
+DELETE FROM book_preview_chapter WHERE id LIKE 'demo-%' OR book_id LIKE 'demo-%';
 DELETE FROM book WHERE id LIKE 'demo-%';
 DELETE FROM user WHERE id LIKE 'demo-%';
 DELETE FROM category WHERE id LIKE 'demo-%';

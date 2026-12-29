@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, formatPrice } from '@/api/client'
-import type { KbBookHit, KbFaqHit } from '@/api/types'
+import type { KbBookHit, KbFaqHit, KbPreviewHit } from '@/api/types'
 import StockBadge from './StockBadge.vue'
 import BrandLogo from './BrandLogo.vue'
 
@@ -12,10 +13,14 @@ interface ChatMessage {
   books?: KbBookHit[]
   recommendations?: KbBookHit[]
   faqs?: KbFaqHit[]
+  previews?: KbPreviewHit[]
   zeroHit?: boolean
   mode?: 'rag' | 'retrieval-fallback'
   pending?: boolean
 }
+
+const route = useRoute()
+const isBookDetailPage = computed(() => route.path.startsWith('/books/'))
 
 const open = ref(false)
 const input = ref('')
@@ -24,14 +29,14 @@ const body = ref<HTMLElement | null>(null)
 let seq = 0
 
 const quickQuestions = ['Java 推荐', '运费怎么算？', '人工智能', '怎么下单？']
-const KB_MODE_LABEL = '知识库模式 · 只查本店书目与常见问题'
+const KB_MODE_LABEL = '知识库模式 · 只查本店书目、FAQ 与试读'
 const RAG_MODE_LABEL = 'AI 助手 · 基于本店知识库'
 
 const messages = ref<ChatMessage[]>([
   {
     id: ++seq,
     role: 'assistant',
-    text: '你好，我是纸间荐书助手。你可以问我书名、作者、价格和库存，也可以问下单、运费等店内常见问题。我只按店里真实的书目和常见问题回答，价格和库存以图书页面为准。',
+    text: '你好，我是纸间荐书助手。你可以问我书名、作者、价格和库存，问哪些书可以免费试读，也可以问下单、运费等店内常见问题。我只按店里真实的书目、常见问题与公开试读内容回答，价格和库存以图书页面为准。',
   },
 ])
 
@@ -59,7 +64,7 @@ async function ask(question?: string) {
   if (!q || sending.value) return
   input.value = ''
   messages.value.push({ id: ++seq, role: 'user', text: q })
-  const pending: ChatMessage = { id: ++seq, role: 'assistant', text: '正在帮你查店里的书目和常见问题…', pending: true }
+  const pending: ChatMessage = { id: ++seq, role: 'assistant', text: '正在帮你查店里的书目、常见问题与试读章节…', pending: true }
   messages.value.push(pending)
   await scrollBottom()
   sending.value = true
@@ -69,7 +74,8 @@ async function ask(question?: string) {
     pending.books = result.books
     pending.recommendations = result.recommendations || []
     pending.faqs = result.faqs
-    pending.zeroHit = !result.books?.length && !result.faqs?.length
+    pending.previews = result.previews || []
+    pending.zeroHit = !result.books?.length && !result.faqs?.length && !result.previews?.length
     pending.mode = result.mode
   } catch (e) {
     pending.text = e instanceof Error && e.message
@@ -89,7 +95,10 @@ function toggle() {
 </script>
 
 <template>
-  <div class="fixed bottom-5 right-5 z-[60] flex flex-col items-end">
+  <div
+    class="fixed right-5 z-[60] flex flex-col items-end"
+    :class="isBookDetailPage ? 'bottom-20 lg:bottom-5' : 'bottom-5'"
+  >
     <Transition name="panel">
       <section
         v-if="open"
@@ -141,7 +150,7 @@ function toggle() {
                     <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
                     <StockBadge :stock="b.stock" />
                   </div>
-                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · ¥{{ formatPrice(b.price) }}</p>
+                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-jd-red-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
                 </div>
                 <span class="text-[10px] text-accent-muted">查看 →</span>
               </RouterLink>
@@ -153,6 +162,25 @@ function toggle() {
                 <summary class="cursor-pointer text-ink font-medium">{{ f.question }}</summary>
                 <p class="text-muted mt-1.5 leading-relaxed">{{ f.answer }}</p>
               </details>
+            </div>
+
+            <!-- 试读命中卡片：来源标记 preview + 免费试读前10% 引导 -->
+            <div v-if="!m.pending && m.previews?.length" class="w-full mt-2 space-y-2">
+              <p class="text-[11px] text-muted px-0.5">相关试读章节（可免费试读前10%）</p>
+              <RouterLink
+                v-for="(p, idx) in m.previews || []"
+                :key="`${p.bookId}-${p.chapterNo}-${idx}`"
+                :to="`/books/${p.bookId}`"
+                @click="open = false"
+                class="block rounded-md border border-preview-teal/30 bg-surface/90 p-2.5 hover:border-preview-teal transition"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs font-medium text-ink truncate">《{{ p.bookName }}》</p>
+                  <span class="shrink-0 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[10px] font-medium text-preview-teal-text">免费试读前10%</span>
+                </div>
+                <p class="text-[11px] text-muted mt-1 truncate">第 {{ p.chapterNo }} 章 · {{ p.chapterTitle }}</p>
+                <p v-if="p.snippet" class="text-[11px] text-muted mt-1 line-clamp-2 leading-relaxed">{{ p.snippet }}</p>
+              </RouterLink>
             </div>
 
             <div v-if="!m.pending && m.recommendations?.length" class="w-full mt-2 space-y-2">
@@ -170,7 +198,7 @@ function toggle() {
                     <p class="text-xs font-medium truncate">《{{ b.name }}》</p>
                     <StockBadge :stock="b.stock" />
                   </div>
-                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · ¥{{ formatPrice(b.price) }}</p>
+                  <p class="text-[10px] text-muted truncate mt-0.5">{{ b.author }} · <span class="text-jd-red-text font-semibold">¥{{ formatPrice(b.price) }}</span></p>
                 </div>
                 <span class="text-[10px] text-accent-muted">查看 →</span>
               </RouterLink>

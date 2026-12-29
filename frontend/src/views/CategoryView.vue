@@ -30,7 +30,7 @@ async function load() {
   loading.value = true
   try {
     if (!categories.value.length) categories.value = await api.categories()
-    result.value = await api.books({ page: page.value, size: 9, categoryId: id, ...filters.value })
+    result.value = await api.books({ page: page.value, size: 20, categoryId: id, ...filters.value })
   } catch (e) {
     toast.show(e instanceof Error ? e.message : '书目加载失败', 'error')
   } finally {
@@ -58,23 +58,25 @@ function changePage(p: number) {
 
 <template>
   <div>
-    <div class="mb-8">
-      <p class="eyebrow">Browse by Category</p>
-      <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">{{ current()?.name || '分类书目' }}</h1>
-      <p class="text-sm text-muted mt-2">{{ current()?.description || '按主题挑选一本适合此刻的书。' }}</p>
+    <div class="card-surface p-4 sm:p-6 mb-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 class="text-xl sm:text-2xl font-bold text-ink">{{ current()?.name || '分类书目' }}</h1>
+        <span v-if="result" class="text-xs text-muted">共 {{ result.totalElements }} 本</span>
+      </div>
+      <p class="text-xs sm:text-sm text-muted mt-1.5">{{ current()?.description || '按分类挑选本店在架图书。' }}</p>
     </div>
     <CategoryPills :categories="categories" :active-id="String(route.params.id || '')" @select="id => router.push(id ? `/category/${id}` : '/')" />
     <CatalogToolbar :filters="filters" @change="changeFilters" />
 
-    <div v-if="loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-6">
-      <SkeletonCard v-for="n in 6" :key="n" />
+    <div v-if="loading" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 mt-4">
+      <SkeletonCard v-for="n in 10" :key="n" />
     </div>
-    <EmptyState v-else-if="!result?.items.length" title="这个分类还没有书" description="换个排序或价格区间试试，也可以清除筛选后去其他分类逛逛。" class="mt-6">
+    <EmptyState v-else-if="!result?.items.length" title="这个分类还没有书" description="换个排序或价格区间试试，也可以清除筛选后去其他分类逛逛。" class="mt-4">
       <button class="btn-primary" @click="clearFilters">清除筛选</button>
       <RouterLink to="/" class="btn-ghost">返回首页</RouterLink>
     </EmptyState>
     <template v-else>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-6">
+      <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 mt-4">
         <BookCard v-for="book in result.items" :key="book.id" :book="book" />
       </div>
       <PaginationBar :page="result.page" :total-pages="result.totalPages" :total-elements="result.totalElements"

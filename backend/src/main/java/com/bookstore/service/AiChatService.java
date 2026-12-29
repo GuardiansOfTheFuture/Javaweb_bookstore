@@ -42,6 +42,8 @@ public class AiChatService {
             库存来自 book.stock 字段且允许为 NULL：stock > 0 报实际数字「库存 N」，
             stock = 0 报「缺货」，stock 为空才报「库存未知」。必须逐本严格按检索结果中的 stock 字段作答。
             常见问题答案请按原文意思如实说明，不要自行编造运费或退换期限。
+            检索结果中的 previews 是本店公开试读章节命中（只含全书试读总字数前 10% 上限内的内容），
+            有相关试读命中时可提示读者到该书详情页「可免费试读前10%」，不得编造或声称能预览上限外正文。
             如果检索结果为空，明确说没找到，并建议换个书名、作者或关键词，不要臆测。
             """;
 
@@ -74,25 +76,26 @@ public class AiChatService {
 
     public ChatResponse chat(String message) {
         KbSearchResponse hits = searchService.search(message, 5);
-        boolean zeroHit = hits.books().isEmpty() && hits.faqs().isEmpty();
+        List<KbSearchResponse.PreviewHit> previews = hits.previews() == null ? List.of() : hits.previews();
+        boolean zeroHit = hits.books().isEmpty() && hits.faqs().isEmpty() && previews.isEmpty();
         List<KbSearchResponse.BookHit> recommendations = zeroHit ? loadRecommendations() : List.of();
         String fallback = buildFallback(hits, recommendations);
         if (apiKey.isEmpty()) {
             // 无 Key（默认）：绝不发起任何外部模型请求，直接返回本店知识库检索结果。
             return new ChatResponse(fallback, "retrieval-fallback",
-                    hits.query(), hits.books(), hits.faqs(), recommendations);
+                    hits.query(), hits.books(), hits.faqs(), recommendations, previews);
         }
         try {
             String answer = callModel(hits);
             if (answer != null && !answer.isBlank()) {
                 return new ChatResponse(answer.trim(), "rag",
-                        hits.query(), hits.books(), hits.faqs(), recommendations);
+                        hits.query(), hits.books(), hits.faqs(), recommendations, previews);
             }
         } catch (Exception e) {
             log.warn("AI model call failed, answering from bookstore knowledge base: {}", e.getMessage());
         }
         return new ChatResponse(fallback, "retrieval-fallback",
-                hits.query(), hits.books(), hits.faqs(), recommendations);
+                hits.query(), hits.books(), hits.faqs(), recommendations, previews);
     }
 
     /** 从 book 表取真实行：有库存优先、按 id 升序取至多 3 本；查询异常时降级为空推荐而不拖垮对话。 */
@@ -118,8 +121,10 @@ public class AiChatService {
     }
 
     private String callModel(KbSearchResponse hits) throws Exception {
+        List<KbSearchResponse.PreviewHit> previews = hits.previews() == null ? List.of() : hits.previews();
         String grounding = objectMapper.writeValueAsString(
-                Map.of("books", hits.books(), "faqs", hits.faqs(), "summary", hits.message()));
+                Map.of("books", hits.books(), "faqs", hits.faqs(),
+                        "previews", previews, "summary", hits.message()));
         String body = objectMapper.writeValueAsString(Map.of(
                 "model", model,
                 "temperature", 0.2,
@@ -145,8 +150,9 @@ public class AiChatService {
 
     /** 完全由本店检索结果组装的人话回答：逐本报真实书名/作者/价格/库存，FAQ 原样引用，不含技术词。 */
     private String buildFallback(KbSearchResponse hits, List<KbSearchResponse.BookHit> recommendations) {
+        List<KbSearchResponse.PreviewHit> previews = hits.previews() == null ? List.of() : hits.previews();
         List<String> lines = new ArrayList<>();
-        if (hits.books().isEmpty() && hits.faqs().isEmpty()) {
+        if (hits.books().isEmpty() && hits.faqs().isEmpty() && previews.isEmpty()) {
             lines.add("抱歉，这次在店里暂时没找到和「" + hits.query() + "」相关的书或常见问题，不能凭空编书名和价格。");
             if (!recommendations.isEmpty()) {
                 lines.add("可以换个书名、作者或关键词再问我；也可以先看看下面几本店里正在卖的书：");
@@ -166,6 +172,14 @@ public class AiChatService {
             lines.add("常见问题：");
             for (KbSearchResponse.FaqHit f : hits.faqs()) {
                 lines.add("Q：" + f.question() + "\nA：" + f.answer());
+            }
+        }
+        if (!previews.isEmpty()) {
+            lines.add("相关试读章节：");
+            for (KbSearchResponse.PreviewHit p : previews) {
+                String line = "- 《" + p.bookName() + "》第 " + p.chapterNo() + " 章「" + p.chapterTitle()
+                        + "」可免费试读前10%，到该书详情页点击「试读」即可阅读。";
+                lines.add(line);
             }
         }
         lines.add(CLOSING_LINE);

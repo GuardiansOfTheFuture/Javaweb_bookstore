@@ -10,4 +10,7 @@ public interface FaqRepository extends JpaRepository<FaqEntity, String> {
 
     /** Admin listing includes disabled rows so they can be re-enabled or edited. */
     List<FaqEntity> findAllByOrderBySortOrderAscCreatedAtAscIdAsc();
+
+    /** Enabled FAQ row count for the admin knowledge overview card. */
+    long countByEnabledTrue();
 }

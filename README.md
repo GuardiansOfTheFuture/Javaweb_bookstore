@@ -51,7 +51,7 @@ Javaweb_bookstore/
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
 ├── sql/
-│   ├── bookstore.sql              # MySQL 8 建库建表（15 张表 + orders 收货快照三列与 idempotency_key，生产结构基准）
+│   ├── bookstore.sql              # MySQL 8 建库建表（16 张表 + orders 收货快照三列与 idempotency_key，生产结构基准）
 │   ├── migration-2026-12-28-stock-cart.sql  # 旧库幂等迁移（book.stock + cart_item）
 │   ├── migration-2026-12-28-session-faq.sql # 旧库幂等迁移（auth_session + faq）
 │   ├── migration-2026-12-28-admin-audit.sql # 旧库幂等迁移（admin_audit_log，第 9 张表）
@@ -64,7 +64,8 @@ Javaweb_bookstore/
 │   ├── migration-2026-12-28-order-idempotency.sql # 旧库幂等迁移（orders.idempotency_key + (user_id, idempotency_key) 唯一约束）
 │   ├── migration-2026-12-28-search-log.sql # 旧库幂等迁移（search_log 搜索日志，第 15 张表，不存个人信息）
 │   ├── migration-2026-12-29-category-sort.sql # 旧库幂等迁移（category.sort_order 展示排序列，默认 0）
-│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存与 7 条 FAQ；不含假地址/假通知）
+│   ├── migration-2026-12-29-book-preview.sql # 旧库幂等迁移（book_preview_chapter，第 16 张表，外键 ON DELETE CASCADE）
+│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存、7 条 FAQ 与 12 本×4 章演示试读导读；不含假地址/假通知）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
 │   ├── pom.xml
@@ -86,7 +87,7 @@ Javaweb_bookstore/
 │   ├── package.json / vite.config.ts / tailwind.config.js / tsconfig.json
 │   └── src/
 │       ├── api/                   # 类型化 fetch 客户端与 TS 类型
-│       ├── stores/                # Pinia: auth / cart / favorites / notifications / theme / toast
+│       ├── stores/                # Pinia: auth / cart / favorites / notifications / preview / theme / toast
 │       ├── router/                # Vue Router（history 模式）
 │       ├── components/            # 冷白半透明细线导航（含通知铃铛未读徽标）、自研首页轮播 HeroCarousel、封面墙卡片、收藏心形按钮、星级、评价区、骨架屏、空态、AI 聊天窗等
 │       └── views/                 # 首页/分类/详情/购物车/登录/注册/账号设置/我的收藏/收货地址/消息通知/订单/明细/后台/404
@@ -95,13 +96,13 @@ Javaweb_bookstore/
 
 ### 持久层选型说明：Spring Data JPA（而非 MyBatis-Plus）
 
-- 库表共 15 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、收货地址簿 `user_address`、站内通知 `user_notification`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`、搜索日志 `search_log`），JPA 实体映射 + 动态查询即可，无需维护 Mapper XML；仅列表排序用到一条 `LEFT JOIN` 聚合子查询的原生 SQL（`BookSearchCustomImpl`，见「列表排序与筛选（数据库层）」），目的是让 `ORDER BY` 与分页都在数据库层完成且 H2/MySQL 通用。
+- 库表共 16 张且关系清晰（`orders → orderitem → book`、`user`、`category`、落库购物车 `cart_item`、落库会话 `auth_session`、登录用户收藏 `user_favorite`、读者评价 `book_review`、收货地址簿 `user_address`、站内通知 `user_notification`、知识库 `faq`、后台审计 `admin_audit_log`、登录失败限流 `login_attempt`、搜索日志 `search_log`、图书试读 `book_preview_chapter`），JPA 实体映射 + 动态查询即可，无需维护 Mapper XML；仅列表排序用到一条 `LEFT JOIN` 聚合子查询的原生 SQL（`BookSearchCustomImpl`，见「列表排序与筛选（数据库层）」），目的是让 `ORDER BY` 与分页都在数据库层完成且 H2/MySQL 通用。
 - 连携 HikariCP 与 `ddl-auto: none`（生产）/`create-drop`（H2 demo），MySQL 8 与 H2 之间切换只改 profile。
 - 关键词 LIKE 通配符统一用 `escapeLike` + `escape '!'`，避免 `%`/`_` 注入匹配语义。
 
 ## 快速启动（H2 演示，无需 MySQL，约 1 分钟）
 
-演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表、登录限流表、收藏表、评价表与收货地址簿均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行，连续登录失败达阈值后才会产生 `login_attempt` 行，用户登录后点收藏才会产生 `user_favorite` 行，登录后发表评价才会产生 `book_review` 行，登录后在「收货地址」页新增才会产生 `user_address` 行；**站内通知表 `user_notification` 同样不灌任何假通知**（空列表与未读 0 是真实空状态），下单或订单状态真正流转后才会自动产生通知行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
+演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ，以及 12 本演示书 × 4 章共 48 条固定 id（`demo-preview-XX-YY`）的「演示试读」导读种子。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表、登录限流表、收藏表、评价表与收货地址簿均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行，连续登录失败达阈值后才会产生 `login_attempt` 行，用户登录后点收藏才会产生 `user_favorite` 行，登录后发表评价才会产生 `book_review` 行，登录后在「收货地址」页新增才会产生 `user_address` 行；**站内通知表 `user_notification` 同样不灌任何假通知**（空列表与未读 0 是真实空状态），下单或订单状态真正流转后才会自动产生通知行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
 
 ```bash
 # 终端 1：后端（JDK 17 + Maven）
@@ -167,6 +168,8 @@ mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-idempotency.sql
 mysql -u <用户> -p bookstore < sql/migration-2026-12-28-search-log.sql
 # 已有旧库（无 category.sort_order）：执行幂等迁移脚本，可重复执行不报错（存量默认 0，按名称升序兜底）
 mysql -u <用户> -p bookstore < sql/migration-2026-12-29-category-sort.sql
+# 已有旧库（无 book_preview_chapter 图书试读章节表）：执行幂等迁移脚本，可重复执行不报错（不灌演示正文）
+mysql -u <用户> -p bookstore < sql/migration-2026-12-29-book-preview.sql
 
 # 2. 配置环境变量（切勿写入仓库）
 export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
@@ -223,6 +226,13 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET | `/api/books/hot-keywords?limit=8` | 公开 | **热门搜索词（近 7 天真实聚合）**：固定路径字面量优先于 `/books/{id}`（不被当成图书 id），无需登录，`ApiResponse` 包装 `[{ keyword, count }]`；窗口 `created_at >= now - 7天`（按注入 `Clock`），按规范化关键词分组计数，排序 **count 降序 → 最近一次搜索时间降序 → keyword 升序**，默认 Top 8；`limit` 采用**钳制 + 默认回退（不 400）**：越界数值钳制到 1~20，非整数/空白回退 8。无数据返回 `[]` 绝不塞默认词。记录侧仅在 `GET /api/books` 带非空 `q` 且 `page=1` 时记一次（`result_count` 取 `totalElements`），60 秒内同词去重，只存词/结果数/时间不存任何个人信息，失败隔离不影响搜索（详见下方「热门搜索词契约」） |
 | GET | `/api/books/{id}` | 公开 | 书目详情（含真实 `stock` 与同口径 `averageRating` / `reviewCount`） |
 | GET | `/api/books/{id}/related?limit=6` | 公开 | **相关推荐**：排除本书自身，候选在数据库层分三池各取上限 50 条（同作者池、同分类池、按真实平均分预排序的补齐热门池）合并去重（≤150 条，绝不全表拉回），排序为**同作者优先 → 同分类其次 → 补齐最后，组内再按真实平均分降序（无评价 `averageRating=null` 排有分之后，绝不编造 0 分）→ 评价数降序 → 书名/id 升序**。每项含 `BookDto` 全部现有字段（`averageRating` 一位小数或 null、`reviewCount`、`stock` 等）外加 `reason`，取值仅 `SAME_AUTHOR`（同作者，含同作者且同分类）/ `SAME_CATEGORY`（非同一作者但同分类）/ `POPULAR`（其他分类补齐项，如实标注不冒充同分类）。`limit` 可选默认 6，合法 1~12 整数；`0`、负数、超 12、非数字/小数/空串均 **400 人话**（提示含 `limit`），不 500；图书不存在 **404**「这本书不存在或已下架」（与详情同口径，无需登录）。评分复用一次 `aggregateByBookIds` `GROUP BY` 批量汇总，无 N+1 |
+| GET | `/api/books/{id}/preview` | 公开 | **免费试读前 10%（严格字数上限，不泄露上限外正文）**：返回 `{ bookId, totalChapters, totalChars, previewLimitChars, previewPercent: 10, chapters: [{ chapterNo, title, content, charCount, readable, truncated }], hasPreview }`。`previewLimitChars = totalChars / 10`（向下取整），按 `chapterNo` 升序消耗额度：完整落入额度的章原样返回（`readable=true, truncated=false`），跨界章正文 `substring` 截断到剩余额度并标 `truncated=true`，后续锁定章仅回目录标题且 **`content=""`、`readable=false`**（前端显示「购买后解锁」）。章节 `charCount` 为整章完整字数（篇幅元数据），所有返回 `content` 长度之和恒 `≤ previewLimitChars`。书不存在 **404**「图书不存在或已下架」；无试读行或总字数 <10 导致额度为 0 时 **`hasPreview=false, chapters=[]`** 如实空状态，绝不编造正文或强行多给第一章 |
+| GET | `/api/books/previewable-ids` | 公开 | 有公开可读试读的图书 id 列表（固定路径精确匹配优先于 `/books/{id}`；一条 `GROUP BY book_id HAVING SUM(char_count) >= 10` 查询得出，与 `hasPreview=true` 口径完全一致，无 N+1），供前端书卡一次性判断「可试读」徽标（Pinia `preview` store 缓存） |
+| GET | `/api/admin/books/{id}/preview-chapters` | 管理员（类级+方法级 `@RequireAdmin`） | 后台试读章节列表（按 `chapterNo` 升序，**管理端可见完整 `content`** 与 `id/charCount/createdAt/updatedAt`）；图书不存在 **404**；未登录 **401**、非管理员 **403**；只读不写审计 |
+| POST | `/api/admin/books/{id}/preview-chapters` `{chapterNo,title,content}` | 管理员（类级+方法级 `@RequireAdmin`） | 新增试读章节：`chapterNo` 为 ≥1 整数、`title` trim 后非空 ≤200 字、`content` trim 后非空 ≤20000 字（Bean Validation + Service 双重校验，非法 **400 人话**）；图书不存在 **404**；同书 `chapterNo` 重复（预查或数据库 `book_preview_chapter_book_no_UQ` 唯一约束兜底）**409**「第 N 章试读章节已存在，请更换章序或直接编辑原章节」。`charCount` 由服务端按 `content.length()` 计算落库。成功写 **1 条** `PREVIEW_CREATE` 审计（`targetType=BOOK_PREVIEW`），失败不写审计 |
+| PUT | `/api/admin/books/{id}/preview-chapters/{chapterId}` `{chapterNo,title,content}` | 管理员（类级+方法级 `@RequireAdmin`） | 修改试读章节：字段校验同上；图书不存在 **404**；章节 id 不存在或不属于该书统一 **404**「试读章节不存在或不属于这本书」；改成与其他章节冲突的 `chapterNo` **409**「第 N 章试读章节已存在，请更换章序后再保存」（与自身同章序不冲突）。成功写 **1 条** `PREVIEW_UPDATE` 审计（`targetType=BOOK_PREVIEW`） |
+| DELETE | `/api/admin/books/{id}/preview-chapters/{chapterId}` | 管理员（类级+方法级 `@RequireAdmin`） | 删除试读章节：图书不存在或章节不属于该书 **404**；成功删除返回 message「试读章节已删除」并写 **1 条** `PREVIEW_DELETE` 审计（`targetType=BOOK_PREVIEW`，删除前留存快照摘要） |
+| GET | `/api/admin/knowledge/overview` | 管理员（类级+方法级 `@RequireAdmin`） | **知识库维护概览统计（只读真实聚合、无 N+1、不写审计）**：返回 `{ bookCount, categoryCount, faqCount, enabledFaqCount, previewChapterCount, previewCoveredBookCount, zeroResultWindowDays, zeroResultKeywordCount, zeroResultKeywords }`。其中 `bookCount/categoryCount/faqCount/enabledFaqCount/previewChapterCount/previewCoveredBookCount` 来自 `count` / `count distinct` 单条聚合查询；`zeroResultWindowDays=30`，`zeroResultKeywordCount` 为近 30 天 `result_count=0` 的**去重关键词数**（单条 `count(distinct keyword)` 查询，区别于同词多次搜索行数），`zeroResultKeywords` 复用既有 Top 10 零结果词聚合。未登录 401 / 非管理员 403 |
 | GET | `/api/categories` | 公开 | 分类列表（按 `sort_order` 升序、同值按名称升序稳定排序），每项含 `id/name/description/bookCount/sortOrder`（`bookCount` 为 `long`）：`bookCount` 由一次 `GROUP BY` 聚合回填、无书分类为 0，无 N+1；`category_id` 为 NULL 的图书不计入任何分类，也不生成「未分类」伪分类（前台分类胶囊、首页分类入口与专题均直接按接口顺序渲染，不做前端再排序） |
 | POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零），注册不受影响 |
 | GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
@@ -269,8 +279,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET/POST/PUT/DELETE | `/api/admin/faqs` `/api/admin/faqs/{id}` | 管理员 | FAQ 管理（列表含停用项 / 新增 / 编辑 / 删除；`question` 非空 ≤200 字、`answer` 非空 ≤2000 字、`keywords` 逗号分隔、`sortOrder`、`enabled`） |
 | PATCH | `/api/admin/faqs/{id}/enabled` `{enabled}` | 管理员 | FAQ 启停（仅 `enabled=true` 参与检索，保存后 KB/AI 立即生效；非管理员一律 403） |
 | GET | `/api/admin/audit-logs?page=1&size=20&action=` | 管理员 | **审计只读查询**：`page ≥ 1`、`size` 1-100（越界人话报错），按 `created_at` 倒序返回 `PageResponse<AdminAuditLogDto>`；`action` 可选过滤（如 `BOOK_CREATE`）；无删除/修改审计接口 |
-| GET | `/api/kb/search?q=&limit=5` | 公开 | 知识库检索（书目实时查库 + `faq` 表启用行，`BookHit.stock` 返回真实值，null 仍为 null；表为空时返回人话空结果不 500） |
-| POST | `/api/ai/chat` `{message}` | 公开 | **AI 知识库对话（只基于本店书目 + 启用 FAQ）**：默认 `BOOKSTORE_AI_API_KEY` 为空时不发任何外部模型请求，返回 `mode="retrieval-fallback"` 的人话知识库回答（无「未调用大模型/兜底/null」等技术词，逐本报真实书名/作者/价格/库存，FAQ 原样引用，结尾固定「以上来自本店书目与常见问题，价格和库存以图书页面为准。」）；配 Key 后才调模型且只依据检索结果，返回 `mode="rag"`（模型异常仍退回知识库回答）。**契约字段**：`books` 始终是检索命中的书（零命中为 `[]`），`faqs` 为命中的常见问题，新增 `recommendations` **仅在知识库零命中时**填从 `book` 表真实取的至多 3 本书（`stock>0` 有库存优先、再按 `id` 升序，价格/库存真实，库里没书则 `[]`，`score=0`），绝不混入 `books` 冒充命中（详见「AI 知识库模式契约」） |
+| GET | `/api/kb/search?q=&limit=5` | 公开 | 知识库检索（书目实时查库 + `faq` 表启用行 + **公开 10% 上限内试读检索**，`BookHit.stock` 返回真实值，null 仍为 null；表为空时返回人话空结果不 500）。响应在原有 `books` / `faqs` 外新增 `previews: [{ source:"preview", bookId, bookName, chapterNo, chapterTitle, snippet, previewPercent:10, score }]`：命中试读标题或**上限内**正文时返回 `source="preview"` 与书名/章名，`snippet` 只从截断后的安全 `content` 截取（锁定章仅标题命中时 `snippet=""`）。无试读命中时 `message` 保持旧文案不变，有试读命中时形如「找到 X 本相关图书、Y 条常见问题、Z 处试读章节（可免费试读前10%）。」（详见「知识库维护与试读纳入检索契约」） |
+| POST | `/api/ai/chat` `{message}` | 公开 | **AI 知识库对话（只基于本店书目 + 启用 FAQ + 公开 10% 试读元数据）**：默认 `BOOKSTORE_AI_API_KEY` 为空时不发任何外部模型请求，返回 `mode="retrieval-fallback"` 的人话知识库回答（无「未调用大模型/兜底/null」等技术词，逐本报真实书名/作者/价格/库存，FAQ 原样引用，结尾固定「以上来自本店书目与常见问题，价格和库存以图书页面为准。」）；有试读命中时回答附「相关试读章节」行提示「可免费试读前10%，到该书详情页点击「试读」即可阅读」，绝不引用或复述上限外正文，也不编造价格/库存/运费。配 Key 后才调模型且只依据检索结果（grounding JSON 含 `previews`，system prompt 禁止推测未解锁内容），返回 `mode="rag"`（模型异常仍退回知识库回答）。**契约字段**：`books` 始终是检索命中的书（零命中为 `[]`），`faqs` 为命中的常见问题，`previews` 为安全试读命中列表（6 参旧构造器兼容缺省为空），`recommendations` **仅在书目/FAQ/试读三者全部零命中时**填从 `book` 表真实取的至多 3 本书（`stock>0` 有库存优先、再按 `id` 升序，价格/库存真实，库里没书则 `[]`，`score=0`），绝不混入 `books` 冒充命中（详见「AI 知识库模式契约」） |
 | GET | `/api/images/{filename}` | 公开 | 演示/上传封面 |
 | GET | `/api/health` | 公开 | **健康检查/探活**：统一 `ApiResponse`，`data` 含 `status=UP`、`application`（应用名）、`time`（ISO-8601 当前时间）、`database=UP`；对数据源执行 `select 1`，库不通返回 503「数据库暂时连不上，服务当前不健康，请稍后重试」，不泄露连接串/账号，不引入 actuator |
 
@@ -470,7 +480,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 15 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log`，以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列和 `idempotency_key` 可空列 + `orders_user_idempotency_UQ` 唯一约束）；可选再导入 `sql/demo-seed.sql`（含演示库存与 7 条原样迁入的 demo FAQ；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据、不含假搜索日志数据**） |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 16 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log`、`book_preview_chapter`（第 16 张，含 `ON DELETE CASCADE` 外键与 `(book_id, chapter_no)` 唯一约束），以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列和 `idempotency_key` 可空列 + `orders_user_idempotency_UQ` 唯一约束）；可选再导入 `sql/demo-seed.sql`（含演示库存、7 条原样迁入的 demo FAQ 与 48 条明确标注「演示试读」的导读种子；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据、不含假搜索日志数据**） |
 | 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
 | 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `admin_audit_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `created_at` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
@@ -482,7 +492,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | 已有库升级（无 `user_notification` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-notifications.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`user_notification_user_unread_created_idx` 联合索引写在建表语句内，无需额外 ALTER），**重复执行不报错、不改已有数据**；不灌假通知行；新装库无需执行 |
 | 已有库升级（无 `orders.idempotency_key` / 下单幂等唯一约束） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-idempotency.sql`，用 `information_schema.COLUMNS` 判断加可空列 `idempotency_key varchar(64)`、用 `information_schema.STATISTICS` 判断加唯一约束 `orders_user_idempotency_UQ (user_id, idempotency_key)`，**重复执行不报错、不改已有数据**；存量行全为 NULL（InnoDB 唯一索引允许多行 NULL 共存，不会冲突），不灌假数据；新装库无需执行 |
 | 已有库升级（无 `search_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-search-log.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`keyword, created_at` 联合索引写在建表语句内，无需额外 ALTER），**重复执行不报错、不改已有数据**；只存规范化关键词/结果数/时间不存个人信息，不灌假日志；新装库无需执行 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 15 张表（含 `user_favorite`、`book_review`、`user_address`、`user_notification` 与 `search_log`，`orders` 收货快照三列与 `idempotency_key` 及唯一约束由实体映射生成），`db/h2/data.sql` 灌入与 `demo-seed.sql` 等价的演示库存与 7 条 demo FAQ（**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据、不灌假搜索日志数据**）；实体映射与索引名在 H2/MySQL 均成立 |
+| 已有库升级（无 `book_preview_chapter` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-29-book-preview.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`book_id` 外键 `ON DELETE CASCADE` + `book_preview_chapter_book_no_UQ` 唯一约束 + `book_id` 索引均在建表语句内一次建好，无需额外 ALTER），**重复执行不报错、不改已有数据、不灌演示正文**；新装库直接用 `sql/bookstore.sql` 无需执行 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 16 张表（含 `user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log` 与 `book_preview_chapter`，`orders` 收货快照三列与 `idempotency_key` 及唯一约束由实体映射生成），`db/h2/data.sql` 用 `MERGE INTO ... KEY(id)` 灌入与 `demo-seed.sql` 等价的演示库存、7 条 demo FAQ 与 48 条演示试读导读（`char_count` 用 `CHAR_LENGTH(...)` 与正文同步；**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据、不灌假搜索日志数据**）；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
 
@@ -549,7 +560,7 @@ order by case when rs.avg_rating is null then 1 else 0 end asc,
 
 FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL`、`answer varchar(2000) NOT NULL`、`keywords varchar(500) NOT NULL`（**英文逗号分隔纯文本**，不依赖 MySQL/H2 JSON 函数）、`sort_order int NOT NULL`、`enabled boolean NOT NULL`、`created_at / updated_at datetime NOT NULL`，附 `(enabled, sort_order)` 索引；仅 `enabled=true` 参与检索，空表时返回人话「没有找到」不 500；后台增删改查/启停即时生效，打分与排序规则保持与原 7 条种子一致。
 
-审计表结构（`admin_audit_log`，第 9 张表）：`id varchar(64) PK`、`admin_username varchar(40) NOT NULL`（**只从登录会话 `AuthContext` 取，绝不接受请求体传入**）、`action varchar(40) NOT NULL`、`target_type varchar(40) NOT NULL`、`target_id varchar(64)` 可空（如封面上传无对象 id）、`summary varchar(500) NOT NULL`（人话摘要，含书名/订单号/FAQ 问题摘要；**绝不写入任何口令、令牌、密钥**）、`created_at datetime NOT NULL`，附 `created_at` 索引（`admin_audit_log_created_at_idx`）；软引用无外键，与 `cart_item` / `auth_session` 一致。动作枚举：`CATEGORY_CREATE` / `CATEGORY_UPDATE`（分类改名/改描述，摘要含旧名→新名或仅修改描述说明）/ `CATEGORY_DELETE` / `CATEGORY_MERGE`（合并分类，target_id 为目标分类 id，摘要含源名→目标名与迁移本数）/ `BOOK_CREATE` / `BOOK_UPDATE` / `BOOK_DELETE` / `BOOK_RESTOCK` / `COVER_UPLOAD` / `ORDER_CONFIRM` / `ORDER_CONFIRM_BATCH`（批量确认发货整批一条）/ `ORDER_EXPORT`（订单 CSV 导出留痕）/ `FAQ_CREATE` / `FAQ_UPDATE` / `FAQ_DELETE` / `FAQ_TOGGLE`，覆盖 `AdminController` 现有全部写操作与订单导出；前端映射为人话中文标签，未知动作原样显示不白屏。审计只读：只有 `GET /api/admin/audit-logs`（类级 `@RequireAdmin` 已覆盖鉴权），不提供任何删除/修改审计的接口。
+审计表结构（`admin_audit_log`，第 9 张表）：`id varchar(64) PK`、`admin_username varchar(40) NOT NULL`（**只从登录会话 `AuthContext` 取，绝不接受请求体传入**）、`action varchar(40) NOT NULL`、`target_type varchar(40) NOT NULL`、`target_id varchar(64)` 可空（如封面上传无对象 id）、`summary varchar(500) NOT NULL`（人话摘要，含书名/订单号/FAQ 问题摘要；**绝不写入任何口令、令牌、密钥**）、`created_at datetime NOT NULL`，附 `created_at` 索引（`admin_audit_log_created_at_idx`）；软引用无外键，与 `cart_item` / `auth_session` 一致。动作枚举：`CATEGORY_CREATE` / `CATEGORY_UPDATE`（分类改名/改描述，摘要含旧名→新名或仅修改描述说明）/ `CATEGORY_DELETE` / `CATEGORY_MERGE`（合并分类，target_id 为目标分类 id，摘要含源名→目标名与迁移本数）/ `BOOK_CREATE` / `BOOK_UPDATE` / `BOOK_DELETE` / `BOOK_RESTOCK` / `COVER_UPLOAD` / `ORDER_CONFIRM` / `ORDER_CONFIRM_BATCH`（批量确认发货整批一条）/ `ORDER_EXPORT`（订单 CSV 导出留痕）/ `FAQ_CREATE` / `FAQ_UPDATE` / `FAQ_DELETE` / `FAQ_TOGGLE` / `PREVIEW_CREATE` / `PREVIEW_UPDATE` / `PREVIEW_DELETE`（试读章节增/改/删，`target_type=BOOK_PREVIEW`，由 `AdminPreviewController` 写入），覆盖 `AdminController` 与 `AdminPreviewController` 全部写操作及订单导出；前端 `AUDIT_ACTION_LABELS` 映射为「新增试读章节 / 修改试读章节 / 删除试读章节」、`AUDIT_TARGET_LABELS` 映射 `BOOK_PREVIEW → 试读章节`，未知动作原样显示不白屏。审计只读：只有 `GET /api/admin/audit-logs`（类级 `@RequireAdmin` 已覆盖鉴权），不提供任何删除/修改审计的接口。
 
 **审计取舍（故障不拖垮后台）**：`AdminAuditService.record` 在业务操作成功后于控制器调用，用 `REQUIRES_NEW` 的独立 `TransactionTemplate` 写入，且整个写入（含提交）包在 `try/catch (Exception)` 内——审计表故障或写入异常只打 `warn` 日志，**不回滚已成功的业务操作、不让接口 500**；代价是极端情况下单次操作可能缺审计行，换取后台可用性。审计行只追加，不灌演示假数据，H2 空状态是真实空状态。
 
@@ -655,9 +666,95 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 3. **下线条件**：新架构覆盖全部运营功能、购物车落库与会话持久化均落地、**后台鉴权已落地且后台操作审计日志已落地并验证通过**（`admin_audit_log` + 只读查询 + 审计测试）后，停止部署旧 WAR，将 `BookStore/` 归档或删除，并移除 CI 中的 legacy job（其余下线条件不变）。
 4. **兼容提示**：旧后台原先无登录鉴权，切勿公网暴露 `BookStore/`；新后台必须配置 `BOOKSTORE_ADMIN_USERS`。
 
-## 视觉设计系统（「墨石冷灰编辑风」）
+## 图书免费试读前 10% 契约（口径 / 表结构 / 接口 / 演示试读标注）
 
-本轮只做全站换冷色配色与样式令牌映射，不改任何业务逻辑、接口参数、文案口径与页面板块结构（首页轮播、搜索常驻栏、分类入口、高评分榜、横滑书单、3 个主题书架、服务说明条等全部保留）。高级感来自低饱和冷灰阶、墨黑大字、细分割线与留白，强调色只用小面积冷银/雾灰，UI 退后让真实书封成为唯一彩色。
+### 1. 公开试读 10% 严格口径（代码与文档同源，唯一实现 `BookPreviewCalculator`）
+公开接口与知识库检索共用 `BookPreviewCalculator.compute(List<SourceChapter>)` 纯函数计算，口径如下（代码 Javadoc 同步声明）：
+
+1. **字数定义**：按 Java 字符数 `content.length()` 计（含标点与换行，中文一字算 1，不换算词数），种子落库的 `char_count` 在 Java 侧取 `content.length()`、SQL 脚本中用 `CHAR_LENGTH(content)` 计算；计算前先把全部试读章节按 `chapter_no` 升序排列（相同章序由 id 升序兜底）。
+2. **总字数与公开上限**：
+   - `totalChars = Σ 各章完整正文字数`；
+   - **`previewLimitChars = floor(totalChars × 10%) = totalChars / 10`**（向下取整，确保累计返回正文字数严格 `≤ totalChars × 10%`，绝不多给）。
+   - **不设「强制保留第一章全文」的兜底例外**：若第一章本身就超过 10% 上限，也只返回它的前 `previewLimitChars` 个字并标 `truncated=true`，绝不越过总上限；若 `totalChars < 10` 导致整除后 `previewLimitChars == 0`，按「无可公开试读」处理：`hasPreview=false, chapters=[]`。
+3. **逐章顺序消耗额度**（剩余额度 `remaining` 初始为 `previewLimitChars`）：
+   - `remaining > 0` 且本章非空：`take = min(本章完整字数, remaining)`，`content = full.substring(0, take)`；若 `take == full.length()` 则 `readable=true, truncated=false`（完整可读）；若跨界截断则 `readable=true, truncated=true`（正文末尾即止，购买卡提示解锁完整章）；`remaining -= take`。
+   - 额度耗尽后（`remaining == 0`）的所有章节：**目录保留章序与标题**，但 **`content=""`、`readable=false`、`truncated=false`**，前端标「购买后解锁」。公开 JSON 从服务端源头就不含上限外正文——不是「前端隐藏」，而是后端根本不返回。
+4. **字段语义区分**：`chapters[].charCount` 是该章**完整篇幅元数据**（与 `totalChars` 口径一致，用于展示「本章共 N 字」），`content.length()` 才是本次实际下发的安全正文字数；任何展示、检索、AI grounding 都只用 `content` 拼接正文。前端阅读抽屉的进度条「已读 / 上限」按当前已读安全章节累计字数（不超过 `previewLimitChars`）除以 `previewLimitChars` 计算。
+5. **空态与 404 不编造**：图书 id 不存在（或已删除）→ HTTP **404** 人话「图书不存在或已下架」；图书存在但没有试读章节行、或总字数不足 10 → HTTP 200 `hasPreview=false, totalChapters=<实际行数或0>, chapters=[]`，前端显示「这本书暂未开放试读内容」人话空态，绝不拼凑假章节。
+
+**演算示例**：某书维护 3 章正文，长度分别为 40、300、300 字（含锁定章第 3 章尾部的专有句子）。
+- `totalChars = 640`，`previewLimitChars = 64`。
+- 第 1 章（40 字）完整返回：`readable=true, truncated=false`，消耗后 `remaining=24`。
+- 第 2 章（300 字）跨界截断：返回 `substring(0, 24)` 共 24 字，`readable=true, truncated=true`，`remaining=0`。
+- 第 3 章：仅返回标题，`content=""`、`readable=false`（「购买后解锁」）。
+- 三章下发 `content` 长度之和 `40 + 24 + 0 = 64`，严格等于上限；响应体任意位置（含 JSON 转义后的字符串）都找不到第 3 章独有尾句。
+
+### 2. 数据表 `book_preview_chapter`（第 16 张表）与删书级联
+- 列：`id varchar(40) PK`、`book_id varchar(40) NOT NULL`（真实外键 `book_preview_chapter_book_FK` 引用 `book(id)`，**`ON DELETE CASCADE`**，实体配 `@OnDelete(action = OnDeleteAction.CASCADE)`：删书自动清理试读行，既不改 `AdminService` 删书流程也不留孤儿数据）、`chapter_no int NOT NULL`、`title varchar(200) NOT NULL`、`content mediumtext NOT NULL`（JPA `length=20000` 业务上限）、`char_count int NOT NULL`、`created_at / updated_at datetime NOT NULL`。
+- 约束与索引：唯一约束 `book_preview_chapter_book_no_UQ (book_id, chapter_no)` 在数据库层兜底同书章序唯一（防并发重复创建），普通索引 `book_preview_chapter_book_idx (book_id)` 加速按书查章。
+- 建表与迁移：`sql/bookstore.sql` 已含第 16 张表；旧库执行 `sql/migration-2026-12-29-book-preview.sql`（`CREATE TABLE IF NOT EXISTS`，约束与索引写在建表语句内，**幂等可重复执行**，脚本本身只建表不灌演示正文）；H2 profile 靠实体 `ddl-auto: create-drop` 自动建表。
+- Repository 查询全部走 `book.id` / `chapterNo` 参数绑定：`findByBook_IdOrderByChapterNoAscIdAsc`、`existsByBook_IdAndChapterNo(AndIdNot)`、`findByIdAndBook_Id`、`findSourceRowsByBookIds`（JPQL `Object[]` 投影 `[bookId, chapterNo, title, content]`，不触发懒加载 `BookEntity`）等。
+
+### 3. 后台 CRUD、鉴权与审计口径
+- **控制器**：`AdminPreviewController`（`/api/admin/books/{id}/preview-chapters`）**类级与方法级双标 `@RequireAdmin`**——未登录 401「请先登录管理员账号」、已登录非管理员 403「没有后台管理权限」。`AdminKnowledgeController`（`/api/admin/knowledge/overview`）同样类级+方法级双标 `@RequireAdmin`。公开接口 `BookPreviewController` 不加鉴权注解，匿名读者可直接试读。
+- **校验顺序与人话 message**：先查图书存在（不存在 404）→ `chapterNo >= 1`（否则 400「章序必须是大于等于 1 的整数」）→ `title` trim 非空且 `≤200`（400「请输入章节标题」/「章节标题不能超过 200 个字」）→ `content` trim 非空且 `≤20000`（400「请输入章节正文」/「章节正文不能超过 20000 个字」）→ 章序唯一性（新增查 `existsByBook_IdAndChapterNo`，修改查 `existsByBook_IdAndChapterNoAndIdNot`，命中抛 **409**「第 N 章试读章节已存在，请更换章序或直接编辑原章节」/「…再保存」；并发下撞唯一约束 `DataIntegrityViolationException` 也翻译为同文案 **409**，绝不 500）。
+- **归属隔离**：`PUT` / `DELETE` 用 `findByIdAndBook_Id(chapterId, bookId)` 定位，跨书路径里的 `{chapterId}` 与路径 `{id}` 不一致或章节已删 → 统一 404「试读章节不存在或不属于这本书」，不会误改别书的章节。
+- **审计**：控制器在 Service 事务方法**成功返回后**调用 `AdminAuditService.record`：`PREVIEW_CREATE` / `PREVIEW_UPDATE` / `PREVIEW_DELETE`，`targetType = "BOOK_PREVIEW"`，`targetId = 章节 id`，摘要含书名、章序、标题（创建时含字数），操作者取登录会话；400/401/403/404/409 失败分支不写审计，沿用审计独立事务失败只 warn 不拖垮业务的既有取舍。前端 `AUDIT_ACTION_LABELS` / `AUDIT_TARGET_LABELS` 与 `AUDIT_ACTION_OPTIONS` 已同步中文标签。
+
+### 4. 演示试读种子与「绝不冒充原著」标注规则
+- **规模与覆盖**：12 本演示书（`demo-book-01` ~ `demo-book-12`）每本 4 章，共 **48 条**演示试读章节，固定主键 **`demo-preview-XX-YY`**（`XX` 为两位书序号 01–12，`YY` 为两位章序 01–04）。
+- **内容性质**：全部内容都是基于各书公开简介改写的**导读、看点拆解、阅读方法与节奏建议**，**绝不照抄或伪造原著段落**。每章**标题都包含「演示试读」字样**（形如 `演示试读 · 核心看点：…`），且**每章正文都以 `【演示试读】` 开头**，正文内亦多次自然点明这是导读示例而非原著原文。缺货书（如 `demo-book-06`《三体》库存 0）与库存未知书（`demo-book-10`）照常提供试读——试读不受库存影响，购买卡则如实显示真实库存状态并禁用缺货购买按钮。
+- **幂等策略**：
+  - MySQL `sql/demo-seed.sql`：使用固定 id + `INSERT INTO book_preview_chapter (...) VALUES (...) ON DUPLICATE KEY UPDATE book_id=VALUES(book_id), chapter_no=VALUES(chapter_no), title=VALUES(title), content=VALUES(content), char_count=VALUES(char_count), updated_at=VALUES(updated_at)`，重复执行不重复插入；`char_count` 由 SQL `CHAR_LENGTH('正文')` 与写入正文同源计算。
+  - H2 `backend/src/main/resources/db/h2/data.sql`：同样 48 条固定 id 的 `MERGE INTO book_preview_chapter (...) KEY(id) VALUES (...)`，与 `demo-seed.sql` 标题/正文一致，应用启动自动幂等写入。
+  - `sql/demo-cleanup.sql`：先删 `demo-%` 前缀的试读行再清理演示书与关联数据，避免外键约束阻塞清理。
+- **前台明示**：详情页目录与试读区对含「演示试读」标识的内容显示醒目的「演示导读内容（非原著原文）」说明条；阅读抽屉（`PreviewDrawer`）头部显示「演示试读内容」徽标并在正文上方展示冷青蓝提示横幅，确保读者一眼知道这是演示导读而非原书正文。
+
+### 5. 前端详情页试读体验（三入口 + 阅读抽屉 + 移动固定栏）
+- **三入口**：① 左侧封面画廊下方的冷青蓝长条「免费试读前10%」（无公开试读时不显示，改显人话提示或禁用）；② 中间购买区描边按钮「试读」（`btn-preview`）；③ 下方吸顶 Tab「目录与试读」里的章节目录（每章右侧明确标 `试读` 或 `购买后解锁`）。
+- **阅读抽屉 `PreviewDrawer.vue`**（`<Teleport to="body">` 挂到 body，避免祖先 transform 影响 `fixed` 定位；ESC / 点遮罩关闭、打开时锁 body 滚动）：
+  - 顶栏显示「免费试读前10%」、`已读 N / 上限 M 字` 进度条；左侧目录（移动端横排/置顶）展示全部章节标题与 `试读` / `购买后解锁` 标签；正文区锁定章只显示锁图标与「本章节购买后解锁」提示（不渲染任何正文）。
+  - 读到跨界截断章、锁定章或最后一章可读章时，抽屉内出现**真实购买卡**：真实价格（红色 `¥price`）、真实库存文案，`加入购物车` 与 `立即购买` 复用 `useCartStore.add(book.id, 1)` 与跳购物车结算逻辑；**`stock === 0` 缺货时两个购买按钮均禁用**，`stock === null` 如实标注库存未知。
+- **移动端固定底栏**：详情页底部固定 `试读 | 加入购物车 | 立即购买`（仅 `lg:hidden`），主内容与页脚底部预留 padding 不被遮挡；右下角 AI 聊天悬浮按钮在详情页路径下自动上移到 `bottom-20`（桌面恢复 `bottom-5`），避免与移动底栏重叠。
+- **书卡「可试读」标签**：Pinia `stores/preview.ts` 在应用启动时一次性拉取 `/api/books/previewable-ids` 缓存为 `Set`（并发调用合并同一 Promise，后台增删改试读后调 `refresh()` 立即同步），`BookCard` 只在集合命中时显示冷青蓝 `可试读` 标签与封面角标，绝不「没有试读也挂标签」，也避免了逐卡请求详情的 N+1。
+
+## 知识库维护与试读纳入检索契约
+
+### 1. 后台「知识库」维护页签（`AdminView.vue` → `tabs` 新增 `knowledge`）
+切到「知识库」页签时通过 `watch(tab)` 自动加载概览与试读候选书（互不阻塞），包含四个区块：
+1. **概览统计**：调用 `GET /api/admin/knowledge/overview`，以白卡网格展示书目数、分类数、FAQ 总数（附「启用中 N 条」）、试读章节数（附覆盖图书数）、近 30 天零结果去重词数，并列出 Top 10 零结果搜索词胶囊（点击胶囊直接把该词送入下方检索测试框）；接口失败独立显示错误条 + 重试按钮，不影响其它后台页签。
+2. **检索测试框**：输入关键词调用现有公开接口 `GET /api/kb/search?q=<词>&limit=10`（与读者端 AI 助手完全同一检索源），展示接口返回的真实 `message` 以及三栏命中结果：**命中图书**（书名链接跳详情、真实价格、真实 `StockBadge`）、**命中常见问题**（Q/A 折叠展示）、**命中试读章节**（`来源 preview · 前10%` 冷青蓝标签、书名与第 N 章标题、安全 `snippet`；若仅标题命中无安全正文则如实说明「仅标题命中（该章正文不在公开试读上限内，不返回正文）」）。
+3. **FAQ 管理入口保留**：原「FAQ 管理」页签的增删改查/启停逻辑一行未删；知识库页签内提供「前往 FAQ 管理 →」按钮直接 `tab = 'faqs'` 切换。
+4. **试读章节维护**：支持按书名/作者关键词调用 `api.books({ q, size: 50 })` 搜索候选图书（或下拉选择，选中变化自动重拉章节列表并建议下一个未占用章序 `max+1`），左侧表单完成新增/编辑（前端预校验章序整数 ≥1、标题非空 ≤200、正文非空 ≤20000 并实时显示字数，后端仍为最终准绳），右侧列表展示每章完整字数、正文摘要与编辑/删除（删除带 `window.confirm` 二次确认，删除中防重）。任何增删改成功后自动刷新章节列表、知识库概览统计，并调用 `previewStore.refresh()` 让首页/分类页书卡的「可试读」徽标立即同步；409 章序冲突等错误通过 toast 原样展示后端人话 `message` 且保留已输入内容。
+
+### 2. `GET /api/admin/knowledge/overview` 聚合查询与无 N+1 保证
+`KnowledgeOverviewService.getOverview()` 在只读事务内只执行 **7 条聚合/TopN 查询**（无任何按书或按 FAQ 循环查询）：
+- `bookRepository.count()` → `bookCount`；`categoryRepository.count()` → `categoryCount`；
+- `faqRepository.count()` → `faqCount`；`faqRepository.countByEnabledTrue()` → `enabledFaqCount`；
+- `previewRepository.count()` → `previewChapterCount`；`previewRepository.countDistinctBookIds()`（`count(distinct p.book.id)`）→ `previewCoveredBookCount`；
+- `searchLogRepository.countDistinctZeroResultKeywords(since)`（`select count(distinct s.keyword) ... where s.resultCount = 0 and s.createdAt >= :since`，窗口固定近 30 天 `LocalDateTime.now(clock).minusDays(30)`）→ `zeroResultKeywordCount`；外加复用 `SearchLogService.zeroResultKeywords("30", "10")` 一次数据库层 `GROUP BY` + `Pageable` Top 10 查询返回 `zeroResultKeywords`（供前端展示高频词）。
+
+### 3. 试读纳入 `KnowledgeSearchService` 检索且「绝不泄露上限外正文」的实现
+- **响应与兼容**：`KbSearchResponse` 规范构造器新增第 5 个字段 `previews: List<PreviewHit>`（`PreviewHit` 字段为 `source, bookId, bookName, chapterNo, chapterTitle, snippet, previewPercent, score`，`source` 固定 `"preview"`，`previewPercent` 固定 `10`），同时保留 **4 参旧构造器**（自动补 `previews=[]`）并在紧凑构造器里把 `null` 归一化为 `List.of()`，Jackson 序列化稳定输出 `previews` 数组。
+- **候选预筛与「打分只用安全正文」的两阶段隔离（防泄露核心）**：
+  1. **预筛只圈 bookId**：对每个检索词用 `findCandidateBookIds`（`lower(title) like :pattern escape '!'` 或 `lower(content) like :pattern escape '!'`）在数据库层以 `PageRequest.of(0, 30)` 最多圈出 30 个候选 `bookId`。这一步**只取 `p.book.id`**，SQL 匹配到的正文原文绝不进入内存打分或返回。
+  2. **批量取行 + 统一截断**：候选非空时，用 `findSourceRowsByBookIds` **一次** JPQL `Object[]` 投影批量取出这些书的 `[bookId, chapterNo, title, content]` 源行，用 `bookRepository.findAllById(candidateIds)` **一次**批量取图书名称（不触碰懒加载代理、无逐书查询），按书分组后逐本调用 `BookPreviewCalculator.compute(...)` 算出公开 10% 截断结果（顺带过滤 `!preview.hasPreview()` 的书）。
+  3. **打分与摘要只读 `ComputedChapter`**：标题命中加 `+4` 分（标题本身就是公开目录信息），**`ComputedChapter.content()`（已截断的安全正文）** 命中加 `+2` 分；锁定章的 `ComputedChapter.content()` 是空串 `""`，因此即使用户搜索的关键词只出现在第 3 章锁定正文里，得分也只会是 `0`（不进入 `score > 0` 结果集），`snippet` 也绝不从原始全文生成——`safeSnippet(content, terms)` 对空 `content` 直接返回 `""`，非空时只在 `content` 内定位关键词截取约 80 字窗口。
+  4. **排序与限额**：按 `score` 降序 → `bookId` 升序 → `chapterNo` 升序稳定排序后 `.limit(limit)` 截断。
+- **向后兼容旧单测**：保留 `KnowledgeSearchService` **2 参构造器**（内部委托给 3 参 `@Autowired` 构造器并把 `previewRepository` 置 `null`，此时 `searchPreviews` 直接返回空列表），因此既有 `KnowledgeSearchServiceTest` 等 Mockito 单测的构造与打分断言完全不受影响。无试读命中时 `message` 保持原有「找到 X 本相关图书、Y 条常见问题。」/「没有找到...」文案逐字不变；有试读命中时 `message` 变为「找到 X 本相关图书、Y 条常见问题、Z 处试读章节（可免费试读前10%）。」。
+
+### 4. AI 回答纳入试读提示且不编造
+- `AiChatService.chat` 把 `hits.previews()`（非空安全列表）贯穿到 `rag`、本地知识库回答与异常降级三个 `ChatResponse` 分支；`ChatResponse` 规范 record 增加第 7 个组件 `previews` 并保留 6 参重载构造器兼容旧调用。
+- **零命中判定**：仅当 `books.isEmpty() && faqs.isEmpty() && previews.isEmpty()` 三者同时为空才算知识库零命中，走原有「没找到」+ 真实 `recommendations`（店内图书推荐）分支；只有试读命中而书名/FAQ 未命中时不算零命中，`recommendations` 为空，避免把推荐书冒充搜索命中。
+- **本地知识库模式文案**（默认无 `BOOKSTORE_AI_API_KEY`）：在原有「相关图书 / 常见问题」之后追加「相关试读章节：」段，每行形如 `- 《书名》第 N 章「章节标题」可免费试读前10%，到该书详情页点击「试读」即可阅读。`——**只引用书名、公开章名与固定 10% 提示，不把 snippet 拼进回答正文**，从而既不会泄露截断边界附近的语境，也不含 `未调用大模型/大模型/兜底/retrieval-fallback/null/API/Key/RAG/rag` 任何禁用词，结尾仍严格以 `以上来自本店书目与常见问题，价格和库存以图书页面为准。` 收束。
+- **配置 Key 的模型模式**：发给模型的 grounding JSON 新增 `"previews"`（其内同样只有截断后的 `title` 与不超限的 `snippet`），`SYSTEM_PROMPT` 增加规则：`previews` 仅含全书试读内容前 10% 的公开部分，可提示读者「可免费试读前10%」，但严禁推测、复述或编造未解锁的后续试读内容。
+- **前端 `ChatWidget.vue`**：回答下方新增「相关试读章节（可免费试读前10%）」卡片组（冷青蓝描边与标签、书名、第 N 章标题、安全 `snippet`），点击跳 `/books/{bookId}` 并收起聊天窗；头部副标题与底部状态标签在知识库模式下显示「知识库模式 · 只查本店书目、FAQ 与试读」，价格显示为京东红文字。
+
+## 旧视觉设计档案（「墨石冷灰编辑风」，已被下方电商风准则替代）
+
+> **历史说明（2026-12-29 起被下方「电商风设计准则与色值」替代）**：本节记录上一版「墨石冷灰编辑风」的色卡与映射，仅作变更追溯保留。当前全站画布/白卡/主按钮/价格/选中态已切换为淘宝京东电商风（京东红 `#E1251B` 用于价格与主 CTA、冷青蓝 `#0E7C86` 用于试读，背景 `#F5F6F8`），**玻璃轮播 `HeroCarousel` 的 `.glass-*` 变量与 `BrandLogo` 双页 Logo 变量原样保留**。下文旧表中的墨黑按钮/墨字价格规则不再适用于新组件。
+
+上一轮冷色配色说明：当时只做全站换冷色配色与样式令牌映射，不改任何业务逻辑、接口参数、文案口径与页面板块结构（首页轮播、搜索常驻栏等保留）。
 
 灵感来源（Pinterest 调研已完成）：
 
@@ -707,17 +804,63 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 | `--accent-soft` | `238 240 241` → `#EEF0F1` | `21 22 24` → `#151618` | `bg-accent-soft` | 内衬浅底（浅 `#EEF0F1` / 深 `#151618`），与 `text-accent-muted` 组合对比度均 >5:1 |
 | `--on-primary`（=`--text-on-dark`） | `238 240 241` → `#EEF0F1` | `238 240 241` → `#EEF0F1` | `text-on-primary` / `bg-on-primary` | 墨黑实底上的冷白字、轮播主按钮冷白底（配 `text-primary` 墨黑字） |
 
-### 使用规则（必须遵守）
+### 旧版使用规则存档（已被下方「电商风设计准则与色值」覆盖，请以电商风章节为准）
 
-1. **严禁暖色与大面积强调色底**：全站不得出现暖酒红、暖棕、米黄、驼色、黄铜金、琥珀或橙色系底色/文字/图标；不再使用 `amber`、`rose`、`orange`、`yellow`、`emerald` 等暖色或高饱和彩色类。冷银（`#8D9295` / `#A8B0B4`）只做小面积星级、细线、眉题小字与选中细节，UI 整体退后，**书封成为唯一彩色**。
-2. **按钮与胶囊**：`.btn-primary` 浅色为 `#151618` 墨黑实底 + `#EEF0F1` 冷白字、hover 精确 `#3C4449`（`--primary-deep`）；深色模式为冷白 `#EEF0F1` 底 + 墨黑 `#151618` 字、hover 雾灰 `#CED3D6`，与 `#1E2124` 深色卡片清晰分离不融色。`.btn-wine-line`（类名保留兼容模板，实为墨黑描边小按钮）浅色为细墨线 + `text-ink`、hover 墨黑实底冷白字；深色为冷银描边 + 冷白字，hover `#3C4449`。`.pill` 未选中细线透明底 `#62676B` 字（hover 墨黑字），`.pill-active` 选中墨黑底冷白字（深色模式切冷白底墨黑字）。页脚与高评分榜固定 `#151618` 墨黑底 + `#EEF0F1` 冷白字，两种主题一致。
-3. **标签、链接与价格**：标签/小徽标统一 `#CED3D6` 雾灰底（`bg-mist` / `tag-chip`）+ `#3C4449` 字（`text-secondary`）；链接与选中态浅色为 `#62676B`（`text-accent-muted`），所有带 `text-accent-muted` 的 `<a>` 文本链接 hover 由全局规则强制变为 `#151618` + 冷银 `#A8B0B4` 下划线（`underline-offset-4`；深色模式为 `#EEF0F1` hover + 同款冷银下划线）。价格统一 `font-display` 衬线加粗 + `text-ink`（浅色 `#151618` 墨黑、深色 `#EEF0F1`），不用酒红也不用金黄。
+1. **严禁暖色与大面积强调色底**：全站不得出现暖酒红、暖棕、米黄、驼色、黄铜金、琥珀或橙色系底色/文字/图标（这一条在新电商风中继续严格执行）。旧版强调色用冷银（`#8D9295` / `#A8B0B4`），新版改用受控的小面积京东红与试读冷青蓝。
+2. **按钮与胶囊（新版规则）**：`.btn-primary` 浅色与深色均为京东红 `#E1251B` 实底 + 白字、hover `#C41E16`（深色不再反白底，保证主 CTA 识别一致）；新增 `.btn-preview`（冷青蓝 `#0E7C86` 描边 + 青蓝字，hover 浅青蓝底）与 `.btn-preview-solid`。`.btn-wine-line`（类名保留兼容模板）改为中性白底细灰边按钮、hover 京东红字；`.pill` 未选中白底灰边墨字，`.pill-active` 选中浅红底（`--jd-red-soft`）+ 红描边 + 红字。页脚 `AppFooter` 保持中性深色 `--primary`（`#1F2329`）不随主按钮变红，避免满屏红色。
+3. **标签、链接与价格（新版规则）**：分类等真实标签用中性浅灰底（`bg-canvas`/`bg-mist`），试读标签用 `bg-preview-teal-soft text-preview-teal-text`；**价格统一 `text-jd-red-text` 加粗红字**（浅色 `#E1251B`，深色 `#FF6B5E` 保证深底可读），不使用划线原价、不做满减角标；选中态统一红色系。
 4. **星级与状态徽标**：`StarRating.vue` 实心星与 `.rating-badge` 星形图标走 `--accent` = 冷银灰 `#8D9295`（非金色），空星为低透明冷灰。库存三态（`.stock-badge.in` 雾灰底炭灰字 / `.out` 细银边墨字 / `.unknown` 细线弱化字）、订单四态（`orderBadgeClass` 见上）、通知四类型图标、FAQ 启停开关与徽标、地址开关、低库存横幅、收藏心形与 toast 全部为低饱和冷灰体系，零暖黄暖棕底。
 5. **封面占位**：`HeroCarousel.vue` 轮播底改用现有真实书封同图全幅模糊氛围底（叠冷灰 slate 渐变罩），无封面/加载失败回退 slate 冷灰蓝渐变 `#0F172A→#1E293B`，文案卡/箭头/指示点/书封卡共用 `.glass-surface` 玻璃三件套（不改动导航与全站配色）；`BookCover.vue` 无真实封面占位色板为 6 组仅由 `#151618` / `#1E2124` / `#3C4449` 组成的冷灰阶渐变（文字统一 `text-on-primary` 冷白 `#EEF0F1`），彻底去掉暖棕/酒红/彩色占位。真实封面图片不受限制，是页面唯一彩色来源。
 6. **深色模式（`.dark`）**：画布 `#151618`、面板 `#1E2124`、正文与价格 `#EEF0F1`、次级字 `#A8B0B4`、细边框 `#3C4449`（`--line`）、骨架屏深冷灰微光；深底链接/选中/眉题小字为冷银 `#A8B0B4`；页脚与高评分榜维持墨黑 `#151618` + 冷白 `#EEF0F1` 不加暖色。`tailwind.config.js` 的 `soft`/`lift`/`glass` 阴影也已改为 `rgba(21, 22, 24, ...)` 中性冷黑微影。
 7. **排版与可读性保留**：衬线标题栈 `font-display` 不变（不引外部字体 CDN），`.eyebrow` 保持 `text-[11px] tracking-[0.24em]` 宽字距眉题，`.dark-section-eyebrow` 为冷银 `#A8B0B4`；细边框弱阴影、小圆角（`rounded-lg`/`rounded-md`，`2xl`/`3xl` 收敛映射）全部保留。正文 `#151618` on `#EEF0F1` 对比度约 16:1、次级 `#62676B` on `#EEF0F1` 对比度约 5.3:1、深底 `#EEF0F1` on `#151618` 对比度约 16:1；移动端 `flex-wrap` / `min-w-0` / 自适应宽度保持不变，无横向溢出。
 
-## 品牌 LOGO「纸间双页」
+## 电商风设计准则与色值（淘宝 / 京东风，当前全站生效）
+
+本轮按淘宝 / 京东成熟电商范式重做前台视觉（保留液态玻璃首页轮播 `HeroCarousel` 与纸间双页 `BrandLogo`），Pinterest 参考调研**只借布局与信息层级原则、不照搬具体素材或促销字样**：
+
+- Clonify 电商参考：https://www.pinterest.com/pin/1079034391964428868/
+- Brieflane 电商参考：https://www.pinterest.com/pin/771663717436367433/
+
+### 1. 色板（精确 Hex 与 CSS 变量）
+全站颜色以 RGB 三元组 CSS 变量 + Tailwind `<alpha-value>` 令牌定义（`frontend/src/style.css` + `frontend/tailwind.config.js`）：
+
+| 角色 | 浅色模式（Hex） | 深色模式 `.dark`（Hex） | Tailwind 类 / 变量 | 用途约束 |
+| --- | --- | --- | --- | --- |
+| 页面画布 | `#F5F6F8` | `#14161A` | `bg-canvas` / `--canvas` | 全站浅冷灰底，衬托白卡 |
+| 卡片 / 表面 | `#FFFFFF` | `#1E2127` | `bg-surface` / `card-surface` / `--surface` | 书卡、购买区、抽屉、后台面板 |
+| 主文字 / 墨色 | `#1F2329` | `#EEF0F3` | `text-ink` / `--ink` | 标题、正文、规格参数值 |
+| 次级文字 | `#646A73`（`100 106 115`） | `#A5ABB4`（`165 171 180`） | `text-muted` | 作者、说明、辅助计数 |
+| 边框 / 细线 | `#E5E7EB` | `#373C44`（`55 60 68`） | `border-line` / `--line` | 1px 细边框与分隔线 |
+| 中性深主色 | `#1F2329` | `#14161A` | `--primary` / `bg-primary` | **只用于页脚等中性深色块**（`.btn-primary` 已独立指向红，不绑 `--primary`） |
+| **京东红（实底/描边）** | `#E1251B`（`225 37 27`） | `#E1251B`（`225 37 27`） | `bg-jd-red` / `border-jd-red` / `--jd-red` | 主 CTA（加购、立即购买、搜索按钮）、选中描边、实底标签；实底按钮深浅色统一 `#E1251B` 保证白字对比度 |
+| **京东红文字（可读色）** | `#E1251B`（`225 37 27`） | `#FF6B5E`（`255 107 94`） | `text-jd-red-text` / `--jd-red-text` | 价格大字、文字链接、红字标签（深色提亮防发暗） |
+| 京东红 hover 深红 | `#C41E16`（`196 30 22`） | `#C41E16`（`196 30 22`） | `hover:bg-jd-red-dark` / `--jd-red-dark` | 红色实心按钮 hover |
+| 京东红浅底 | `#FDECEA`（`253 236 234`） | `#3E1D1B`（`62 29 27`） | `bg-jd-red-soft` / `--jd-red-soft` | 选中胶囊浅底、真实标签浅底 |
+| **试读冷青蓝（实底）** | `#0E7C86`（`14 124 134`） | `#0E7C86`（`14 124 134`） | `bg-preview-teal` / `border-preview-teal` / `--preview-teal` | 试读进度条、实底「可试读」角标、试读入口描边 |
+| **试读冷青蓝文字** | `#0E7C86`（`14 124 134`） | `#5CD2DC`（`92 210 220`） | `text-preview-teal-text` / `--preview-teal-text` | 试读按钮文字、试读徽章字 |
+| 试读冷青蓝浅底 | `#E6F5F6`（`230 245 246`） | `#183237`（`24 50 55`） | `bg-preview-teal-soft` / `--preview-teal-soft` | 试读徽章浅底、演示导读提示条、进度轨道 |
+
+### 2. 比例、圆角、阴影与促销禁令（必须遵守）
+1. **京东红占比约 5%，拒绝满屏红**：红只出现在四处——**价格数字**、**主行动按钮（主 CTA：加入购物车/立即购买/搜索按钮）**、**选中态（激活胶囊/页签/搜索框红描边）**、**真实小标签（如「可试读」之外的商品属性标签少量点缀）**。书籍封面本身已是彩色来源，榜单/专题/服务楼层全部使用白卡 + 局部小竖条红点缀，不使用大块红底；页脚保留中性深灰黑 `#1F2329`。
+2. **试读专属色冷青蓝 `#0E7C86`**：所有试读相关识别（封面「可试读」角标、卡片与详情「可试读」标签、试读按钮、进度条、知识库试读命中标签）统一用冷青蓝，与京东红价格/购买按钮形成清晰视觉分工（免费试读 = 青蓝，购买决策 = 红）。
+3. **底色与材质**：底 `#F5F6F8`、白卡 `#FFFFFF`、文字 `#1F2329`、边框 `#E5E7EB`；卡片内边距与楼层间距以 **12–16px**（`gap-3 sm:gap-4`、`p-3 sm:p-4`、`mt-6 sm:mt-8`）为基准；圆角 **8–12px**（`rounded-lg` = 8px、`rounded-xl` = 12px，大圆角胶囊仅用于分类胶囊/标签）；阴影统一弱阴影 `shadow-soft`（`card-surface` = `bg-surface border border-line rounded-xl shadow-soft`）。
+4. **严禁暖色与旧墨石底色残留**：严禁米黄、暖棕、驼色、酒红暖调；`--camel` 旧兼容变量已映射为中性灰 `229 231 235`，模板里旧 `bg-camel` 不会再渲染暖色。新增代码不使用 `amber` / `orange` / `yellow` / `rose` / `brown` 等暖色 Tailwind 类。Logo 的冷灰蓝 `--logo-*` 与轮播 `.glass-*` 玻璃参数原样保留。
+5. **绝不编造促销信息（真实性红线）**：**严禁出现 618、双 11 等活动字样、满减/立减文案、划线原价（`line-through` 虚构原价）、编造「销量 XX」或「已售 XX」**。没有真实字段就不展示：价格只显示数据库真实 `price`（不附 `<del>` 划线价），标签只显示真实 `categoryName`、真实库存三态（`StockBadge`）和真实存在的试读（`可试读`），评分与评价条数只显示后端真实 `averageRating`（无评价显示「暂无评分」，不画假五星）与 `reviewCount`。服务说明只写已实现的功能（免费试读前10%、知识库荐书、收藏、站内通知、地址簿），不写包邮/运费承诺/退换期限。
+6. **字体**：标题与正文回到清晰的无衬线电商字体栈（`sans-serif`），商品卡片标题 2 行截断（`line-clamp-2`），价格数字放大加粗（`text-jd-red-text font-bold`）形成一眼可扫的货价信息层级，不再用大面积衬线文学标题与宽字距英文眉题占据首屏（后台与页脚保留既有组件结构兼容）。
+
+### 3. 页面结构落地对照
+- **顶部导航 `AppNav.vue`**：固定 `h-16` 白底细线导航（`fixed top-0`），左 Logo + 中文店名；中间大号搜索框（`border-2 border-jd-red` 红描边 + 京东红实心「搜索」按钮，桌面与移动端搜索框均保留原有防抖联想、键盘上下/Enter/Esc 逻辑与唯一 `id`），右侧购物车入口带红色未读数量角标 + 主题切换 + 通知铃铛 + 用户菜单。
+- **首页 `HomeView.vue`**：从上到下依次为 **类目胶囊横排（含真实分类计数）→ 玻璃轮播（保留）→ 常驻搜索条（红描边）→ 核心商品流 `#catalog`** → 高评分榜（白卡）→ 热门书单横滑 → 分类精选 → 真实服务说明。商品流桌面 `grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4`（移动 2 列、平板 4 列、桌面 5–6 列），每页 `size=24`（在后端 1~50 钳制范围内）。书卡 `BookCard.vue` 为紧凑白卡：封面（左上青蓝「可试读」仅在有试读时出现 + 右上收藏心形）→ 两行截断标题 → 真实评分/评价数（或「暂无评分」）→ 真实分类标签与「可试读」青蓝标签 → 大红价格与真实库存徽标 → 整宽红实心加购按钮（`stock === 0` 禁用）。URL 带 `q` 或 `categoryId` 的筛选视图仍隐藏发现楼层、保留顶部紧凑搜索与筛选工具栏，原有 URL 同步筛选逻辑不变。
+- **分类页 `CategoryView.vue`**：白卡分类标题头 + 分类胶囊 + 工具栏，商品流 `grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4`（移动 2 列），每页 `size=20`。
+- **详情页 `BookDetailView.vue`**（桌面 `lg:grid-cols-12` 三栏）：
+  - 左 `lg:col-span-3`：封面画廊卡（大图 + 封面/试读两个缩略切换，试读缩略图点选后左侧展示 10% 试读导引卡；下方冷青蓝「免费试读前10%」入口条）。
+  - 中 `lg:col-span-6`：购买区（分类/可试读/演示导读标签、标题、作者、真实评分徽标与库存徽标、浅灰底价格面板红色大价格（无划线价）、简介、按真实库存限幅的数量步进器、青蓝描边「试读」+ 红实心「加入购物车」+ 红实心「立即购买」+ 收藏按钮、4 条真实功能服务说明）。
+  - 右 `lg:col-span-3`：「同类推荐」侧栏（复用 `relatedBooks` 接口前 4 项，展示封面、书名、推荐理由/作者、红价，独立加载/失败重试/空态）。
+  - 下方吸顶 Tab 栏（`sticky top-16`）：`商品详情 | 目录与试读 | 规格参数 | 评价 | 相关推荐`，点击平滑滚动到对应锚点区（`scroll-mt-*` 避开固定导航与吸顶栏），其中「目录与试读」承载完整目录、`试读` / `购买后解锁` 标记与试读抽屉入口；「规格参数」**只展示真实字段**（商品名称、作者、所属分类、商品价格、库存状态、读者评分、评价条数、商品编号 `book.id`——**没有 ISBN 字段就绝不编 ISBN**）；「评价」区仍内嵌原 `<ReviewSection :key="book.id" :book-id="book.id">` 完整功能。
+  - 移动端底部固定栏 `试读 | 加入购物车 | 立即购买`（`lg:hidden`），购买按钮缺货禁用。
+- **深色模式可读性**：`.dark` 独立提供画布 `#14161A`、表面 `#1E2127`、正文 `#EEF0F3`、边框 `#373C44`（`55 60 68`），并用独立的 `--jd-red-text`（`#FF6B5E`）与 `--preview-teal-text`（`#5CD2DC`）承担文字色，避免把实底按钮变量调亮后导致白字看不清；`.dark .btn-primary` 与 `.dark .btn-preview` 显式覆盖确保深色下红 CTA 白字、青蓝按钮高对比可读。
+
+
 
 品牌 LOGO 由浩哥点名方向设计，Pinterest 调研首选概念「纸间双页」；只借鉴参考案例的开本负空间与单字母结构原则，不照抄造型。可复用组件为 `frontend/src/components/BrandLogo.vue`，favicon 实心版为 `frontend/public/favicon.svg`。
 
@@ -794,6 +937,13 @@ cd frontend && npm install && npm run build
 相关推荐测试（`BookRelatedApiTest`，真实 H2 + MockMvc，6 个用例，全部不带登录令牌）：同分类排前且排除自身与去重、同分类不足时其他分类以 `reason=POPULAR` 如实补齐不冒充同分类；同作者跨分类无评价也排在 5 星同分类之前、同作者且同分类归 `SAME_AUTHOR`；无评价书 `averageRating=null`、`reviewCount=0` 排在有真实分（4.5/3.0）的书之后且同组内按平均分降序、书名/id 稳定排序；默认 `limit=6` 与 `1/4/12` 生效；`0/-1/-5/13/99/abc/1.5/超长数字/空串` 全返回 400 且 message 为含 `limit` 的人话不 500；不存在图书返回 404「这本书不存在或已下架」。测试自建带随机 UUID 后缀的分类/书名/作者与软引用评价行并在 `@AfterEach` 按 id 删除清理，不污染 demo 书目与既有测试。
 
 低库存预警与一键补货测试（`LowStockAlertApiTest`，真实 H2 + MockMvc）：默认阈值 5 只返回 `stock` 非 null 且 ≤ 5 的图书（含自建 0/2 库存书，排除 9 库存书与 `stock=null` 的《穷查理宝典》），明细库存非递减、`total = outOfStockCount + lowStockCount = items.size()`、`unknownCount ≥ 1`；`threshold=3` 只留 ≤3、`threshold=0` 只留缺货（`lowStockCount=0`）；`abc` / `-1` / `101` / `1.5` 全部 400 且提示含「阈值」；补货 +5、+3 原子累加到 7、10，库中库存同步、高于阈值后从预警列表消失，并生成两条 `BOOK_RESTOCK` 审计（操作者 `demo`、targetType `BOOK`、摘要含数量与当前库存），可按 `action=BOOK_RESTOCK` 查到；对 `stock=null` 的《穷查理宝典》补货 409「库存未知」且库存仍为 null、不写补货审计；补货不存在图书 404「图书不存在」；`quantity` 为 0/-1/10000/缺失均 400 且库存不变；低库存列表与补货接口未登录 401、非管理员 403 且库存不变。测试结束清理自建图书/审计/用户/会话并恢复演示库存，不污染既有测试。
+
+本轮「试读前 10% + 知识库维护 + 电商风 UI」新增后端测试（全部为新文件，未删除/修改/弱化任何既有测试）：
+- **`BookPreviewCalculatorTest`**（纯 JUnit 单元测试，无需 Spring 上下文）：验证 40+300+300=640 字算得上限 64、第 1 章全读、第 2 章精确截断 24 字且 `truncated=true`、第 3 章 `readable=false` 且 `content=""` 而 `charCount=300`，三章下发正文字数之和严格等于 64；`totalChars < 10` 导致整除上限为 0 时 `hasPreview=false, chapters=[]`；空列表与乱序输入按 `chapterNo` 升序稳定处理。
+- **`BookPreviewApiTest`**（`@SpringBootTest` + MockMvc + H2，自建 UUID 图书与章节并在 `@AfterEach` 清理预览行、审计行、会话与注册用户）：公开试读 10% 截断且响应体不含锁定章专有尾句与超长前缀；`previewable-ids` 包含目标书；图书不存在 404 人话；无试读书 `hasPreview=false`、`chapters=[]`；后台 CRUD 鉴权（未登录 401、注册普通用户 403）与参数校验（章序 0 400、空白标题/正文 400）、书不存在 404、同书章序冲突 409 含章序与「已存在」人话且失败 409 不产生审计、`PUT` 改章序与跨书路径章节 id 404、`DELETE` 成功、三种操作各恰好写 1 条 `PREVIEW_CREATE/UPDATE/DELETE`（`targetType=BOOK_PREVIEW`）审计；12 本演示书全部 `hasPreview=true` 且 4 章、标题均含「演示试读」、第 1 章可读、第 4 章锁定 `content=""`，缺货 `demo-book-06` 试读正常。
+- **`KnowledgePreviewIntegrationTest`**（`@SpringBootTest` + MockMvc + H2）：自建图书在第 1 章前部放入安全关键词、第 2 章（锁定区）深处放入秘密标记词、第 3 章标题放标题词——断言公开试读 JSON 不含秘密标记词；`GET /api/kb/search` 搜安全词返回 `source="preview"`、`previewPercent=10` 与只含安全词的 `snippet`，`message` 含「可免费试读前10%」；搜秘密标记词原始响应体完全不含该词且 `previews/books/faqs` 全空；搜第 3 章标题词仅标题命中且 `snippet=""`；`POST /api/ai/chat` 搜安全词在知识库模式下 `mode="retrieval-fallback"`、`previews` 非空、`answer` 含「可免费试读前10%」且无 `recommendations`，搜零命中词 `previews` 为空；`GET /api/admin/knowledge/overview` 未登录 401、非管理员 403、管理员 200 且各计数字段与数据库真实 count 一致。
+
+> 构建与测试执行说明：本次实现环境的外层 shell 子进程启动失败（退出码 251），按任务约定只做了基于文件读取的静态自查；`mvn -B test` 与 `npm run build` 需由验收方在正常 shell 环境执行。
 
 ## 许可证
 
