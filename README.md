@@ -220,6 +220,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW` / `BOOKSTORE_REGISTER_RATE_LIMIT_WINDOW_MINUTES` | `10` / `10`（H2 演示/测试 profile 默认放宽为 `100000`，可用同一环境变量收紧） | 注册限流（公开接口防批量刷号）：单 IP 滑动窗口默认 10 次/10 分钟，全部进入业务层的尝试都计数，超限 429「注册太频繁了，请约 N 分钟后再试」且不创建用户；≤0 钳制为 1，想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数 |
 | `BOOKSTORE_SECURITY_HSTS_ENABLED` | `false` | 是否发送 HSTS 头（`Strict-Transport-Security`）；默认关，演示/本地 HTTP 无条件发会锁死浏览器，确认全站 HTTPS 后再开启 |
 | `BOOKSTORE_HEALTH_CACHE_SECONDS` | `2` | 健康探针探库结果缓存秒数：公开 `GET /api/health` 防高频刷探活占满连接池，TTL 内只探库一次（并发单飞、成功/失败都缓存、恢复最多延迟一个 TTL）；钳制 0–60，`0`=不缓存每次真探（排障看实时状态） |
+| `BOOKSTORE_COMPRESSION_ENABLED` | `true` | 服务端 gzip 压缩开关：只压文本类响应（HTML/CSS/JS/JSON/SVG、≥1KB），图片已压缩不重复压；前置反向代理已压缩时可设 `false` 避免双重压缩 |
 | `BOOKSTORE_SHUTDOWN_TIMEOUT` | `30s` | 优雅停机（`server.shutdown=graceful`）时等在途请求完成的最长等待，超时强停 |
 | `BOOKSTORE_TOMCAT_MAX_THREADS` / `BOOKSTORE_TOMCAT_ACCEPT_COUNT` / `BOOKSTORE_TOMCAT_CONNECTION_TIMEOUT` / `BOOKSTORE_TOMCAT_MAX_HEADER_SIZE` | `200` / `100` / `20s` / `16KB` | Tomcat 线程/排队/连接超时/请求头大小上限（默认值贴近框架默认、显式化可调） |
 | `BOOKSTORE_DB_VALIDATION_TIMEOUT` / `BOOKSTORE_DB_MAX_LIFETIME` | `5000` / `1800000`（毫秒） | Hikari 连接存活校验超时（须小于 `connection-timeout`）与连接最长寿命（到期回收重建） |
@@ -632,6 +633,8 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 **错误口径与范围**：用户名不存在与口令错误仍由 `AuthService` 抛同一句「用户名或密码不正确」（防用户名枚举），两种失败一视同仁地按用户名计数；锁定提示只在**该用户名确实被锁**时出现，且不含用户名、不泄露账号是否存在之外的信息。注册接口另有按 IP 限流（默认单 IP 10 次/10 分钟滑动窗口，全部进入业务层的尝试都计数、被拒不计数，超限 429「注册太频繁了，请约 N 分钟后再试」且不创建用户，`BOOKSTORE_REGISTER_RATE_LIMIT_*` 可调；内存计数不落库、重启清零、多实例各实例独立计数，客户端 IP 与 AI 限流共用 `ClientIpResolver` 口径）；`POST /api/profile/password` 校验当前密码失败**不计入**限流（最小改动）：该接口需有效 Bearer 会话、不是匿名爆破面，现有 400「当前密码不正确，请重新输入」口径不变。前端登录页沿用现有 `ApiError.message` 原样展示后端 `message`（冷灰系错误提示条、深浅色响应式样式不变），锁定提示不白屏、不吞错，本轮无需改前端。
 
 **健康检查契约**：公开 `GET /api/health`（无鉴权、不引入 actuator 等新依赖），直接用现有 `DataSource` 执行 `select 1`；库通返回统一 `ApiResponse`（`code=0`、message「服务正常」），`data` 为 `{status:"UP", application:"bookstore-backend", time:<ISO-8601 当前时间>, database:"UP"}`；库不通返回 503「数据库暂时连不上，服务当前不健康，请稍后重试」，异常只在服务端记类名，**不回显连接串、账号或堆栈**。探库结果短缓存（默认 2 秒，`BOOKSTORE_HEALTH_CACHE_SECONDS` 钳制 0–60、0 为不缓存）：TTL 内多次探活只借一次连接、并发单飞，成功与失败都缓存（库挂时防探活洪水反复等超时，恢复最多延迟一个 TTL），`select 1` 带 2 秒语句超时；响应 `time` 每次生成当前时间。服务优雅停机（`server.shutdown=graceful`，在途请求最长等 `BOOKSTORE_SHUTDOWN_TIMEOUT` 默认 30s），Tomcat 线程/排队/连接超时/请求头上限与 Hikari 校验超时/连接寿命均显式配置、env 可调（见环境变量表）。
+
+**HTTP 缓存与压缩口径**：Vite 哈希产物 `/assets/**` 返回 `Cache-Control: public, max-age=31536000, immutable`（内容变文件名必变，可长存）；`index.html`、SPA 路由、`theme-init.js`、`favicon.svg` 等无哈希文件返回 `no-cache`（每次回源校验，部署新版立刻生效）；`/api/**` 不由过滤器设缓存头、接口各自决定，封面 `GET /api/images/{filename}` 为 `max-age=1` 小时 + 强 ETag（字节 SHA-256），过期带 `If-None-Match` 校验未变返回 304 不传图、同名覆盖封面即刷新。服务端 gzip 默认开启（文本类、≥1KB，`BOOKSTORE_COMPRESSION_ENABLED` 可关）。
 
 防超卖策略：`OrderService` 对 `stock != null` 的书执行原子条件更新 `UPDATE book SET stock = stock - qty WHERE id = ? AND stock >= qty`（单条 SQL 依赖数据库行锁串行化，未使用悲观锁），返回 0 行即抛「《书名》库存不足」并使整单事务回滚；`stock = null` 不拦截、不扣减。
 

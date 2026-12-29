@@ -36,6 +36,14 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # gzip 压缩：只压文本类响应（HTML/CSS/JS/JSON/SVG），jpg/png/webp
+  # 等图片本身已压缩、不在 mime 清单里不重复压；小于 1KB 不压（省 CPU，
+  # 小响应压缩收益抵不过开销）。BOOKSTORE_COMPRESSION_ENABLED=false 可关
+  # （如前置反向代理已做压缩时避免双重压缩）
+  compression:
+    enabled: ${BOOKSTORE_COMPRESSION_ENABLED:true}
+    mime-types: text/html,text/css,text/javascript,application/javascript,application/json,image/svg+xml
+    min-response-size: 1KB
   # 优雅停机：收到 SIGTERM 先停接新请求、等在途请求完成（上限见 spring.lifecycle），
   # 不直接掐断下单等长请求；默认值贴近框架默认，env 可调
   shutdown: graceful
