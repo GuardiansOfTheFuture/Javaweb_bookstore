@@ -132,12 +132,16 @@
     -webkit-backdrop-filter: blur(20px) saturate(140%);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 18px 40px rgba(2, 6, 23, 0.35);
   }
-  /* 白卡：#FFFFFF（深色 #1E2127）、1px #E5E7EB 边框、圆角 12px、弱阴影 */
+  /* 白卡：圆角 8px、无阴影（Apple 纪律：阴影只给书封）；层级靠表面阶梯+hairline */
   .card-surface {
-    @apply bg-surface border border-line rounded-xl shadow-soft;
+    @apply bg-surface border border-line rounded-lg;
+  }
+  /* 无框区块：靠留白与底色交替分区，删死板分割线和乱框 */
+  .section-surface {
+    @apply bg-transparent border-0 shadow-none;
   }
   .tag-chip {
-    @apply inline-flex items-center rounded-md bg-mist px-2 py-0.5 text-secondary text-xs;
+    @apply inline-flex items-center text-secondary text-xs;
   }
   /* 主按钮（主 CTA）：京东红 #E1251B 实底 + 白字，hover #C41E16 */
   .btn-primary {
@@ -165,11 +169,13 @@
   .label-text {
     @apply mb-1.5 block text-xs font-medium tracking-wide text-muted;
   }
+  /* 筛选签（非胶囊）：6px 圆角，选中只红字+下划线（京东筛选条式） */
   .pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-sm text-ink transition-all duration-200 hover:border-jd-red/60 hover:text-jd-red-text;
+    @apply inline-flex items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2.5 py-1 text-[13px] text-ink transition-colors duration-200 hover:text-jd-red-text;
   }
   .pill-active {
-    @apply border-jd-red bg-jd-red-soft text-jd-red-text font-medium hover:border-jd-red hover:bg-jd-red-soft hover:text-jd-red-text;
+    @apply text-jd-red-text font-semibold hover:text-jd-red-text;
+    box-shadow: inset 0 -2px 0 rgb(var(--jd-red));
   }
   .line-clamp-2 {
     display: -webkit-box;
@@ -178,28 +184,21 @@
     overflow: hidden;
   }
   /* 库存徽标：低饱和冷灰体系 */
+  /* 库存纯文字，不做胶囊标签 */
   .stock-badge {
-    @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium tracking-wide;
+    @apply inline-flex items-center text-xs text-muted tabular-nums;
   }
-  .stock-badge.in {
-    @apply border-mist bg-mist text-secondary;
-  }
-  .stock-badge.out {
-    @apply border-accent/50 bg-surface text-ink;
-  }
-  .stock-badge.unknown {
-    @apply border-line bg-transparent text-muted;
-  }
+  .stock-badge.in { @apply text-muted; }
+  .stock-badge.out { @apply text-ink font-medium; }
+  .stock-badge.unknown { @apply text-muted; }
   /* 卡片评分徽标：星级冷银灰 #8D9295，数字用正文色保证对比度 */
   .rating-badge {
-    @apply inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] text-ink;
+    @apply inline-flex items-center gap-1 text-xs text-ink tabular-nums;
   }
   .rating-badge svg {
     color: rgb(var(--accent));
   }
-  .rating-badge-empty {
-    @apply border-line bg-transparent text-muted;
-  }
+  .rating-badge-empty { @apply text-muted; }
 }
 
 /* 不支持 backdrop-filter 的浏览器回退深色实底，保证冷白文字与箭头可读 */

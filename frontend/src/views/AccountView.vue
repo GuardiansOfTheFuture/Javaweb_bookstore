@@ -152,8 +152,7 @@ watch(() => auth.token, (token) => {
 <template>
   <div class="max-w-5xl mx-auto animate-in">
     <div class="mb-8">
-      <p class="eyebrow">Account Settings</p>
-      <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">个人中心</h1>
+      <h1 class="text-xl font-semibold mt-1">个人中心</h1>
       <p class="text-sm text-muted mt-2">查看并修改本人资料，或在登录后自助修改密码。</p>
     </div>
 

@@ -50,8 +50,6 @@ const isDemo = computed(() => (props.seed || props.image || '').startsWith('demo
       :style="{ background: `linear-gradient(145deg, ${palette[0]}, ${palette[1]})` }"
     >
       <div class="absolute inset-y-0 left-0 w-3 bg-black/15"></div>
-      <div class="absolute -right-8 -top-8 w-32 h-32 rounded-full border border-white/25"></div>
-      <div class="absolute right-6 bottom-6 w-16 h-16 rounded-full border border-white/15"></div>
       <div class="relative flex items-center justify-between text-[10px] tracking-[0.2em] uppercase opacity-80">
         <span>纸间书系</span>
         <span v-if="isDemo">DEMO</span>

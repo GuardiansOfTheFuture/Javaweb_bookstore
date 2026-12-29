@@ -228,9 +228,8 @@ onBeforeUnmount(() => {
               v-if="slide.kind === 'book'"
               class="hero-slide-body"
             >
-              <div class="hero-copy-card glass-surface">
+              <div class="hero-copy-card">
                 <span class="hero-eyebrow">
-                  <span class="hero-eyebrow-line" aria-hidden="true"></span>
                   {{ slide.book.categoryName || '馆藏精选' }}
                 </span>
                 <h2 class="hero-title font-display font-semibold line-clamp-2 break-words">
@@ -267,7 +266,7 @@ onBeforeUnmount(() => {
                   <button
                     v-if="slide.book.categoryId"
                     type="button"
-                    class="hero-btn hero-btn-secondary glass-surface"
+                    class="hero-btn hero-btn-secondary"
                     :tabindex="index === activeIndex ? 0 : -1"
                     @click.stop="emit('selectCategory', slide.book.categoryId!)"
                   >
@@ -298,9 +297,8 @@ onBeforeUnmount(() => {
               v-else
               class="hero-slide-body"
             >
-              <div class="hero-copy-card glass-surface">
+              <div class="hero-copy-card">
                 <span class="hero-eyebrow">
-                  <span class="hero-eyebrow-line" aria-hidden="true"></span>
                   分类专题 · 慢慢挑一本
                 </span>
                 <h2 class="hero-title font-display font-semibold line-clamp-2 break-words">
@@ -351,7 +349,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         aria-label="上一张"
-        class="hero-arrow hero-arrow-prev glass-surface"
+        class="hero-arrow hero-arrow-prev"
         @click.stop="prev"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -361,7 +359,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         aria-label="下一张"
-        class="hero-arrow hero-arrow-next glass-surface"
+        class="hero-arrow hero-arrow-next"
         @click.stop="next"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -370,7 +368,7 @@ onBeforeUnmount(() => {
       </button>
 
       <!-- 底部居中玻璃胶囊指示点条 -->
-      <div class="hero-dots glass-surface" role="group" aria-label="选择轮播图">
+      <div class="hero-dots" role="group" aria-label="选择轮播图">
         <button
           v-for="(dotSlide, i) in slides"
           :key="dotSlide.key"
@@ -390,11 +388,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 容器：移动端高度保证文案 + 小书封不挤，桌面 clamp(420px, 56vh, 620px) */
+/* 容器：高度收紧消灭虚空带，圆角 16 与商品网格对齐 */
 .hero-section {
-  height: clamp(460px, 62vh, 560px);
-  border-radius: 24px;
-  background: #0F172A;
+  height: 380px;
+  border-radius: 16px;
+  background: #141A22;
 }
 .hero-section:focus-visible {
   outline: 2px solid rgba(148, 163, 184, 0.85);
@@ -406,12 +404,12 @@ onBeforeUnmount(() => {
   transition-timing-function: ease-out;
 }
 .hero-slide {
-  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+  background: #141A22;
 }
 
 /* 全幅模糊氛围底：额外 overscan 防止 blur 边缘透明露底；激活 slide 缓慢推近 1.12 → 1.18 */
 .hero-bg {
-  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+  background: #141A22;
 }
 .hero-bg-img {
   position: absolute;
@@ -420,7 +418,7 @@ onBeforeUnmount(() => {
   height: calc(100% + 96px);
   max-width: none;
   object-fit: cover;
-  filter: blur(28px) saturate(1.2) brightness(0.75);
+  filter: blur(24px) saturate(0.85) brightness(0.6);
   transform: scale(1.12);
   transform-origin: 72% 50%;
 }
@@ -436,7 +434,7 @@ onBeforeUnmount(() => {
 .hero-overlay {
   background:
     linear-gradient(180deg, rgba(15, 23, 42, 0) 70%, rgba(15, 23, 42, 0.42) 100%),
-    linear-gradient(90deg, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.28) 45%, rgba(15, 23, 42, 0.08) 100%);
+    linear-gradient(90deg, rgba(15, 23, 42, 0.7) 0%, rgba(15, 23, 42, 0.32) 45%, rgba(15, 23, 42, 0.08) 100%);
   background-color: rgba(30, 41, 59, 0.16);
 }
 
@@ -456,10 +454,8 @@ onBeforeUnmount(() => {
   max-width: 480px;
   margin: 0 16px;
   padding: 13px 15px;
-  border-radius: 20px;
   color: #F8FAFC;
-  /* 叠一层 slate 深色玻璃内衬，保证白字在最亮书封模糊底上仍 ≥5.5:1 */
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.48), rgba(15, 23, 42, 0.3)), var(--glass-bg);
+  /* 玻璃只留书封一层；文案直接压氛围底，靠 overlay 左侧压暗保对比 */
 }
 .hero-visual {
   display: flex;
@@ -475,10 +471,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  font-size: 10px;
-  line-height: 13px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-size: 12px;
+  line-height: 16px;
   color: #DCE3EC;
 }
 .hero-eyebrow-line {
@@ -560,7 +554,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: 8px;
   font-size: 12px;
   line-height: 1.2;
   font-weight: 500;
@@ -591,7 +585,8 @@ onBeforeUnmount(() => {
   color: #F8FAFC;
   max-width: 112px;
   padding: 0 10px;
-  background: linear-gradient(rgba(15, 23, 42, 0.24), rgba(15, 23, 42, 0.24)), var(--glass-bg);
+  background: rgba(15, 23, 42, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.38);
 }
 .hero-btn-secondary:hover {
   --glass-bg: var(--glass-bg-strong);
@@ -614,20 +609,19 @@ onBeforeUnmount(() => {
 /* 前景书封玻璃卡 */
 .cover-glass-card {
   display: block;
-  border-radius: 18px;
-  transition: transform 0.4s ease, border-color 0.3s ease;
+  border-radius: 12px;
+  transition: border-color 0.3s ease;
 }
 .cover-glass-card:focus-visible {
   outline: 2px solid #F8FAFC;
   outline-offset: 3px;
 }
 .book-cover-card {
-  width: 88px;
-  padding: 6px;
-  border-radius: 16px;
+  width: 120px;
+  padding: 8px;
+  border-radius: 12px;
 }
 .book-cover-card:hover {
-  transform: translateY(-5px);
   border-color: rgba(255, 255, 255, 0.62);
 }
 
@@ -648,13 +642,13 @@ onBeforeUnmount(() => {
 .topic-cover-card:nth-child(1) {
   width: 72px;
   z-index: 10;
-  --rot: -6deg;
+  --rot: 0deg;
   --ty: 4px;
 }
 .topic-cover-card:nth-child(2) {
   width: 76px;
   z-index: 20;
-  --rot: 2deg;
+  --rot: 0deg;
   --ty: -6px;
   --sc: 1.04;
   margin-left: -8px;
@@ -662,7 +656,7 @@ onBeforeUnmount(() => {
 .topic-cover-card:nth-child(3) {
   width: 72px;
   z-index: 10;
-  --rot: 6deg;
+  --rot: 0deg;
   --ty: 6px;
   margin-left: -8px;
 }
@@ -682,8 +676,8 @@ onBeforeUnmount(() => {
   top: 50%;
   transform: translateY(-50%);
   z-index: 40;
-  width: 40px;
-  height: 52px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: 999px;
   display: flex;
@@ -691,7 +685,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   color: #F8FAFC;
   cursor: pointer;
-  background: linear-gradient(rgba(15, 23, 42, 0.4), rgba(15, 23, 42, 0.4)), var(--glass-bg);
+  background: rgba(15, 23, 42, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.38);
   transition: transform 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .hero-arrow-prev {
@@ -727,8 +722,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 12px;
-  border-radius: 999px;
+  padding: 5px 4px;
   max-width: calc(100% - 120px);
 }
 .hero-dot-btn {
@@ -766,7 +760,7 @@ onBeforeUnmount(() => {
 /* 桌面 / 平板横屏（≥768px）：左右双栏，文案卡左边缘 ≥96px 避开左箭头，书封区右留白避开右箭头 */
 @media (min-width: 768px) {
   .hero-section {
-    height: clamp(420px, 56vh, 620px);
+    height: clamp(340px, 44vh, 440px);
   }
   .hero-slide-body {
     flex-direction: row;
@@ -790,13 +784,12 @@ onBeforeUnmount(() => {
     max-width: none;
   }
   .hero-eyebrow {
-    font-size: 11px;
-    line-height: 15px;
-    letter-spacing: 0.24em;
+    font-size: 12px;
+    line-height: 16px;
   }
   .hero-title {
     margin-top: 10px;
-    font-size: clamp(24px, 2.7vw, 40px);
+    font-size: clamp(24px, 2.4vw, 34px);
     line-height: 1.2;
   }
   .hero-author {
@@ -853,13 +846,13 @@ onBeforeUnmount(() => {
     color: rgba(203, 213, 225, 0.88);
   }
   .book-cover-card {
-    width: clamp(172px, 19vw, 244px);
-    padding: 12px;
-    border-radius: 20px;
+    width: clamp(160px, 17vw, 220px);
+    padding: 10px;
+    border-radius: 12px;
   }
   .topic-cover-card {
-    padding: 9px;
-    border-radius: 16px;
+    padding: 8px;
+    border-radius: 12px;
   }
   .topic-cover-card:nth-child(1) {
     width: clamp(112px, 11.5vw, 150px);
@@ -876,8 +869,8 @@ onBeforeUnmount(() => {
     margin-left: -22px;
   }
   .hero-arrow {
-    width: 48px;
-    height: 64px;
+    width: 40px;
+    height: 40px;
   }
   .hero-arrow-prev {
     left: 20px;
@@ -887,7 +880,6 @@ onBeforeUnmount(() => {
   }
   .hero-dots {
     bottom: 16px;
-    padding: 6px 14px;
   }
 }
 

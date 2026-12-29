@@ -34,8 +34,7 @@ async function submit() {
   <div class="max-w-xl mx-auto animate-in">
     <div class="text-center mb-8">
       <BrandLogo variant="glass" :size="60" class="mb-5" />
-      <p class="eyebrow">Join Us</p>
-      <h1 class="font-display text-3xl font-semibold mt-2">创建账号</h1>
+      <h1 class="text-xl font-semibold mt-1">创建账号</h1>
       <p class="text-sm text-muted mt-2">填写基本信息，开始你的阅读清单</p>
     </div>
 

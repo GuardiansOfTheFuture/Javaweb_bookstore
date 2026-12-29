@@ -53,12 +53,6 @@ const isDemoPreview = computed(() => {
   return list.some(c => c.title.includes('演示试读') || c.content.includes('【演示试读】'))
 })
 
-const serviceNotes = [
-  { title: '真实价格库存', desc: '价格与库存按后台实时数据展示，库存未维护时如实标注「库存未知」。' },
-  { title: '购物与订单', desc: '支持加入购物车合并下单，下单后可在「我的订单」查看订单状态。' },
-  { title: '真实读者评价', desc: '评分与评价条数来自登录读者真实评价，无评价时如实显示暂无评分。' },
-  { title: '免费试读前 10%', desc: '按试读章节总字数 10% 开放正文，目录全量可见，其余章节购买后解锁。' },
-]
 
 const detailTabs = [
   { key: 'detail', label: '商品详情', targetId: 'section-detail' },
@@ -219,10 +213,10 @@ function scrollToTab(key: typeof activeTab.value) {
 
     <template v-else>
       <!-- 桌面三栏：左封面画廊 / 中购买区 / 右同类推荐 -->
-      <div class="mt-3 grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
+      <div class="mt-3 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- 左：封面画廊 + 缩略图 + 免费试读前10% 条 -->
         <div class="lg:col-span-3">
-          <div class="card-surface p-3.5 lg:sticky lg:top-20">
+          <div class="lg:sticky lg:top-20">
             <div class="max-w-[260px] sm:max-w-xs mx-auto lg:max-w-none">
               <BookCover
                 v-if="activeGalleryThumb === 'cover'"
@@ -293,11 +287,11 @@ function scrollToTab(key: typeof activeTab.value) {
         <div class="lg:col-span-6">
           <div class="card-surface p-4 sm:p-6">
             <div class="flex flex-wrap items-center gap-2">
-              <RouterLink v-if="book.categoryId" :to="`/category/${book.categoryId}`" class="rounded bg-mist px-2 py-0.5 text-xs text-secondary hover:text-jd-red-text transition">
+              <RouterLink v-if="book.categoryId" :to="`/category/${book.categoryId}`" class="text-xs text-muted hover:text-jd-red-text transition">
                 {{ book.categoryName || '图书分类' }}
               </RouterLink>
-              <span v-if="preview?.hasPreview" class="rounded bg-preview-teal-soft px-2 py-0.5 text-xs font-medium text-preview-teal-text">可试读</span>
-              <span v-if="isDemoPreview" class="rounded bg-mist px-2 py-0.5 text-[11px] text-muted">含演示试读导读</span>
+              <span v-if="preview?.hasPreview" class="text-xs font-medium text-preview-teal-text">可试读</span>
+              <span v-if="isDemoPreview" class="text-xs text-muted">含演示试读导读</span>
             </div>
 
             <h1 class="mt-2.5 text-xl sm:text-2xl font-bold text-ink leading-snug">{{ book.name }}</h1>
@@ -356,22 +350,16 @@ function scrollToTab(key: typeof activeTab.value) {
               当前缺货，可点击「到货提醒我」订阅；后台补货后会在「消息通知」中提醒你（站内提醒，不发送短信）。
             </p>
 
-            <!-- 服务说明：只写真实已上线功能 -->
-            <div class="mt-6 pt-4 border-t border-line grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div v-for="item in serviceNotes" :key="item.title" class="flex items-start gap-2">
-                <svg class="w-4 h-4 mt-0.5 text-preview-teal shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
-                <div>
-                  <p class="text-xs font-medium text-ink">{{ item.title }}</p>
-                  <p class="text-[11px] text-muted leading-relaxed mt-0.5">{{ item.desc }}</p>
-                </div>
-              </div>
-            </div>
+            <!-- 服务说明压成一行小字（诚实口径保留：库存未知如实标注） -->
+            <p class="mt-6 text-xs text-muted leading-relaxed">
+              价格与库存按后台实时数据展示，库存未维护时如实标注「库存未知」；评价来自登录读者真实评价；试读按总字数 10% 开放。
+            </p>
           </div>
         </div>
 
         <!-- 右：同类推荐（复用 related 接口） -->
         <aside class="lg:col-span-3" aria-label="同类推荐">
-          <div class="card-surface p-4">
+          <div>
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-bold text-ink">同类推荐</h2>
               <button type="button" @click="scrollToTab('related')" class="text-xs text-muted hover:text-jd-red-text">更多 →</button>
@@ -394,7 +382,7 @@ function scrollToTab(key: typeof activeTab.value) {
 
             <p v-else-if="!related.length" class="mt-4 text-xs text-muted py-4 text-center">暂时没有更多同类推荐</p>
 
-            <ul v-else class="mt-3 divide-y divide-line">
+            <ul v-else class="mt-3">
               <li v-for="item in related.slice(0, 4)" :key="item.id">
                 <RouterLink :to="`/books/${item.id}`" class="group py-2.5 first:pt-1 flex items-start gap-2.5">
                   <div class="w-11 shrink-0">
@@ -413,7 +401,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </div>
 
       <!-- 吸顶 Tab 栏 -->
-      <div class="sticky top-16 z-30 mt-5 bg-surface border border-line rounded-xl px-2 sm:px-4 flex items-center gap-1 sm:gap-6 overflow-x-auto shadow-soft">
+      <div class="sticky top-16 z-30 mt-8 bg-canvas/90 backdrop-blur px-1 flex items-center gap-1 sm:gap-6 overflow-x-auto border-b border-line">
         <button
           v-for="t in detailTabs"
           :key="t.key"
@@ -429,7 +417,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </div>
 
       <!-- 商品详情 -->
-      <section id="section-detail" class="mt-4 card-surface p-4 sm:p-6 scroll-mt-32">
+      <section id="section-detail" class="mt-8 bg-surface rounded-lg p-4 sm:p-6 scroll-mt-32">
         <h2 class="text-base font-bold text-ink flex items-center gap-2">
           <span class="w-1 h-4 rounded bg-jd-red inline-block"></span>商品详情
         </h2>
@@ -440,7 +428,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </section>
 
       <!-- 入口 3：目录与试读区（每章标「试读/购买后解锁」） -->
-      <section id="section-preview" class="mt-4 card-surface p-4 sm:p-6 scroll-mt-32">
+      <section id="section-preview" class="mt-8 bg-surface rounded-lg p-4 sm:p-6 scroll-mt-32">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             <span class="w-1 h-4 rounded bg-preview-teal inline-block"></span>
@@ -499,7 +487,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </section>
 
       <!-- 规格参数：只用真实字段，无 ISBN 不编造 -->
-      <section id="section-specs" class="mt-4 card-surface p-4 sm:p-6 scroll-mt-32">
+      <section id="section-specs" class="mt-8 bg-surface rounded-lg p-4 sm:p-6 scroll-mt-32">
         <h2 class="text-base font-bold text-ink flex items-center gap-2">
           <span class="w-1 h-4 rounded bg-jd-red inline-block"></span>规格参数
         </h2>

@@ -206,8 +206,7 @@ watch(
 
 <template>
   <div>
-    <p class="eyebrow">Order History</p>
-    <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">我的订单</h1>
+    <h1 class="text-xl font-semibold mt-1">我的订单</h1>
 
     <EmptyState v-if="!auth.isAuthenticated" title="登录后查看订单" description="订单与个人信息仅对本人可见，请先登录。" class="mt-8">
       <RouterLink to="/login?redirect=/orders" class="btn-primary">去登录</RouterLink>

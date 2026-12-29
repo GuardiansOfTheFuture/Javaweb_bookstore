@@ -7,7 +7,6 @@ import type { Book, BookListParams, CatalogFilters, Category, PageResponse } fro
 import BookCard from '@/components/BookCard.vue'
 import BookCover from '@/components/BookCover.vue'
 import CatalogToolbar from '@/components/CatalogToolbar.vue'
-import CategoryPills from '@/components/CategoryPills.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import HeroCarousel from '@/components/HeroCarousel.vue'
 import HotSearchKeywords from '@/components/HotSearchKeywords.vue'
@@ -250,9 +249,6 @@ function submitSearch() {
   router.push({ path: '/', query: navQuery(filters.value, { q: query.value }) })
 }
 
-function selectCategory(id: string | null) {
-  router.push({ path: '/', query: navQuery(filters.value, { categoryId: id }) })
-}
 
 /** 首页发现区跳分类：清空旧搜索词，直接以干净 categoryId 进入书目区并滚动到列表。 */
 async function goCategory(id: string | null) {
@@ -282,20 +278,20 @@ function changePage(p: number) {
   <div>
     <!-- 非筛选首页上半部：类目胶囊行 → 玻璃轮播 → 常驻搜索条，随后紧接商品流 -->
     <template v-if="!isFiltering">
-      <section v-if="categories.length" class="mb-4 card-surface px-3 py-2.5 sm:px-4 sm:py-3" aria-label="商品分类快捷入口">
+      <section v-if="categories.length" class="mb-4 section-surface py-1" aria-label="商品分类快捷入口">
         <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
           <button
             type="button"
-            class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition"
-            :class="!activeCategory ? 'border-jd-red bg-jd-red-soft text-jd-red-text' : 'border-line bg-surface text-ink hover:border-jd-red/50'"
+            class="shrink-0 rounded-md px-2.5 py-1 text-[13px] transition"
+            :class="!activeCategory ? 'text-jd-red-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--jd-red))]' : 'text-ink hover:text-jd-red-text'"
             @click="goCategory(null)"
           >全部</button>
           <button
             v-for="cat in categories"
             :key="cat.id"
             type="button"
-            class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition"
-            :class="activeCategory === cat.id ? 'border-jd-red bg-jd-red-soft text-jd-red-text' : 'border-line bg-surface text-ink hover:border-jd-red/50'"
+            class="shrink-0 rounded-md px-2.5 py-1 text-[13px] transition"
+            :class="activeCategory === cat.id ? 'text-jd-red-text font-semibold shadow-[inset_0_-2px_0_rgb(var(--jd-red))]' : 'text-ink hover:text-jd-red-text'"
             @click="goCategory(cat.id)"
           >
             {{ cat.name }}<span v-if="categoryCounts[cat.id] !== undefined" class="ml-1 text-[11px] text-muted">{{ categoryCounts[cat.id] }}</span>
@@ -305,12 +301,9 @@ function changePage(p: number) {
 
       <HeroCarousel :slides="heroSlides" @select-category="goCategory">
         <template #fallback>
-          <section class="relative min-h-[360px] flex items-center overflow-hidden rounded-xl border border-line bg-surface px-6 py-10 sm:px-12 sm:py-12">
+          <section class="relative min-h-[240px] flex items-center overflow-hidden rounded-lg bg-surface px-6 py-8 sm:px-10">
             <div class="relative max-w-2xl">
-              <span class="inline-flex items-center gap-2 rounded-full border border-preview-teal/30 bg-preview-teal-soft px-3.5 py-1 text-xs font-medium text-preview-teal-text">
-                部分图书支持免费试读前10%
-              </span>
-              <h1 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-ink leading-tight">
+              <h1 class="text-2xl font-semibold tracking-tight text-ink leading-tight">
                 纸间书店 · 精选在架好书
               </h1>
               <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed max-w-lg">
@@ -326,19 +319,12 @@ function changePage(p: number) {
         </template>
       </HeroCarousel>
 
-      <!-- 轮播在架时的常驻搜索入口（回退静态 Hero 自带搜索框，不重复渲染） -->
-      <section v-if="heroSlides.length" class="mt-4 card-surface px-4 py-3 sm:px-5">
-        <form class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3" @submit.prevent="submitSearch">
-          <label for="hero-search-input" class="sr-only">搜索书名、作者或关键词</label>
-          <input id="hero-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词，如「算法」「三体」…" class="input-field !py-2 !border-jd-red/80 flex-1 min-w-0" />
-          <button type="submit" class="btn-primary !py-2 !px-6 shrink-0">搜索</button>
-        </form>
-        <HotSearchKeywords />
-      </section>
+      <!-- 热门搜索词一行（搜索框只在顶栏出现一次） -->
+      <div v-if="heroSlides.length" class="mt-3"><HotSearchKeywords /></div>
     </template>
 
     <!-- 筛选视图顶部紧凑搜索条：保留搜索入口又不让首屏板块淹没筛选结果 -->
-    <section v-else class="card-surface p-4 sm:p-5">
+    <section v-else class="section-surface py-2">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
         <h1 class="text-lg sm:text-xl font-bold text-ink">搜索与分类筛选</h1>
         <button type="button" class="btn-ghost !py-1.5 !px-3.5 text-xs self-start sm:self-auto" @click="clearFilters">返回完整首页</button>
@@ -352,7 +338,7 @@ function changePage(p: number) {
     </section>
 
     <!-- 核心商品流：桌面 5~6 列白卡，移动双列，紧跟轮播/搜索区 -->
-    <section id="catalog" class="mt-6 sm:mt-8 scroll-mt-20">
+    <section id="catalog" class="mt-10 scroll-mt-20">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
           <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
@@ -367,8 +353,7 @@ function changePage(p: number) {
         >{{ filters.sort === 'ratingDesc' ? '返回综合排序' : '按评分排序 →' }}</button>
       </div>
 
-      <div class="card-surface px-3 py-3 sm:px-4 mb-4 space-y-2">
-        <CategoryPills :categories="categories" :active-id="activeCategory" @select="selectCategory" />
+      <div class="section-surface mb-4">
         <CatalogToolbar :filters="filters" @change="changeFilters" />
       </div>
 
@@ -411,8 +396,8 @@ function changePage(p: number) {
     <!-- 首页补充楼层（放在商品流下方，白卡+局部京东红，不大面积铺色） -->
     <template v-if="!isFiltering">
       <!-- 高评分榜（全无真实评价时自动改为「编辑推荐」口径，不编造分数） -->
-      <section v-if="rankBooks.length" class="mt-8 card-surface p-4 sm:p-6">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-line">
+      <section v-if="rankBooks.length" class="mt-12 section-surface">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex items-center gap-2.5">
             <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
             <h2 class="text-lg sm:text-xl font-bold text-ink">{{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}</h2>
@@ -428,7 +413,7 @@ function changePage(p: number) {
         </div>
         <ol class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
           <li v-for="(book, i) in rankBooks" :key="book.id">
-            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 rounded-lg border border-line p-3 hover:border-jd-red/40 transition h-full">
+            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 rounded-lg bg-surface p-3 transition h-full">
               <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-jd-red-text' : 'text-muted'">
                 {{ i + 1 }}
               </span>
@@ -449,7 +434,7 @@ function changePage(p: number) {
       </section>
 
       <!-- 编辑推荐 / 热门书单：横向滚动书卡行，复用 BookCard -->
-      <section v-if="editorBooks.length" class="mt-8">
+      <section v-if="editorBooks.length" class="mt-12">
         <div class="flex items-center justify-between gap-4 mb-3">
           <div class="flex items-center gap-2.5">
             <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
@@ -465,7 +450,7 @@ function changePage(p: number) {
       </section>
 
       <!-- 专题书单：按真实分类取书 -->
-      <section v-if="topics.length" class="mt-8">
+      <section v-if="topics.length" class="mt-12">
         <div class="flex items-center gap-2.5 mb-3">
           <span class="h-5 w-1 rounded-full bg-jd-red" aria-hidden="true"></span>
           <h2 class="text-lg sm:text-xl font-bold text-ink">分类精选</h2>
@@ -485,7 +470,7 @@ function changePage(p: number) {
                 v-for="book in topic.books.slice(0, 3)"
                 :key="book.id"
                 :to="`/books/${book.id}`"
-                class="block transition-transform hover:-translate-y-1"
+                class="block"
                 :title="book.name"
               >
                 <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
@@ -506,12 +491,8 @@ function changePage(p: number) {
       </section>
 
       <!-- 服务说明条：只陈述当前已上线的真实功能，不写运费/包邮/退换承诺 -->
-      <section class="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div v-for="item in serviceItems" :key="item.tag" class="card-surface px-4 py-4">
-          <span class="inline-block rounded bg-preview-teal-soft px-2 py-0.5 text-[10px] font-medium text-preview-teal-text">{{ item.tag }}</span>
-          <h3 class="mt-2 text-sm font-semibold text-ink">{{ item.title }}</h3>
-          <p class="mt-1 text-xs text-muted leading-relaxed">{{ item.desc }}</p>
-        </div>
+      <section class="mt-12 flex flex-wrap gap-x-8 gap-y-2 text-xs text-muted" aria-label="服务说明">
+        <span v-for="item in serviceItems" :key="item.tag"><span class="font-medium text-ink">{{ item.title }}</span> · {{ item.desc }}</span>
       </section>
     </template>
   </div>

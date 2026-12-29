@@ -23,15 +23,20 @@ import { usePreviewStore } from '@/stores/preview'
 import { useToastStore } from '@/stores/toast'
 
 type Tab = 'books' | 'stock' | 'categories' | 'orders' | 'faqs' | 'knowledge' | 'audit'
-const tabs: { key: Tab; label: string }[] = [
-  { key: 'books', label: '图书管理' },
-  { key: 'stock', label: '库存预警' },
-  { key: 'categories', label: '分类管理' },
-  { key: 'orders', label: '订单管理' },
-  { key: 'faqs', label: 'FAQ 管理' },
-  { key: 'knowledge', label: '知识库' },
-  { key: 'audit', label: '操作审计' },
+const tabGroups: { label: string; items: { key: Tab; label: string }[] }[] = [
+  { label: '商品', items: [
+    { key: 'books', label: '图书管理' },
+    { key: 'stock', label: '库存预警' },
+    { key: 'categories', label: '分类管理' },
+  ] },
+  { label: '交易', items: [{ key: 'orders', label: '订单管理' }] },
+  { label: '内容', items: [
+    { key: 'faqs', label: 'FAQ 管理' },
+    { key: 'knowledge', label: '知识库' },
+  ] },
+  { label: '系统', items: [{ key: 'audit', label: '操作审计' }] },
 ]
+const sidebarCollapsed = ref(false)
 type OrderFilter = 'all' | OrderStatus
 const orderTabs: { key: OrderFilter; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -1402,8 +1407,7 @@ async function confirmOrdersBatch() {
 
 <template>
   <div>
-    <p class="eyebrow">Operations</p>
-    <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">后台运营台</h1>
+    <h1 class="text-xl font-semibold mt-1">后台运营台</h1>
     <p class="text-sm text-muted mt-2">管理书目、分类、订单发货状态与 AI 知识库 FAQ（仅管理员可访问）</p>
 
     <div v-if="!auth.sessionReady" class="mt-8" aria-busy="true" aria-live="polite">
@@ -1450,11 +1454,11 @@ async function confirmOrdersBatch() {
 
         <template v-else-if="overview">
           <!-- 6 张核心指标卡 -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-            <div v-for="card in overviewCards" :key="card.label" class="card-surface p-4 min-w-0">
+          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-x-8 gap-y-5 py-2">
+            <div v-for="card in overviewCards" :key="card.label" class="min-w-0">
               <p class="text-xs text-muted">{{ card.label }}</p>
-              <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-2 break-words">{{ card.value }}</p>
-              <p class="text-[11px] text-muted mt-1.5">{{ card.hint }}</p>
+              <p class="text-2xl font-semibold text-ink mt-1.5 break-words tabular-nums">{{ card.value }}</p>
+              <p class="text-xs text-muted mt-1">{{ card.hint }}</p>
             </div>
           </div>
 
@@ -1632,15 +1636,29 @@ async function confirmOrdersBatch() {
         </div>
       </section>
 
-      <div id="admin-tabs-bar" class="flex gap-2 mt-8 border-b border-line pb-3 overflow-x-auto">
-        <button v-for="t in tabs" :key="t.key" @click="tab = t.key"
-          class="rounded-lg px-4 sm:px-5 py-2 text-sm font-medium transition whitespace-nowrap shrink-0"
-          :class="tab === t.key ? 'bg-jd-red text-white border border-jd-red' : 'border border-line bg-surface text-muted hover:text-jd-red-text'">
-          {{ t.label }}
-          <span v-if="t.key === 'stock' && lowStockCount > 0"
-            class="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-accent-muted">{{ lowStockCount }}</span>
+      <div class="mt-10 lg:flex lg:gap-10 lg:items-start">
+      <aside id="admin-tabs-bar" class="lg:sticky lg:top-20 shrink-0 transition-all" :class="sidebarCollapsed ? 'lg:w-14' : 'lg:w-52'" aria-label="后台导航">
+        <div class="flex lg:flex-col gap-4 lg:gap-6 overflow-x-auto lg:overflow-visible pb-3 lg:pb-0">
+          <div v-for="group in tabGroups" :key="group.label" class="shrink-0">
+            <p v-if="!sidebarCollapsed" class="hidden lg:block text-[11px] text-muted mb-1.5 px-3">{{ group.label }}</p>
+            <div class="flex lg:flex-col gap-1">
+              <button v-for="t in group.items" :key="t.key" @click="tab = t.key"
+                class="h-9 px-3 rounded-md text-sm text-left whitespace-nowrap transition border-l-2"
+                :class="tab === t.key ? 'bg-surface text-ink font-semibold border-jd-red' : 'border-transparent text-muted hover:text-ink'"
+                :title="sidebarCollapsed ? t.label : undefined">
+                <span :class="sidebarCollapsed ? 'lg:hidden' : ''">{{ t.label }}</span>
+                <span v-if="sidebarCollapsed" class="hidden lg:inline">{{ t.label.slice(0, 1) }}</span>
+                <span v-if="t.key === 'stock' && lowStockCount > 0"
+                  class="ml-1.5 text-xs font-medium text-jd-red-text tabular-nums">{{ lowStockCount }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="hidden lg:block mt-2 px-3 text-xs text-muted hover:text-ink" @click="sidebarCollapsed = !sidebarCollapsed">
+          {{ sidebarCollapsed ? '展开 ›' : '‹ 折叠' }}
         </button>
-      </div>
+      </aside>
+      <div class="flex-1 min-w-0 lg:[&>*]:mt-0">
 
       <!-- 图书管理 -->
       <div v-if="tab === 'books'" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -2195,15 +2213,15 @@ async function confirmOrdersBatch() {
           <p v-else class="text-xs text-muted mt-2">本次没有失败订单；部分失败不回滚已成功的订单。</p>
         </div>
 
-        <div class="space-y-3">
-          <div v-for="order in filteredOrders" :key="order.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div class="bg-surface rounded-lg px-4">
+          <div v-for="order in filteredOrders" :key="order.id" class="py-3 border-b border-[#EEF0F2] last:border-0 flex flex-col sm:flex-row sm:items-center gap-3">
             <input v-if="orderEffectiveStatus(order) === 'PENDING'"
               v-model="selectedOrderIds" type="checkbox" :value="order.id" :disabled="batchConfirming"
               class="accent-primary h-4 w-4 shrink-0 mt-1 sm:mt-0" :aria-label="`选择订单 ${order.id}`" />
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-3">
                 <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent-muted truncate">{{ order.id }}</RouterLink>
-                <span class="rounded-full px-2.5 py-0.5 text-[11px] shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">{{ orderStatusLabel(order) }}</span>
+                <span class="rounded px-1.5 py-0.5 text-xs shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">{{ orderStatusLabel(order) }}</span>
               </div>
               <p class="text-xs text-muted mt-2">{{ order.username }} · {{ formatDateTime(order.ordertime) }} · {{ order.items.length }} 种图书</p>
               <p class="text-xs text-muted mt-1 truncate">{{ order.items.map(i => `《${i.bookName}》×${i.quantity}`).join('、') }}</p>
@@ -2212,7 +2230,7 @@ async function confirmOrdersBatch() {
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-4">
-              <span class="font-display text-lg font-semibold text-ink">¥{{ formatPrice(order.price) }}</span>
+              <span class="text-base font-semibold text-ink tabular-nums">¥{{ formatPrice(order.price) }}</span>
               <button v-if="orderEffectiveStatus(order) === 'PENDING'" @click="confirmOrder(order.id)" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
             </div>
           </div>
@@ -2586,6 +2604,8 @@ async function confirmOrdersBatch() {
               :disabled="auditLoading || auditPage >= auditTotalPages" @click="changeAuditPage(1)">下一页</button>
           </div>
         </div>
+      </div>
+      </div>
       </div>
     </template>
   </div>

@@ -155,9 +155,8 @@ watch(
 
 <template>
   <div>
-    <p class="eyebrow">Wishlist</p>
     <div class="flex items-end justify-between gap-4 mt-2">
-      <h1 class="font-display text-3xl sm:text-4xl font-semibold">我的收藏</h1>
+      <h1 class="text-xl font-semibold">我的收藏</h1>
       <span v-if="loadedOnce" class="text-xs text-muted shrink-0">共 {{ totalElements }} 本</span>
     </div>
     <p class="text-sm text-muted mt-3 leading-relaxed">

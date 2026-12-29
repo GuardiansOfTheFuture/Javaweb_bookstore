@@ -50,8 +50,7 @@ function fillDemo() {
   <div class="max-w-md mx-auto animate-in">
     <div class="text-center mb-8">
       <BrandLogo variant="glass" :size="60" class="mb-5" />
-      <p class="eyebrow">Welcome Back</p>
-      <h1 class="font-display text-3xl font-semibold mt-2">登录纸间</h1>
+      <h1 class="text-xl font-semibold mt-1">登录纸间</h1>
       <p class="text-sm text-muted mt-2">登录后即可提交订单、查看我的订单与明细</p>
     </div>
 

@@ -143,10 +143,9 @@ onMounted(() => {
 
 <template>
   <div>
-    <p class="eyebrow">Notifications</p>
     <div class="flex flex-wrap items-end justify-between gap-3 mt-2">
       <div class="min-w-0">
-        <h1 class="font-display text-3xl sm:text-4xl font-semibold">消息通知</h1>
+        <h1 class="text-xl font-semibold">消息通知</h1>
         <p class="text-sm text-muted mt-3 leading-relaxed">
           订单提交、发货、确认收货或取消，以及订阅的缺货图书到货时都会在这里留下提醒；点击通知可查看对应订单或图书。
         </p>

@@ -179,8 +179,7 @@ watch(() => auth.token, (token) => {
   <div class="max-w-5xl mx-auto animate-in">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
       <div>
-        <p class="eyebrow">Address Book</p>
-        <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">收货地址</h1>
+        <h1 class="text-xl font-semibold mt-1">收货地址</h1>
         <p class="text-sm text-muted mt-2 leading-relaxed">
           维护本人的收货地址簿，下单时选择其中一条；订单会保存当时的收货快照，之后改地址或删地址都不影响已下的订单。
         </p>

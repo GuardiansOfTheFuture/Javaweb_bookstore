@@ -1,0 +1,121 @@
+---
+version: alpha
+name: Zhijian-Bookstore-design
+description: 纸间书店设计规范。淘宝京东电商结构（商品流密度、三栏详情、价格层级）+ 冷灰骨架与京东红克制（红约 5%，只价格/主 CTA/选中）+ 玻璃轮播与纸间双页 Logo。参照 Apple 留白层级、Stripe/Linear 克制组件（经 VoltAgent/awesome-design-md 第三方分析借鉴结构与数值逻辑，不照抄品牌资产），密度分区：门面疏、交易密。
+colors:
+  primary: "#E1251B"
+  primary-hover: "#C41E16"
+  primary-soft: "#FDECEA"
+  preview: "#0E7C86"
+  preview-soft: "#E6F5F6"
+  ink: "#1F2329"
+  ink-secondary: "#3C4449"
+  ink-muted: "#646A73"
+  canvas: "#F5F6F8"
+  surface: "#FFFFFF"
+  surface-soft: "#F3F4F6"
+  hairline: "#E5E7EB"
+  hairline-soft: "#EEF0F2"
+  logo-stroke: "#232A31"
+  logo-inner: "#7FA3B5"
+typography:
+  display: { fontSize: 28px, fontWeight: 600, lineHeight: 1.2, letterSpacing: -0.02em }
+  section-title: { fontSize: 20px, fontWeight: 600, lineHeight: 1.3, letterSpacing: -0.01em }
+  page-title: { fontSize: 20px, fontWeight: 600, lineHeight: 1.3 }
+  body: { fontSize: 14px, fontWeight: 400, lineHeight: 1.6 }
+  book-title: { fontSize: 14px, fontWeight: 500, lineHeight: 1.45 }
+  caption: { fontSize: 12px, fontWeight: 400, lineHeight: 1.5 }
+  price: { fontSize: 22px, fontWeight: 700, lineHeight: 1, fontFeature: tnum }
+  metric: { fontSize: 24px, fontWeight: 600, lineHeight: 1.1, fontFeature: tnum }
+rounded:
+  xs: 4px
+  sm: 6px
+  md: 8px
+  lg: 12px
+  xl: 16px
+  pill: 999px
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  section: 40px
+  section-lg: 48px
+components:
+  button-primary: { backgroundColor: "{colors.primary}", textColor: "#FFFFFF", rounded: "{rounded.md}", padding: 10px 20px }
+  button-ghost: { backgroundColor: "{colors.surface}", textColor: "{colors.ink}", rounded: "{rounded.md}", padding: 10px 20px }
+  input: { backgroundColor: "{colors.surface}", rounded: "{rounded.md}", padding: 12px 16px }
+  product-card: { backgroundColor: "{colors.surface}", rounded: "{rounded.lg}", padding: 12px }
+  filter-chip: { rounded: "{rounded.sm}", padding: 4px 10px }
+---
+
+# 纸间书店 DESIGN.md
+
+开发前先读本文件。AGENTS.md 管怎么建，本文件管长什么样。每次被浩哥纠正的设计点写回这里。
+
+## Overview
+
+纸间书店是电商站，不是落地页：商店负责卖货，后台负责干活。首屏 3 秒说清这是什么书店、主打什么、下一步点哪；文案大白话，不编造销量/评价/库存/促销/支付运费退换规则，缺真实数据就留空或明示状态。
+
+视觉定调：冷灰骨架（画布 `#F5F6F8`、白卡、墨色 `#1F2329`）+ 京东红单强调色 + 试读冷青蓝。参照 Apple 的留白层级与单强调色纪律、Stripe 的克制组件与等宽数字、Linear 的表面阶梯与 8px 圆角（借鉴来源 VoltAgent/awesome-design-md 第三方分析，只借结构与数值逻辑，不照抄品牌资产/字体/商标）。密度分区：门面层（轮播/专题）疏，交易层（商品流/详情购买区/后台）密——信息量靠网格与字阶分层，不靠缩小字号和加框。
+
+浩哥去 AI 味三条（最高优先）：
+1. 删死板分割线和乱框，间距留白拉大——区块靠留白与底色交替分区，不靠 1px 边框+圆角+阴影。
+2. 砍满屏杂乱小字和红绿大标签，只留核心大数字——价格/评分/指标放大，次要信息纯文字或删，同一信息不重复标注。
+3. 侧边栏折叠分组，卡片对齐收紧不挤——后台左侧栏分组可折叠，列表紧凑行整表一容器。
+
+## Colors
+
+- **单强调色**：京东红 `#E1251B` 只做三件事——价格、主 CTA、选中态，面积 <5%。分类/库存/评分一律冷灰文字，不满屏红绿标签。
+- 试读冷青蓝 `#0E7C86` 只用于试读入口，与购买动作区分。
+- 表面阶梯（Linear 光面版）：画布冷灰 → 卡片白 → 悬停/选中深一阶，配 1px hairline `#E5E7EB`；层级靠明度差，不靠阴影堆料。
+- 深色模式：画布 `#14161A`、面板 `#1E2127`、hairline `#373C44`；红字提亮 `#FF6B5E` 保对比，正文对比度 ≥4.5:1，不灰上加灰。
+- 组件不写裸 hex，用语义 token（`--jd-red`/`--ink`/`--line` 等 CSS 变量）。
+
+## Typography
+
+- 字阶拉开：价格 22px/700 等宽数字（tabular-nums）是商品卡主角；书名 14px/500 两行截断；作者/分类/库存 12px 冷灰；10–11px 只留页脚法务，不进商品卡。
+- 页面标题 20px/600 无衬线；衬线（font-display）只留 Logo、书名展示、价格大数字。禁英文 eyebrow 眉题+大标题+说明小字三件套，禁标题单字上色、全大写标签。
+- 评价均分、后台指标用大数字（24px+）撑场面，标签 12px。
+
+## Layout
+
+- 容器 1200–1280px；商品网格桌面 5–6 列、gutter 12–16px、卡内 padding 12px；移动双列。
+- Section 间距 40–48px，标题下 16px；门面层标题上方留足空气，交易层收紧。
+- 详情三栏（封面/购买区/同类推荐）gap 24px 用留白代替框线，只保留购买区一张卡；下吸顶 Tab。
+- 价格与条款放一起，控件与结果放一起；筛选即时反馈，筛选签选中只红字+下划线。
+
+## Elevation & Depth
+
+- 卡片默认无阴影（Apple 纪律：唯一阴影给产品图——书封一道柔影）；hover 只边框变红 30%，不上浮弹跳。
+- 阴影只留两级带冷调（Stripe 式）：L1 浮层微抬、L2 弹窗/玻璃轮播。玻璃只用一层：半透明+backdrop blur+1px 亮边，亮封面下复测白字对比。
+- 后台深度靠表面阶梯+hairline，拒绝投影堆料。
+
+## Shapes
+
+圆角阶梯：标签/徽章 4–6px、按钮与输入框统一 8px、商品卡 12px、轮播大容器 16px、pill 只给筛选 chip/状态/轮播指示。书封圆角 4–6px（书是方物）。禁满屏 rounded-2xl、卡套卡、胶囊泛滥。
+
+## Components
+
+- 商品卡：封面（可试读徽标只出现一次）→ 书名 → 评分（无评价不渲染占位）→ 分类纯文字 → 价格大数字+库存纯文字 → 加购按钮。
+- 轮播：玻璃一层、箭头正圆贴边垂直居中、指示点无胶囊容器、一句标题+一行副标+一个 CTA，不塞商品卡信息密度。
+- 后台：≥1024px 左侧栏 208px 可折叠 56px，分组商品/交易/内容/系统，选中浅灰底+左侧 2px 红线（不整块红）；订单紧凑行、金额右对齐成列；概览指标带无卡框。移动端横向签。
+- 表单标签永远可见，错误贴字段；触控 ≥44px；focus ring 不删；假表单零容忍。
+
+## Do's and Don'ts
+
+Do：真实书封当主视觉；底色交替分区；大胆只花一处（首页轮播），Operate 页克制；功能状态齐全（加载/空/错误/缺货）；动效 ease-out、退出更快、reduced-motion 直达。
+Don't：紫色/紫蓝渐变、超大标题、悬浮发光球、玻璃套娃、英文眉题、信任四宫格/服务卡自证、编造促销销量、暖奶油+衬线+陶土文艺脸、emoji 当图标、每段 fade-up。
+
+## Responsive Behavior
+
+桌面/移动截图双验，重要页多宽度查裁切重叠；移动详情底部固定栏「试读｜加购｜立即购买」；横向滚动只允许类目行/表格容器。
+
+## Iteration Guide
+
+每轮改 UI：Pinterest 先找灵感 → 读本文件 → 改 → 桌面/移动截图 → 独立审查 5 处 AI 痕迹（概念>结构>视觉）→ 修改前后对比 → 纠正点写回本文件。流程封装在 custom skill `anti-slop-design`。
+
+## Known Gaps
+
+生产 MySQL 直连未真跑；真机触摸与 backdrop-filter 回退未实机验证；支付/运费/退换规则待浩哥定版，文案不编造；AI 真实 Key 未配，知识库模式明示。

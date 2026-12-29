@@ -153,7 +153,6 @@ watch(() => route.params.id, load)
     <div v-else class="print:hidden mt-8 space-y-6 animate-in">
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
-          <p class="eyebrow">Order Detail</p>
           <h1 class="font-display text-2xl font-semibold mt-2">订单明细</h1>
           <p class="text-xs text-muted mt-2 break-all">订单号 {{ order.id }}</p>
           <p class="text-xs text-muted mt-1">下单时间 {{ formatDateTime(order.ordertime) }} · 账号 {{ order.username }}</p>

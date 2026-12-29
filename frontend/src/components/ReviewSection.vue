@@ -176,12 +176,10 @@ async function removeMine() {
 
 <template>
   <section class="mt-14 sm:mt-16 animate-in" aria-labelledby="reviews-heading">
-    <p class="eyebrow">Reader reviews</p>
-    <h2 id="reviews-heading" class="font-display text-2xl sm:text-3xl font-semibold mt-2">读者评价</h2>
-    <p class="text-sm text-muted mt-2 leading-relaxed">评分来自登录用户的真实评价，一人一书只保留一条，可随时修改或删除。</p>
+    <h2 id="reviews-heading" class="text-xl font-semibold">读者评价</h2>
 
     <!-- 汇总：平均分大字 + 星级 + 真实条数（全量口径，不随星级筛选/分页变小）；无评价时不编造 0 分 -->
-    <div class="card-surface mt-6 p-5 sm:p-7 flex flex-wrap items-center gap-x-8 gap-y-5">
+    <div class="mt-6 flex flex-wrap items-center gap-x-10 gap-y-5">
       <div class="flex items-baseline gap-1">
         <span class="font-display text-5xl sm:text-6xl font-semibold text-ink tabular-nums">{{ averageText }}</span>
         <span class="text-xs text-muted">/ 5.0</span>

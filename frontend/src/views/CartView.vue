@@ -93,8 +93,7 @@ async function checkout() {
 
 <template>
   <div>
-    <p class="eyebrow">Your Basket</p>
-    <h1 class="font-display text-3xl sm:text-4xl font-semibold mt-2">购物车</h1>
+    <h1 class="text-xl font-semibold mt-1">购物车</h1>
 
     <div v-if="cart.loading" class="mt-8 space-y-3">
       <div v-for="n in 3" :key="n" class="skeleton h-28 rounded-2xl"></div>
