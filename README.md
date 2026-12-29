@@ -710,6 +710,64 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 6. **深色模式（`.dark`）**：画布 `#151618`、面板 `#1E2124`、正文与价格 `#EEF0F1`、次级字 `#A8B0B4`、细边框 `#3C4449`（`--line`）、骨架屏深冷灰微光；深底链接/选中/眉题小字为冷银 `#A8B0B4`；页脚与高评分榜维持墨黑 `#151618` + 冷白 `#EEF0F1` 不加暖色。`tailwind.config.js` 的 `soft`/`lift`/`glass` 阴影也已改为 `rgba(21, 22, 24, ...)` 中性冷黑微影。
 7. **排版与可读性保留**：衬线标题栈 `font-display` 不变（不引外部字体 CDN），`.eyebrow` 保持 `text-[11px] tracking-[0.24em]` 宽字距眉题，`.dark-section-eyebrow` 为冷银 `#A8B0B4`；细边框弱阴影、小圆角（`rounded-lg`/`rounded-md`，`2xl`/`3xl` 收敛映射）全部保留。正文 `#151618` on `#EEF0F1` 对比度约 16:1、次级 `#62676B` on `#EEF0F1` 对比度约 5.3:1、深底 `#EEF0F1` on `#151618` 对比度约 16:1；移动端 `flex-wrap` / `min-w-0` / 自适应宽度保持不变，无横向溢出。
 
+## 品牌 LOGO「纸间双页」
+
+品牌 LOGO 由浩哥点名方向设计，Pinterest 调研首选概念「纸间双页」；只借鉴参考案例的开本负空间与单字母结构原则，不照抄造型。可复用组件为 `frontend/src/components/BrandLogo.vue`，favicon 实心版为 `frontend/public/favicon.svg`。
+
+参考 Pin（仅借原则）：
+
+- Retale 开本双页负空间灵感：https://jp.pinterest.com/pin/232779874477999297/
+- B 字母双页结构灵感：https://jp.pinterest.com/pin/1148910555085179294/
+
+### 1. 概念与几何规格
+
+- **概念**：展开书页的开本双页，中央间隙负空间即「间」；外轮廓近方形。
+- **画布**：`viewBox="0 0 64 64"`，`fill="none"`，`stroke-linecap="round"`、`stroke-linejoin="round"`。
+- **左页路径**：`M30 17 C24.5 12.8 17.5 11.8 11 14.5 V45.5 C17.5 42.8 24.5 43.8 30 48`，外框 `stroke-width="4.6"`。
+- **右页镜像**：`M34 17 C39.5 12.8 46.5 11.8 53 14.5 V45.5 C46.5 42.8 39.5 43.8 34 48`，外框 `stroke-width="4.6"`。
+- **中央「间」**：`x=30..34` 之间 4 单位空档**不画中脊线**，负空间本身就是品牌语义。
+- **内页线**：`stroke-width="3"`，左 `M17 23.5 C21 22.2 25.5 22.8 28.5 25`；右镜像 `M47 23.5 C43 22.2 38.5 22.8 35.5 25`。
+
+### 2. 配色与深色模式
+
+双页两色通过 `style.css` 中的 CSS 变量 `--logo-stroke`（外框）与 `--logo-inner`（内页线）纯 CSS 切换，无需 JS 监听主题：
+
+| 场景 | 外框 `--logo-stroke` | 内页线 `--logo-inner` |
+| --- | --- | --- |
+| 浅底（`:root` 默认） | `#232A31`（墨石灰） | `#7FA3B5`（冷灰蓝） |
+| 深底（`.dark` 或 `variant="onDark"`） | `#EEF3F6`（冷白） | `#A9BCC7`（冷银蓝灰） |
+
+`variant="onDark"` 固定在组件内覆盖上述两个变量，用于墨黑底页脚等不随全站主题变化的深色区域。
+
+### 3. 三种变体与玻璃底托
+
+`BrandLogo.vue` 的 `variant` 支持 `glass` / `plain` / `onDark`（另兼容 `'auto'` 走主题变量）：
+
+- **`glass`（玻璃应用版，默认）**：`<rect x="5" y="5" width="54" height="54" rx="15">`，线性渐变 `#F4F8FA`（88% 不透明）→ `#CBD8E0`（38% 不透明），白色 65% 不透明描边；CSS 在 SVG rect 上实现 `backdrop-filter: blur(14px)`，外层伪元素叠加左上斜高光（`::after` 线性渐变）。多实例通过 Vue `useId()` 生成唯一渐变 id，避免 `url(#...)` 冲突。深色模式（`.dark`）下底托自动切为深灰蓝半透明玻璃（`#33424F` 86% → `#222C36` 58%）+ 低透明白描边（22%），双页同步切换为深底配色。
+- **`plain`（无底托版）**：不绘制底托 rect，仅双页线条，描边颜色随 `.dark` 自动切换，适合小尺寸或已有容器底的场景（如 AI 聊天窗标题栏）。
+- **`onDark`（固定深底版）**：无底托，外框恒 `#EEF3F6`、内页恒 `#A9BCC7`，用于固定墨黑底页脚。
+- **favicon 实心版（`frontend/public/favicon.svg`）**：全幅 `<rect width="64" height="64" rx="14" fill="#232A31" />`；双页 `stroke="#EEF3F6"`、线宽加粗至 `5.2`，删去内页线，保证 16px 小尺寸下中央中缝（4 单位负空间）与双页结构清晰可辨。在 `frontend/index.html` 通过 `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />` 引入，站点标题统一为「纸间书店」。
+
+### 4. 字标与落地位置
+
+- **中文字标**：「纸间书店」，衬线 `font-display`（`Noto Serif SC` / `Source Han Serif SC` / `Songti SC` 栈），字重 `600`，字距 `0.18em`。
+- **英文字标**：`ZHIJIAN BOOKS` 全大写，字距 `0.32em` 小字，**仅出现在页脚**（导航只放中文「纸间书店」，不塞英文小字）。
+- **组件 Props**：`size`（图标边长 px，默认 32）、`variant`（默认 `glass`）、`showText`（默认 `false`，为 `true` 时显示中文衬线字标，根元素 `role="img" aria-label="纸间书店"`；为 `false` 时整体 `aria-hidden="true"` 作装饰）、`textClass`（可选，追加字标类名）。图标与中文间距固定 `gap-2.5`（10px）。
+- **落地位置清单**：
+  - `AppNav.vue`：替换旧「纸」字方块 + 「纸间 / Bookstore」，使用 `variant="glass"`、`size=32`、中文 17px 字距 `0.18em`，移动端收紧行间距并给搜索框 `min-w-0`，不挤压按钮。
+  - `AppFooter.vue`：`variant="onDark"` 深底 Logo + 「纸间书店」+ `ZHIJIAN BOOKS`（`tracking-[0.32em]` 小字），保留原有演示数据说明文案。
+  - `LoginView.vue` / `RegisterView.vue`：标题上方居中玻璃大 Logo（`variant="glass"`，`size=60`），保留原标题、表单与 redirect 逻辑。
+  - `ChatWidget.vue`：聊天窗标题栏原「AI」方块替换为 `variant="plain"`、`size=32` 双页标。
+  - `EmptyState.vue`（含 `NotFoundView.vue` 等复用方）：原 📚 占位替换为 `variant="glass"`、`size=48` 玻璃 Logo。
+  - 未改动：`AdminView.vue` 标题区本为纯文字眉题无品牌占位；订单打印清单标题保留纯文字；首页轮播 `HeroCarousel.vue` 完全不改。
+
+### 5. 禁忌
+
+- **严禁暖色**：不得引入棕色、金色、黄铜、朱红、橙红或任何暖色系描边/底色。
+- **严禁花体与细放射线**：字标只用既有衬线栈 `font-display`，不用花体/手写体；不添加光芒、放射线、书页内细碎装饰线。
+- **不画中央中脊线**：`x=30..34` 空档必须留白，不得加竖线封口，也不得为凑密度缩小中缝。
+- 保持墨石冷灰与冷灰蓝体系，与全站「墨石冷灰编辑风」一致。
+
 ## 构建与验证
 
 ```bash

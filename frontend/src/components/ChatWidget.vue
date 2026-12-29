@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { api, formatPrice } from '@/api/client'
 import type { KbBookHit, KbFaqHit } from '@/api/types'
 import StockBadge from './StockBadge.vue'
+import BrandLogo from './BrandLogo.vue'
 
 interface ChatMessage {
   id: number
@@ -96,7 +97,7 @@ function toggle() {
       >
         <header class="flex items-center justify-between px-5 py-4 border-b border-line">
           <div class="flex items-center gap-3 min-w-0">
-            <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center font-display text-base shrink-0">AI</span>
+            <BrandLogo variant="plain" :size="32" class="shrink-0" />
             <div class="min-w-0">
               <h3 class="font-display font-semibold text-sm leading-tight">纸间荐书助手</h3>
               <p class="text-[10px] tracking-wide text-muted mt-0.5 truncate">{{ headerSubtitle }}</p>

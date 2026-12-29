@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const routes = [
-  { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { title: '纸间 · 网上书店' } },
+  { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { title: '纸间书店' } },
   { path: '/category/:id', name: 'category', component: () => import('@/views/CategoryView.vue'), meta: { title: '分类浏览 · 纸间' } },
   { path: '/books/:id', name: 'book-detail', component: () => import('@/views/BookDetailView.vue'), meta: { title: '图书详情 · 纸间' } },
   { path: '/cart', name: 'cart', component: () => import('@/views/CartView.vue'), meta: { title: '购物车 · 纸间' } },
@@ -36,7 +36,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  document.title = (to.meta.title as string) || '纸间 · 网上书店'
+  document.title = (to.meta.title as string) || '纸间书店'
 })
 
 export default router

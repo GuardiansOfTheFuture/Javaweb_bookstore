@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import BrandLogo from '@/components/BrandLogo.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -32,6 +33,7 @@ async function submit() {
 <template>
   <div class="max-w-xl mx-auto animate-in">
     <div class="text-center mb-8">
+      <BrandLogo variant="glass" :size="60" class="mb-5" />
       <p class="eyebrow">Join Us</p>
       <h1 class="font-display text-3xl font-semibold mt-2">创建账号</h1>
       <p class="text-sm text-muted mt-2">填写基本信息，开始你的阅读清单</p>

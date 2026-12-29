@@ -8,6 +8,7 @@ import { useThemeStore } from '@/stores/theme'
 import { useToastStore } from '@/stores/toast'
 import { api, coverUrl, formatPrice } from '@/api/client'
 import type { BookSuggestion } from '@/api/types'
+import BrandLogo from '@/components/BrandLogo.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -146,16 +147,12 @@ async function handleLogout() {
 <template>
   <header class="fixed top-4 inset-x-0 z-50 px-4 sm:px-6">
     <div class="max-w-7xl mx-auto glass-nav rounded-lg px-3 sm:px-6 py-3">
-      <div class="flex items-center gap-4">
-        <RouterLink to="/" class="flex items-center gap-2.5 shrink-0">
-          <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center text-lg font-display">纸</span>
-          <span class="flex flex-col leading-none">
-            <span class="font-display text-lg font-semibold tracking-wide">纸间</span>
-            <span class="text-[10px] tracking-[0.24em] text-muted uppercase mt-1">Bookstore</span>
-          </span>
+      <div class="flex items-center gap-2.5 sm:gap-4">
+        <RouterLink to="/" class="flex items-center shrink-0 min-w-0" aria-label="纸间书店首页">
+          <BrandLogo variant="glass" :size="32" show-text text-class="text-[17px] text-ink" />
         </RouterLink>
 
-        <form ref="desktopSearchForm" class="hidden md:flex flex-1 max-w-md relative" @submit.prevent="submitSearch">
+        <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-md relative" @submit.prevent="submitSearch">
           <input
             v-model="search"
             type="search"

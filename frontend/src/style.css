@@ -35,6 +35,16 @@
   --glass-bg: rgba(226, 232, 240, 0.14);
   --glass-bg-strong: rgba(226, 232, 240, 0.22);
   --glass-border: rgba(255, 255, 255, 0.38);
+
+  /* 品牌 LOGO「纸间双页」浅底色与玻璃底托（冷灰蓝体系，零暖色） */
+  --logo-stroke: #232A31;
+  --logo-inner: #7FA3B5;
+  --logo-glass-from: #F4F8FA;
+  --logo-glass-from-opacity: 0.88;
+  --logo-glass-to: #CBD8E0;
+  --logo-glass-to-opacity: 0.38;
+  --logo-glass-border: rgba(255, 255, 255, 0.65);
+  --logo-glass-highlight: rgba(255, 255, 255, 0.55);
 }
 
 .dark {
@@ -61,6 +71,16 @@
   --accent-muted: 168 176 180;   /* #A8B0B4 深底链接/选中/眉题冷银字 */
   --accent-soft: 21 22 24;       /* #151618 深底内衬片 */
   --on-primary: 238 240 241;     /* #EEF0F1 墨黑底固定冷白字 */
+
+  /* 品牌 LOGO 深底配色 + 深色玻璃底托（深灰蓝半透明 + 低透明白描边） */
+  --logo-stroke: #EEF3F6;
+  --logo-inner: #A9BCC7;
+  --logo-glass-from: #33424F;
+  --logo-glass-from-opacity: 0.86;
+  --logo-glass-to: #222C36;
+  --logo-glass-to-opacity: 0.58;
+  --logo-glass-border: rgba(255, 255, 255, 0.22);
+  --logo-glass-highlight: rgba(255, 255, 255, 0.18);
 }
 
 @layer base {
