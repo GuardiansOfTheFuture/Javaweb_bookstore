@@ -46,14 +46,23 @@ bookstore:
   # 业务时间时区（IANA 名称）：落库 LocalDateTime 与接口裸时间统一按此时区墙钟，默认上海时间；非法值启动即报错
   time-zone: ${BOOKSTORE_TIME_ZONE:Asia/Shanghai}
   cors-origins: ${BOOKSTORE_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
-  # 是否信任 X-Forwarded-For 解析客户端 IP（AI 限流用）：仅部署在可信反向代理
-  # 之后才开启；默认 false 只认 remoteAddr，防伪造该头绕过单 IP 限流
+  # 是否信任 X-Forwarded-For 解析客户端 IP（AI/注册限流共用 ClientIpResolver）：
+  # 仅部署在可信反向代理之后才开启；默认 false 只认 remoteAddr，防伪造该头绕过单 IP 限流
   trust-proxy-headers: ${BOOKSTORE_TRUST_PROXY_HEADERS:false}
+  security:
+    # HSTS 开关：默认关（演示/本地 HTTP 无条件发 HSTS 会锁死浏览器）；确认全站
+    # HTTPS（或可信反向代理终止 TLS）后再设 BOOKSTORE_SECURITY_HSTS_ENABLED=true
+    hsts-enabled: ${BOOKSTORE_SECURITY_HSTS_ENABLED:false}
   auth:
     token-ttl-hours: ${BOOKSTORE_AUTH_TTL_HOURS:12}
     # 登录失败限流：同一用户名连续失败达到阈值后锁定一段时间，状态落库 login_attempt
     login-max-failures: ${BOOKSTORE_LOGIN_MAX_FAILURES:5}
     login-lock-minutes: ${BOOKSTORE_LOGIN_LOCK_MINUTES:15}
+    # 注册限流（公开接口防批量刷号）：单 IP 滑动窗口默认 10 次/10 分钟，全部
+    # 进入业务层的尝试都计数；超限 429 人话提示且不创建用户。≤0 钳制为 1，
+    # 想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数
+    register-rate-limit-per-window: ${BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW:10}
+    register-rate-limit-window-minutes: ${BOOKSTORE_REGISTER_RATE_LIMIT_WINDOW_MINUTES:10}
   ai:
     # 千问（Databricks serving-endpoints，OpenAI 兼容）：
     # Token 只从环境变量读取——优先 DATABRICKS_TOKEN，兼容旧名 BOOKSTORE_AI_API_KEY；

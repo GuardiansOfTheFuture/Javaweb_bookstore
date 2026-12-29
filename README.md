@@ -217,6 +217,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_AUTH_TTL_HOURS` | `12` | Bearer 会话令牌有效期（落库 `auth_session`，仅存 SHA-256 哈希；剩余有效期不足一半时滑动续期） |
 | `BOOKSTORE_LOGIN_MAX_FAILURES` | `5` | 登录失败限流阈值：同一用户名连续失败达此次数后锁定（落库 `login_attempt`，成功登录清零） |
 | `BOOKSTORE_LOGIN_LOCK_MINUTES` | `15` | 登录失败锁定时长（分钟）；锁定期内即使口令正确也拒绝并提示大约还需等待的分钟数 |
+| `BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW` / `BOOKSTORE_REGISTER_RATE_LIMIT_WINDOW_MINUTES` | `10` / `10`（H2 演示/测试 profile 默认放宽为 `100000`，可用同一环境变量收紧） | 注册限流（公开接口防批量刷号）：单 IP 滑动窗口默认 10 次/10 分钟，全部进入业务层的尝试都计数，超限 429「注册太频繁了，请约 N 分钟后再试」且不创建用户；≤0 钳制为 1，想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数 |
+| `BOOKSTORE_SECURITY_HSTS_ENABLED` | `false` | 是否发送 HSTS 头（`Strict-Transport-Security`）；默认关，演示/本地 HTTP 无条件发会锁死浏览器，确认全站 HTTPS 后再开启 |
 | `DATABRICKS_TOKEN`（兼容 `BOOKSTORE_AI_API_KEY`） | 空 | Databricks PAT，**只从环境变量读取，绝不写入仓库/日志**；默认空为「知识库模式」，不发任何外部模型/Embedding 请求、只查本店书目与 FAQ，配了 Token 才走千问且仍只依据检索结果 |
 | `BOOKSTORE_AI_BASE_URL` | `https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints` | Databricks serving-endpoints（OpenAI 兼容，Bearer PAT） |
 | `BOOKSTORE_AI_MODEL` | `databricks-qwen35-122b-a10b` | 对话主模型（千问 3.5） |
@@ -224,7 +226,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_AI_EMBEDDING_MODEL` / `BOOKSTORE_AI_EMBEDDING_ENABLED` | `databricks-qwen3-embedding-0-6b` / `true` | 千问 3 Embedding 语义召回补充（关键词命中排前、余弦阈值 0.35、向量按内容哈希缓存）；无 Token 时自动关闭 |
 | `BOOKSTORE_AI_TIMEOUT` | `30` | 模型/Embedding 请求超时秒数 |
 | `BOOKSTORE_AI_RATE_LIMIT_PER_MINUTE` / `BOOKSTORE_AI_RATE_LIMIT_GLOBAL_PER_MINUTE` | `20` / `120` | AI 对话限流（公开接口防刷额度）：60 秒滑动窗口单 IP 与全局双层上限，超限 429「提问太频繁了，请约 N 秒后再试」且不调用大模型；≤0 钳制为 1，想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数 |
-| `BOOKSTORE_TRUST_PROXY_HEADERS` | `false` | 是否信任 `X-Forwarded-For` 解析客户端 IP（AI 限流用）；仅部署在可信反向代理之后才开启，默认只认 remoteAddr 防伪造绕过 |
+| `BOOKSTORE_TRUST_PROXY_HEADERS` | `false` | 是否信任 `X-Forwarded-For` 解析客户端 IP（AI/注册限流共用 `ClientIpResolver`）；仅部署在可信反向代理之后才开启，默认只认 remoteAddr 防伪造绕过 |
 | `BOOKSTORE_IMAGES_DIR` | `../BookStore/WebRoot/images` | 封面上传/读取目录；演示封面同时打包在 `backend/src/main/resources/covers/`，目录缺失时 `/api/images` 自动回退打包封面，不依赖启动目录。封面来源见 `docs/cover-sources.md` |
 | `BOOKSTORE_FRONTEND_DIR` | `../frontend/dist` | 生产静态 SPA 目录 |
 | `BOOKSTORE_SPA_ENABLED` | `true` | 是否启用 SPA history 回退 |
@@ -250,7 +252,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | DELETE | `/api/admin/books/{id}/preview-chapters/{chapterId}` | 管理员（类级+方法级 `@RequireAdmin`） | 删除试读章节：图书不存在或章节不属于该书 **404**；成功删除返回 message「试读章节已删除」并写 **1 条** `PREVIEW_DELETE` 审计（`targetType=BOOK_PREVIEW`，删除前留存快照摘要） |
 | GET | `/api/admin/knowledge/overview` | 管理员（类级+方法级 `@RequireAdmin`） | **知识库维护概览统计（只读真实聚合、无 N+1、不写审计）**：返回 `{ bookCount, categoryCount, faqCount, enabledFaqCount, previewChapterCount, previewCoveredBookCount, zeroResultWindowDays, zeroResultKeywordCount, zeroResultKeywords }`。其中 `bookCount/categoryCount/faqCount/enabledFaqCount/previewChapterCount/previewCoveredBookCount` 来自 `count` / `count distinct` 单条聚合查询；`zeroResultWindowDays=30`，`zeroResultKeywordCount` 为近 30 天 `result_count=0` 的**去重关键词数**（单条 `count(distinct keyword)` 查询，区别于同词多次搜索行数），`zeroResultKeywords` 复用既有 Top 10 零结果词聚合。未登录 401 / 非管理员 403 |
 | GET | `/api/categories` | 公开 | 分类列表（按 `sort_order` 升序、同值按名称升序稳定排序），每项含 `id/name/description/bookCount/sortOrder`（`bookCount` 为 `long`）：`bookCount` 由一次 `GROUP BY` 聚合回填、无书分类为 0，无 N+1；`category_id` 为 NULL 的图书不计入任何分类，也不生成「未分类」伪分类（前台分类胶囊、首页分类入口与专题均直接按接口顺序渲染，不做前端再排序） |
-| POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零），注册不受影响 |
+| POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零）；注册按 IP 限流（默认 10 次/10 分钟滑动窗口，超限 429 且不建用户，见环境变量表） |
 | GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
 | GET / PUT | `/api/profile` | 登录（`@RequireAuth`） | 查看/修改**本人**资料：仅 `phone` / `cellphone` / `email` / `address`（沿用 `user` 表已有字段），用户名不可改（已写入订单与 `auth_session` 快照）；目标用户只从登录会话取，请求体里伪造 `userId` / `username` / `admin` 一律忽略；Bean Validation 人话报错 |
 | POST | `/api/profile/password` `{currentPassword,newPassword}` | 登录（`@RequireAuth`） | 修改密码：校验当前密码（错则 400「当前密码不正确，请重新输入」）、新密码 6-100 字符人话报错、沿用 PBKDF2-HmacSHA256 哈希；成功后删除该用户**除当前会话外**的全部 `auth_session` 行，响应与日志均不含口令/令牌 |
@@ -621,7 +623,9 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 **限流策略**：`LoginThrottleService` 在 `POST /api/auth/login` 前后包裹——校验前 `checkAllowed` 查锁定，登录成功 `onSuccess` 删行清零，401 失败 `onFailure` 累加。阈值默认 **5 次**、锁定默认 **15 分钟**，由 `BOOKSTORE_LOGIN_MAX_FAILURES` / `BOOKSTORE_LOGIN_LOCK_MINUTES` 配置（最小各 1）；达阈值写入 `locked_until`，锁定期内**即使口令正确**也返回 401「登录失败次数过多，账号已临时锁定，请约 N 分钟后再试」（N 为向上取整的大约等待分钟数）；锁定到期后首次请求丢弃旧行、从 1 重新计数。状态落库，**服务重启不丢、多实例共享**，不引入定时任务框架。时钟通过 `Clock` Bean 注入，测试可调时钟或直接改库中 `locked_until` 模拟到期，无需真等 15 分钟。
 
-**错误口径与范围**：用户名不存在与口令错误仍由 `AuthService` 抛同一句「用户名或密码不正确」（防用户名枚举），两种失败一视同仁地按用户名计数；锁定提示只在**该用户名确实被锁**时出现，且不含用户名、不泄露账号是否存在之外的信息。注册接口不受影响；`POST /api/profile/password` 校验当前密码失败**不计入**限流（最小改动）：该接口需有效 Bearer 会话、不是匿名爆破面，现有 400「当前密码不正确，请重新输入」口径不变。前端登录页沿用现有 `ApiError.message` 原样展示后端 `message`（冷灰系错误提示条、深浅色响应式样式不变），锁定提示不白屏、不吞错，本轮无需改前端。
+**全站安全响应头**：`SecurityHeadersFilter` 覆盖全部响应（SPA 静态与 `/api/**`）统一设置 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`（站内保留路径便于排查、跳外站只露 origin）、`Permissions-Policy`（关闭 camera/microphone/geolocation/payment 等本站用不到的能力）与 `Content-Security-Policy`（`default-src 'self'`、`script-src 'self'`、`style-src 'self' 'unsafe-inline'`——Vue 内联 `:style` 绑定需要、`img-src 'self' data: blob:`、`connect-src 'self'`、`font-src 'self' data:`、`object-src 'none'`、`base-uri 'self'`、`form-action 'self'`、`frame-ancestors 'none'`）。主题初始化脚本已外置为同源 `/theme-init.js` 以满足 `script-src 'self'`（首屏防闪烁行为不变）。HSTS 默认不发（`BOOKSTORE_SECURITY_HSTS_ENABLED=true` 才发），避免演示/本地 HTTP 被锁死。
+
+**错误口径与范围**：用户名不存在与口令错误仍由 `AuthService` 抛同一句「用户名或密码不正确」（防用户名枚举），两种失败一视同仁地按用户名计数；锁定提示只在**该用户名确实被锁**时出现，且不含用户名、不泄露账号是否存在之外的信息。注册接口另有按 IP 限流（默认单 IP 10 次/10 分钟滑动窗口，全部进入业务层的尝试都计数、被拒不计数，超限 429「注册太频繁了，请约 N 分钟后再试」且不创建用户，`BOOKSTORE_REGISTER_RATE_LIMIT_*` 可调；内存计数不落库、重启清零、多实例各实例独立计数，客户端 IP 与 AI 限流共用 `ClientIpResolver` 口径）；`POST /api/profile/password` 校验当前密码失败**不计入**限流（最小改动）：该接口需有效 Bearer 会话、不是匿名爆破面，现有 400「当前密码不正确，请重新输入」口径不变。前端登录页沿用现有 `ApiError.message` 原样展示后端 `message`（冷灰系错误提示条、深浅色响应式样式不变），锁定提示不白屏、不吞错，本轮无需改前端。
 
 **健康检查契约**：公开 `GET /api/health`（无鉴权、不引入 actuator 等新依赖），直接用现有 `DataSource` 执行 `select 1`；库通返回统一 `ApiResponse`（`code=0`、message「服务正常」），`data` 为 `{status:"UP", application:"bookstore-backend", time:<ISO-8601 当前时间>, database:"UP"}`；库不通返回 503「数据库暂时连不上，服务当前不健康，请稍后重试」，异常只在服务端记类名，**不回显连接串、账号或堆栈**。
 

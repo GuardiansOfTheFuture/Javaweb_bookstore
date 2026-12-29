@@ -20,3 +20,8 @@ spring:
 bookstore:
   # demo 账号在本地演示 profile 下拥有后台管理权限；生产 MySQL profile 默认为空
   admin-usernames: ${BOOKSTORE_ADMIN_USERS:demo}
+  auth:
+    # H2 仅本地演示/自动化测试：测试套件大量从同一 remoteAddr 注册，默认放宽
+    # 注册限流避免误伤既有测试；真跑验证限流时用环境变量收紧（如设为 3）。
+    # 生产 MySQL profile 默认仍为严格的 10 次/10 分钟，不受此影响。
+    register-rate-limit-per-window: ${BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW:100000}

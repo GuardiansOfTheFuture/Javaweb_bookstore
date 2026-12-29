@@ -36,7 +36,7 @@ public class ImageController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(mime))
                 .cacheControl(CacheControl.maxAge(Duration.ofHours(1)))
-                .header("X-Content-Type-Options", "nosniff")
+                // X-Content-Type-Options 等安全头由 SecurityHeadersFilter 全站统一设置
                 .body(body);
     }
 }

@@ -10,7 +10,10 @@ import com.bookstore.dto.AuthRequests.RegisterRequest;
 import com.bookstore.dto.UserDto;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.security.AuthService;
+import com.bookstore.security.ClientIpResolver;
 import com.bookstore.security.LoginThrottleService;
+import com.bookstore.security.RegisterRateLimitService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,22 +28,35 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
     private final LoginThrottleService loginThrottle;
+    private final RegisterRateLimitService registerRateLimit;
+    private final ClientIpResolver clientIpResolver;
 
     public AuthController(AuthService authService, UserRepository userRepository,
-                          LoginThrottleService loginThrottle) {
+                          LoginThrottleService loginThrottle,
+                          RegisterRateLimitService registerRateLimit,
+                          ClientIpResolver clientIpResolver) {
         this.authService = authService;
         this.userRepository = userRepository;
         this.loginThrottle = loginThrottle;
+        this.registerRateLimit = registerRateLimit;
+        this.clientIpResolver = clientIpResolver;
     }
 
+    /**
+     * 注册前先按 IP 限流（默认 10 次/10 分钟，全部进入业务层的尝试都计数，
+     * 防批量刷号与重名试探用户名）；超限 429 人话提示且不创建用户。
+     * 前端注册页透传后端 message 原样显示（client.ts ApiError → RegisterView）。
+     */
     @PostMapping("/register")
-    public ApiResponse<AuthService.AuthResult> register(@Valid @RequestBody RegisterRequest request) {
+    public ApiResponse<AuthService.AuthResult> register(@Valid @RequestBody RegisterRequest request,
+                                                        HttpServletRequest httpRequest) {
+        registerRateLimit.checkAllowed(clientIpResolver.resolve(httpRequest));
         return ApiResponse.ok("注册成功", authService.register(request));
     }
 
     /**
      * 登录前查锁定状态、成功后清零计数、401 失败累加计数（用户名不存在与口令错误口径一致）。
-     * 限流只包住登录接口：注册不受影响，改密接口需登录态、不接入（见 README 限流策略）。
+     * 登录限流只包住登录接口；注册另有按 IP 限流（见 register），改密接口需登录态、不接入（见 README 限流策略）。
      */
     @PostMapping("/login")
     public ApiResponse<AuthService.AuthResult> login(@Valid @RequestBody LoginRequest request) {

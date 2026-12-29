@@ -36,7 +36,7 @@ public class AiChatRateLimitService {
 
     private final int perIpPerMinute;
     private final int globalPerMinute;
-    private final boolean trustProxyHeaders;
+    private final ClientIpResolver clientIpResolver;
     private final Clock clock;
 
     private final Map<String, Deque<Long>> hitsByIp = new HashMap<>();
@@ -46,27 +46,23 @@ public class AiChatRateLimitService {
     public AiChatRateLimitService(
             @Value("${bookstore.ai.rate-limit-per-minute:20}") int perIpPerMinute,
             @Value("${bookstore.ai.rate-limit-global-per-minute:120}") int globalPerMinute,
-            @Value("${bookstore.trust-proxy-headers:false}") boolean trustProxyHeaders,
+            ClientIpResolver clientIpResolver,
             Clock clock) {
         this.perIpPerMinute = Math.max(1, perIpPerMinute);
         this.globalPerMinute = Math.max(1, globalPerMinute);
-        this.trustProxyHeaders = trustProxyHeaders;
+        this.clientIpResolver = clientIpResolver;
         this.clock = clock;
     }
 
-    /** 解析客户端 IP：默认 remoteAddr；信任代理时取 X-Forwarded-For 第一跳（空/空白回退 remoteAddr）。 */
+    /** 单元测试便捷构造：IP 解析口径与共用组件一致。 */
+    public AiChatRateLimitService(int perIpPerMinute, int globalPerMinute,
+                           boolean trustProxyHeaders, Clock clock) {
+        this(perIpPerMinute, globalPerMinute, new ClientIpResolver(trustProxyHeaders), clock);
+    }
+
+    /** 解析客户端 IP：委托共用的 ClientIpResolver（与注册限流同一口径）。 */
     public String resolveClientIp(HttpServletRequest request) {
-        if (trustProxyHeaders) {
-            String forwarded = request.getHeader("X-Forwarded-For");
-            if (forwarded != null && !forwarded.isBlank()) {
-                String first = forwarded.split(",", 2)[0].trim();
-                if (!first.isEmpty()) {
-                    return first;
-                }
-            }
-        }
-        String remote = request.getRemoteAddr();
-        return remote == null || remote.isBlank() ? "unknown" : remote;
+        return clientIpResolver.resolve(request);
     }
 
     /**
