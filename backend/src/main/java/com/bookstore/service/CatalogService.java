@@ -18,11 +18,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -296,9 +298,9 @@ public class CatalogService {
         return dto.withRatingSummary(BookRatings.roundOneDecimal(average), count);
     }
 
-    /** 分类列表：分类按名升序不变，bookCount 由一次 GROUP BY 聚合回填，无书分类补 0，无 N+1。 */
+    /** 分类列表：前台与后台共用，按 sort_order 升序、同值按名称升序稳定排序；bookCount 由一次 GROUP BY 聚合回填，无书分类补 0，无 N+1。 */
     public List<CategoryDto> listCategories() {
-        List<CategoryEntity> categories = categoryRepository.findAllByOrderByNameAsc();
+        List<CategoryEntity> categories = categoryRepository.findAllByOrderBySortOrderAscNameAsc();
         if (categories.isEmpty()) return List.of();
         Map<String, Long> counts = new HashMap<>();
         for (Object[] row : bookRepository.countGroupByCategory()) {
@@ -322,6 +324,11 @@ public class CatalogService {
         entity.setId(UUID.randomUUID().toString());
         entity.setName(trimmed);
         entity.setDescription(description == null ? "" : description.trim());
+        // 新建默认排末尾：sort_order = 当前 max+1；空表或最大值为负时从 1 起，若存量全为默认 0 则新值为 1（排在 0 之后）。
+        // 并发创建不额外加锁，极端并发下可能算出同值，由列表查询的 name ASC 同值兜底保持确定顺序。
+        List<CategoryEntity> existing = categoryRepository.findAll();
+        int maxSortOrder = existing.stream().mapToInt(CategoryEntity::getSortOrder).max().orElse(0);
+        entity.setSortOrder(Math.max(0, maxSortOrder) + 1);
         return CategoryDto.from(categoryRepository.save(entity), 0L);
     }
 
@@ -445,6 +452,79 @@ public class CatalogService {
                 .orElseThrow(() -> BusinessException.notFound("目标分类不存在"));
         CategoryDto targetDto = CategoryDto.from(freshTarget, targetBookCount);
         return new CategoryMergeResultDto(sourceName, targetDto, movedCount);
+    }
+
+    /**
+     * 分类移动结果（供 Controller 决定审计与返回文案）：
+     * moved=true 表示已发生真实交换（写 CATEGORY_REORDER 审计）；moved=false 表示首尾幂等无变更（不写审计）。
+     */
+    public record CategoryMoveResult(CategoryDto category, boolean upward, boolean moved,
+                                     String neighborName, String message) {}
+
+    /**
+     * 调整分类展示顺序（上移/下移与相邻项交换 sort_order）：
+     * 1) direction 非 up/down（trim 后）→ 400 人话；id 空白或不存在 → 404「分类不存在」（与现有分类接口口径一致）；
+     * 2) 按当前展示顺序（sort_order ASC, name ASC）找相邻项：首位再上移/末位再下移直接返回当前分类信息（200 幂等成功，moved=false，不写审计）；
+     * 3) 同值兜底规范化：若当前存在重复 sort_order（典型如迁移后历史数据全 0），仅交换相邻两行同值会无效，
+     *    故先按当前展示顺序把全部 sort_order 规范化为 1..n（同一事务内），再交换目标行与相邻行的 sort_order；
+     *    若全部 sort_order 本就互不相同，直接交换两行 sort_order 即可，不动其它行；
+     * 4) 交换后新相邻位置紧挨原相邻项，展示顺序必然改变；审计由 Controller 在成功返回后统一记录。
+     */
+    @Transactional
+    public CategoryMoveResult moveCategory(String id, String direction) {
+        String dir = direction == null ? "" : direction.trim();
+        if (!"up".equals(dir) && !"down".equals(dir)) {
+            throw BusinessException.badRequest("移动方向只能是 up（上移）或 down（下移）");
+        }
+        boolean upward = "up".equals(dir);
+        if (id == null || id.isBlank()) {
+            throw BusinessException.notFound("分类不存在");
+        }
+        String categoryId = id.trim();
+        List<CategoryEntity> all = new ArrayList<>(categoryRepository.findAllByOrderBySortOrderAscNameAsc());
+        int index = -1;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getId().equals(categoryId)) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) {
+            throw BusinessException.notFound("分类不存在");
+        }
+
+        CategoryEntity current = all.get(index);
+        int neighborIndex = upward ? index - 1 : index + 1;
+        if (neighborIndex < 0 || neighborIndex >= all.size()) {
+            long bookCount = bookRepository.countByCategory_Id(categoryId);
+            String message = upward ? "已在首位，无需上移" : "已在末位，无需下移";
+            return new CategoryMoveResult(CategoryDto.from(current, bookCount), upward, false, null, message);
+        }
+
+        Set<Integer> distinctOrders = new HashSet<>();
+        boolean allUnique = true;
+        for (CategoryEntity c : all) {
+            if (!distinctOrders.add(c.getSortOrder())) {
+                allUnique = false;
+                break;
+            }
+        }
+        if (!allUnique) {
+            for (int i = 0; i < all.size(); i++) {
+                all.get(i).setSortOrder(i + 1);
+            }
+        }
+        CategoryEntity neighbor = all.get(neighborIndex);
+        String neighborName = neighbor.getName();
+        int currentOrder = current.getSortOrder();
+        current.setSortOrder(neighbor.getSortOrder());
+        neighbor.setSortOrder(currentOrder);
+        categoryRepository.saveAll(all);
+        categoryRepository.flush();
+
+        long bookCount = bookRepository.countByCategory_Id(categoryId);
+        return new CategoryMoveResult(CategoryDto.from(current, bookCount), upward, true, neighborName,
+                upward ? "分类已上移" : "分类已下移");
     }
 
 }

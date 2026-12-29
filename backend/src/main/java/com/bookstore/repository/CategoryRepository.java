@@ -10,7 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CategoryRepository extends JpaRepository<CategoryEntity, String> {
-    List<CategoryEntity> findAllByOrderByNameAsc();
+    /** 前台与后台分类列表统一展示顺序：sort_order 升序，同值按名称升序稳定兜底。 */
+    List<CategoryEntity> findAllByOrderBySortOrderAscNameAsc();
     Optional<CategoryEntity> findByName(String name);
 
     /**

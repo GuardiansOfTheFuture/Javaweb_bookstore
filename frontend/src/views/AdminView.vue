@@ -62,6 +62,8 @@ const categoryEditForm = reactive({ name: '', description: '' })
 const mergingCategoryId = ref<string | null>(null)
 const mergeTargetId = ref('')
 const categoryMerging = ref(false)
+/** 分类顺序调整中：非空表示正在移动的分类 id（请求期间禁用全部上移/下移按钮防重复点击） */
+const movingCategoryId = ref<string | null>(null)
 const mergeTargetOptions = computed(() => categories.value.filter(c => c.id !== mergingCategoryId.value))
 const emptyCategoryCount = computed(() => categories.value.filter(c => c.bookCount === 0).length)
 const orders = ref<Order[]>([])
@@ -845,6 +847,30 @@ async function removeEmptyCategory(category: Category) {
     fail(e, '删除空分类失败，请稍后重试')
   } finally {
     deletingCategoryId.value = null
+  }
+}
+
+/**
+ * 上移/下移分类：只请求移动接口后重新拉取一次共享的 categories（不另拉一份、不动其它列表）。
+ * 图书表单分类下拉、图书筛选/导出下拉、合并目标下拉（mergeTargetOptions）均直接消费这同一个 categories，刷新后顺序自动一致。
+ * 失败只 toast 后端人话 message，不修改 categories，旧列表原样保留不白屏。
+ */
+async function moveCategory(category: Category, direction: 'up' | 'down') {
+  if (movingCategoryId.value !== null) return
+  const index = categories.value.findIndex(c => c.id === category.id)
+  if (index < 0) return
+  if (direction === 'up' && index === 0) return
+  if (direction === 'down' && index === categories.value.length - 1) return
+
+  movingCategoryId.value = category.id
+  try {
+    await api.moveCategory(category.id, direction)
+    categories.value = await api.adminCategories()
+    toast.show(direction === 'up' ? `分类「${category.name}」已上移` : `分类「${category.name}」已下移`)
+  } catch (e) {
+    fail(e, '调整分类顺序失败，请稍后重试')
+  } finally {
+    movingCategoryId.value = null
   }
 }
 
@@ -1696,9 +1722,9 @@ async function confirmOrdersBatch() {
           <!-- 汇总行：空分类为 0 时也是正常统计文案，不使用告警色 -->
           <div class="px-1 pb-1">
             <p class="text-sm text-ink">共 {{ categories.length }} 个分类，其中 {{ emptyCategoryCount }} 个空分类</p>
-            <p class="text-xs text-muted mt-1">空分类可安全清理；有书分类不可直接删除，可「合并到…」其他分类或先移走图书。</p>
+            <p class="text-xs text-muted mt-1">列表顺序即前台与后台分类展示顺序，可点「上移 / 下移」调整；空分类可安全清理，有书分类可「合并到…」或先移走图书。</p>
           </div>
-          <div v-for="c in categories" :key="c.id" class="card-surface px-5 py-4 min-w-0">
+          <div v-for="(c, index) in categories" :key="c.id" class="card-surface px-5 py-4 min-w-0">
             <!-- 编辑态：名称/描述就地可改，保存/取消；保存中禁用防重复提交 -->
             <form v-if="editingCategoryId === c.id" class="space-y-3" @submit.prevent="saveEditedCategory">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1722,7 +1748,7 @@ async function confirmOrdersBatch() {
                 </button>
                 <button type="button" class="btn-ghost !px-4 !py-2 text-xs"
                   :disabled="categorySaving" @click="cancelEditCategory">取消</button>
-                <span class="text-[11px] text-muted">{{ c.bookCount }} 本书 · 改名不影响已关联图书，列表按名称升序排列</span>
+                <span class="text-[11px] text-muted">{{ c.bookCount }} 本书 · 改名不影响已关联图书与排序值，展示顺序可用「上移 / 下移」调整</span>
               </div>
             </form>
             <!-- 展示态：原有徽标、描述、id、编辑/删除入口不变，补「合并到…」与就地合并展开区 -->
@@ -1740,6 +1766,19 @@ async function confirmOrdersBatch() {
                 </div>
                 <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
                   <span class="text-[10px] text-muted font-mono break-all">{{ c.id }}</span>
+                  <!-- 展示顺序调整：首行禁用上移、末行禁用下移；请求中禁用全部移动按钮防重复点击 -->
+                  <div class="flex items-center gap-2">
+                    <button type="button"
+                      class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                      :disabled="movingCategoryId !== null || index === 0"
+                      :aria-label="`上移分类 ${c.name}`"
+                      @click="moveCategory(c, 'up')">上移</button>
+                    <button type="button"
+                      class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
+                      :disabled="movingCategoryId !== null || index === categories.length - 1"
+                      :aria-label="`下移分类 ${c.name}`"
+                      @click="moveCategory(c, 'down')">下移</button>
+                  </div>
                   <button type="button"
                     class="btn-ghost !px-3 !py-1.5 text-xs whitespace-nowrap disabled:opacity-60"
                     :disabled="categorySaving || categoryMerging || deletingCategoryId !== null"

@@ -286,6 +286,12 @@ export const api = {
       method: 'POST',
       ...jsonBody({ targetCategoryId }),
     }),
+  /** 调整分类顺序：direction 为 up/down；返回被移动分类最新信息，失败由 request 抛后端人话 message。 */
+  moveCategory: (id: string, direction: 'up' | 'down') =>
+    request<Category>(`/admin/categories/${encodeURIComponent(id)}/move`, {
+      method: 'POST',
+      ...jsonBody({ direction }),
+    }),
   createBook: (payload: BookPayload) =>
     request<Book>('/admin/books', { method: 'POST', ...jsonBody(payload) }),
   /** 后台图书批量导入：dryRun=true 只逐行校验不落库；false 好行入库坏行跳过；请求级 400 由 request 抛 ApiError(message)。 */
@@ -412,6 +418,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CATEGORY_UPDATE: '编辑分类',
   CATEGORY_DELETE: '删除分类',
   CATEGORY_MERGE: '合并分类',
+  CATEGORY_REORDER: '调整分类顺序',
   BOOK_CREATE: '新增图书',
   BOOK_IMPORT: '批量导入图书',
   BOOK_EXPORT: '导出图书 CSV',

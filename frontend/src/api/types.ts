@@ -11,6 +11,8 @@ export interface Category {
   description: string | null
   /** 分类下真实图书本数（后端恒返回 long，无书为 0；未分类图书不计入任何分类） */
   bookCount: number
+  /** 展示排序值：后端已按 sortOrder 升序、同值按名称升序返回，前端直接按接口顺序渲染 */
+  sortOrder: number
 }
 
 /** POST /api/admin/categories/{id}/merge 响应 data：源分类已删除，targetCategory.bookCount 为合并后真实本数。 */

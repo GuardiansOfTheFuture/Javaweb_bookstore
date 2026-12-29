@@ -10,10 +10,12 @@
 USE bookstore;
 SET NAMES utf8mb4;
 
-INSERT INTO category(id,name,description) VALUES('demo-cat-tech','计算机与AI','编程、算法与人工智能') ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description);
-INSERT INTO category(id,name,description) VALUES('demo-cat-lit','文学小说','中外文学与故事') ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description);
-INSERT INTO category(id,name,description) VALUES('demo-cat-life','生活成长','心理、习惯与人生') ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description);
-INSERT INTO category(id,name,description) VALUES('demo-cat-biz','商业财经','商业、投资与管理') ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description);
+-- 演示分类明确展示顺序 sort_order：商业财经(1) → 文学小说(2) → 生活成长(3) → 计算机与AI(4)
+-- （与原按 Unicode 名称升序的演示顺序一致，重复执行会同步回该演示排序值）。
+INSERT INTO category(id,name,description,sort_order) VALUES('demo-cat-biz','商业财经','商业、投资与管理',1) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),sort_order=VALUES(sort_order);
+INSERT INTO category(id,name,description,sort_order) VALUES('demo-cat-lit','文学小说','中外文学与故事',2) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),sort_order=VALUES(sort_order);
+INSERT INTO category(id,name,description,sort_order) VALUES('demo-cat-life','生活成长','心理、习惯与人生',3) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),sort_order=VALUES(sort_order);
+INSERT INTO category(id,name,description,sort_order) VALUES('demo-cat-tech','计算机与AI','编程、算法与人工智能',4) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),sort_order=VALUES(sort_order);
 
 INSERT INTO book(id,name,author,price,image,description,category_id,stock) VALUES('demo-book-01','深入理解计算机系统','Randal E. Bryant / David R. O''Hallaron',89.0,'demo-book-01.jpg','从程序员视角讲透计算机系统，适合打基础。封面来源 Open Library。','demo-cat-tech',12) ON DUPLICATE KEY UPDATE name=VALUES(name),author=VALUES(author),price=VALUES(price),image=VALUES(image),description=VALUES(description),category_id=VALUES(category_id),stock=VALUES(stock);
 INSERT INTO book(id,name,author,price,image,description,category_id,stock) VALUES('demo-book-02','人工智能：一种现代方法','Stuart Russell / Peter Norvig',76.5,'demo-book-02.jpg','人工智能经典教材，搜索、推理与机器学习。封面来源 Open Library。','demo-cat-tech',8) ON DUPLICATE KEY UPDATE name=VALUES(name),author=VALUES(author),price=VALUES(price),image=VALUES(image),description=VALUES(description),category_id=VALUES(category_id),stock=VALUES(stock);

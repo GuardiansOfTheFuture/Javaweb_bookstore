@@ -13,6 +13,7 @@ import com.bookstore.dto.AdminRequests.ConfirmBatchRequest;
 import com.bookstore.dto.AdminRequests.FaqEnabledRequest;
 import com.bookstore.dto.AdminRequests.FaqRequest;
 import com.bookstore.dto.AdminRequests.MergeCategoryRequest;
+import com.bookstore.dto.AdminRequests.MoveCategoryRequest;
 import com.bookstore.dto.AdminRequests.RestockRequest;
 import com.bookstore.dto.BookDto;
 import com.bookstore.dto.BookImportDto;
@@ -172,6 +173,24 @@ public class AdminController {
                 "合并分类「" + result.sourceName() + "」→「" + result.targetCategory().name()
                         + "」，迁移 " + result.movedCount() + " 本书");
         return ApiResponse.ok("分类已合并", result);
+    }
+
+    /**
+     * 调整分类展示顺序（与当前展示顺序的相邻分类交换 sort_order，类级 @RequireAdmin 覆盖）：
+     * 请求体 MoveCategoryRequest（direction 非空白由 @Valid 拦截 400，非 up/down 由 service 抛 400）；
+     * 分类不存在/空白 id → 404「分类不存在」；首位再上移 / 末位再下移 → 200 幂等成功返回当前分类信息、不写审计；
+     * 真实交换成功记 1 条 CATEGORY_REORDER 审计（摘要含分类名、方向与被交换的相邻分类名），返回被移动分类最新 CategoryDto。
+     */
+    @PostMapping("/categories/{id}/move")
+    public ApiResponse<CategoryDto> moveCategory(@PathVariable String id,
+                                                 @Valid @RequestBody MoveCategoryRequest request) {
+        CatalogService.CategoryMoveResult result = catalogService.moveCategory(id, request.direction());
+        if (result.moved()) {
+            auditService.record("CATEGORY_REORDER", "CATEGORY", result.category().id(),
+                    "调整分类顺序：分类「" + result.category().name() + "」"
+                            + (result.upward() ? "上移" : "下移") + "，与分类「" + result.neighborName() + "」交换顺序");
+        }
+        return ApiResponse.ok(result.message(), result.category());
     }
 
     /**

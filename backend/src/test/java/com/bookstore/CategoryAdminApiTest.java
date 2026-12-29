@@ -43,7 +43,8 @@ import org.springframework.test.web.servlet.MvcResult;
  * 分类图书数聚合 + 安全删除空分类 + 分类编辑（改名/改描述）：真实 H2 + MockMvc。
  * 演示种子固定 4 分类、12 本全有分类：计算机与AI 5、文学小说 3、生活成长 2、商业财经 2（合计 12）。
  * 新增与编辑分类一律使用 UUID 后缀唯一名（编辑对象均为本测试自建分类，绝不改演示种子分类名），
- * 不修改任何演示分类/图书行；测试图书、测试分类、测试审计与测试用户均在 @AfterEach 按 id 清理。
+ * 不修改任何演示分类/图书行（排序断言统一对齐 findAllByOrderBySortOrderAscNameAsc 的展示顺序）；
+ * 测试图书、测试分类、测试审计与测试用户均在 @AfterEach 按 id 清理。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -153,8 +154,8 @@ class CategoryAdminApiTest {
         return ids;
     }
 
-    private List<String> repositoryNameOrderIds() {
-        return categoryRepository.findAllByOrderByNameAsc().stream()
+    private List<String> repositoryDisplayOrderIds() {
+        return categoryRepository.findAllByOrderBySortOrderAscNameAsc().stream()
                 .map(CategoryEntity::getId).toList();
     }
 
@@ -184,7 +185,7 @@ class CategoryAdminApiTest {
         long seedSum = seedCounts.values().stream().mapToLong(Long::longValue).sum();
         assertEquals(12L, seedSum);
         assertEquals(categorizedBookCount(), seedSum, "聚合之和应等于有分类的真实图书数");
-        assertEquals(repositoryNameOrderIds(), idsInOrder(publicRows), "仍按分类名升序");
+        assertEquals(repositoryDisplayOrderIds(), idsInOrder(publicRows), "按 sort_order 升序、同值按名称升序");
 
         // 新增一本 category_id = NULL 的图书：不计入任何分类，也不生成「未分类」伪分类。
         createBook("未分类测试书", null);
@@ -200,7 +201,7 @@ class CategoryAdminApiTest {
         assertEquals(12L, bookRepository.findAll().stream().filter(b -> b.getCategory() != null).count(),
                 "未分类书不计入有分类图书数");
 
-        // 后台列表与公开列表同一口径；新建空分类 bookCount=0 并出现在按名排序列表中。
+        // 后台列表与公开列表同一口径；新建空分类 bookCount=0 并出现在展示顺序列表中。
         String admin = adminAuth();
         JsonNode adminBefore = data(mvc.perform(get(ADMIN_URL).header("Authorization", admin))
                 .andExpect(status().isOk()).andReturn());
@@ -214,7 +215,7 @@ class CategoryAdminApiTest {
                 .andExpect(status().isOk()).andReturn());
         assertEquals(5, adminAfter.size());
         assertEquals(0L, countsById(adminAfter).get(newId).longValue());
-        assertEquals(repositoryNameOrderIds(), idsInOrder(adminAfter));
+        assertEquals(repositoryDisplayOrderIds(), idsInOrder(adminAfter));
     }
 
     @Test
@@ -386,7 +387,7 @@ class CategoryAdminApiTest {
         }
         assertEquals(newName, editedRow.path("name").asText());
         assertEquals(newDesc, editedRow.path("description").asText());
-        assertEquals(repositoryNameOrderIds(), idsInOrder(list), "改名后仍按分类名升序");
+        assertEquals(repositoryDisplayOrderIds(), idsInOrder(list), "改名后仍按 sort_order+name 展示顺序");
 
         List<AdminAuditLogEntity> updateAudits = updateAuditsFor(id);
         assertEquals(1, updateAudits.size(), "一次成功编辑恰好写 1 条 CATEGORY_UPDATE 审计");

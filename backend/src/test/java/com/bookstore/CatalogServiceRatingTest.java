@@ -119,7 +119,7 @@ class CatalogServiceRatingTest {
         CategoryEntity c1 = category("c1", "分类一");
         CategoryEntity c2 = category("c2", "分类二（空）");
         CategoryEntity c3 = category("c3", "分类三");
-        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(c1, c2, c3));
+        when(categoryRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(c1, c2, c3));
         when(bookRepository.countGroupByCategory()).thenReturn(List.<Object[]>of(
                 new Object[]{"c1", 3L}, new Object[]{"c3", 2L}));
 
@@ -131,7 +131,7 @@ class CatalogServiceRatingTest {
 
         verify(bookRepository, times(1)).countGroupByCategory();
         verify(bookRepository, never()).countByCategory_Id(org.mockito.ArgumentMatchers.anyString());
-        verify(categoryRepository, times(1)).findAllByOrderByNameAsc();
+        verify(categoryRepository, times(1)).findAllByOrderBySortOrderAscNameAsc();
         verifyNoMoreInteractions(categoryRepository, bookRepository, reviewRepository);
     }
 

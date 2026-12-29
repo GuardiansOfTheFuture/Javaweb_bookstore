@@ -4,11 +4,12 @@
 -- 「暂未维护固定标准」的口径，未编造任何运费或退换期限。
 -- 仅由 application-h2.yml 加载；显式标注 demo，禁止用于生产。
 -- 差异：demo-seed.sql 使用 MySQL 的 ON DUPLICATE KEY UPDATE，这里改用 H2 的 MERGE INTO KEY(id)。
+-- 分类 sort_order 与 demo-seed.sql 一致：商业财经(1) → 文学小说(2) → 生活成长(3) → 计算机与AI(4)。
 
-MERGE INTO category (id, name, description) KEY(id) VALUES ('demo-cat-tech', '计算机与AI', '编程、算法与人工智能');
-MERGE INTO category (id, name, description) KEY(id) VALUES ('demo-cat-lit', '文学小说', '中外文学与故事');
-MERGE INTO category (id, name, description) KEY(id) VALUES ('demo-cat-life', '生活成长', '心理、习惯与人生');
-MERGE INTO category (id, name, description) KEY(id) VALUES ('demo-cat-biz', '商业财经', '商业、投资与管理');
+MERGE INTO category (id, name, description, sort_order) KEY(id) VALUES ('demo-cat-biz', '商业财经', '商业、投资与管理', 1);
+MERGE INTO category (id, name, description, sort_order) KEY(id) VALUES ('demo-cat-lit', '文学小说', '中外文学与故事', 2);
+MERGE INTO category (id, name, description, sort_order) KEY(id) VALUES ('demo-cat-life', '生活成长', '心理、习惯与人生', 3);
+MERGE INTO category (id, name, description, sort_order) KEY(id) VALUES ('demo-cat-tech', '计算机与AI', '编程、算法与人工智能', 4);
 
 MERGE INTO book (id, name, author, price, image, description, category_id, stock) KEY(id) VALUES ('demo-book-01', '深入理解计算机系统', 'Randal E. Bryant / David R. O''Hallaron', 89.0, 'demo-book-01.jpg', '从程序员视角讲透计算机系统，适合打基础。封面来源 Open Library。', 'demo-cat-tech', 12);
 MERGE INTO book (id, name, author, price, image, description, category_id, stock) KEY(id) VALUES ('demo-book-02', '人工智能：一种现代方法', 'Stuart Russell / Peter Norvig', 76.5, 'demo-book-02.jpg', '人工智能经典教材，搜索、推理与机器学习。封面来源 Open Library。', 'demo-cat-tech', 8);

@@ -31,6 +31,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-order-idempotency.sql。
 -- 2026-12-28 新增第 15 张表 search_log（搜索日志：只存规范化关键词/结果数/时间，不存任何个人信息）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-28-search-log.sql。
+-- 2026-12-29 category 新增 sort_order int not null default 0（分类展示排序：sort_order 升序、同值按名称升序）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-category-sort.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -39,7 +41,8 @@ create table category
 (
     id varchar(40) primary key,
     name varchar(100) not null unique,
-    description varchar(255)
+    description varchar(255),
+    sort_order int not null default 0 comment '分类展示排序值，越小越靠前；同值按名称升序'
 );
 
 create table book

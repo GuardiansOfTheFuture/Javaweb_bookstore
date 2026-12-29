@@ -26,6 +26,13 @@ public final class AdminRequests {
             String targetCategoryId
     ) {}
 
+    /** 后台分类移动请求：direction 必填非空白（缺失/空白 @Valid 400），up/down 取值由服务层校验（400 人话）。 */
+    public record MoveCategoryRequest(
+            @NotBlank(message = "请指定移动方向（up 或 down）")
+            @Size(max = 10, message = "移动方向参数不合法")
+            String direction
+    ) {}
+
     public record BookRequest(
             @NotBlank(message = "请输入书名")
             @Size(max = 100, message = "书名过长")
