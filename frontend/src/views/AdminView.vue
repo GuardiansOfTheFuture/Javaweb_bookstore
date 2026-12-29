@@ -629,6 +629,11 @@ const importResult = ref<BookImportResult | null>(null)
 const importError = ref('')
 const parseErrors = ref<string[]>([])
 const downloadingImportTemplate = ref(false)
+const downloadingImportTemplateExcel = ref(false)
+const importFile = ref<File | null>(null)
+const importFileInput = ref<HTMLInputElement | null>(null)
+const dragOverImport = ref(false)
+const importSource = ref<'file' | 'csv'>('csv')
 
 const CSV_HEADERS = ['name', 'author', 'price', 'categoryName', 'stock', 'description', 'image']
 
@@ -784,6 +789,7 @@ function parseBookImportCsv(text: string): { rows: BookImportRow[]; errors: stri
 
 async function runImport(dryRun: boolean) {
   if (importing.value) return
+  importSource.value = 'csv'
   importError.value = ''
   parseErrors.value = []
   importResult.value = null
@@ -819,6 +825,74 @@ async function runImport(dryRun: boolean) {
   } catch (e) {
     importError.value = e instanceof Error ? e.message : '批量导入请求失败，请稍后重试'
     fail(e, '批量导入请求失败，请稍后重试')
+  } finally {
+    importMode.value = null
+  }
+}
+
+/** 选择/拖入导入文件：只收 .xlsx/.csv，.xls 人话提示另存；大小上限与后端 multipart 5MB 对齐。 */
+function pickImportFile(file: File | null | undefined) {
+  if (!file) return
+  const lower = file.name.toLowerCase()
+  if (lower.endsWith('.xls') && !lower.endsWith('.xlsx')) {
+    toast.show('暂不支持老版 .xls：请另存为 .xlsx 后再导入', 'error')
+    return
+  }
+  if (!lower.endsWith('.xlsx') && !lower.endsWith('.csv')) {
+    toast.show('只支持 .xlsx 或 .csv 文件，请下载模板后按模板填写', 'error')
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    toast.show('文件超过 5MB，请拆分后再导入', 'error')
+    return
+  }
+  importFile.value = file
+  importResult.value = null
+  importError.value = ''
+  parseErrors.value = []
+}
+
+function onImportFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  pickImportFile(input.files?.[0])
+  input.value = ''
+}
+
+function onImportDrop(event: DragEvent) {
+  dragOverImport.value = false
+  pickImportFile(event.dataTransfer?.files?.[0])
+}
+
+function clearImportFile() {
+  importFile.value = null
+  importResult.value = null
+  importError.value = ''
+}
+
+/** 文件一键导入入库：dryRun 预检不落库；报告行号为文件实际行号（含表头）。 */
+async function runImportFile(dryRun: boolean) {
+  if (importing.value) return
+  if (!importFile.value) {
+    toast.show('请先选择或拖入 .xlsx / .csv 文件', 'error')
+    return
+  }
+  importSource.value = 'file'
+  importError.value = ''
+  parseErrors.value = []
+  importResult.value = null
+  importMode.value = dryRun ? 'dryRun' : 'import'
+  try {
+    const res = await api.importBooksFile(importFile.value, dryRun)
+    importResult.value = res
+    toast.show(dryRun
+      ? `文件预检完成：通过 ${res.successCount} 行、未通过 ${res.failureCount} 行（未落库）`
+      : `一键导入完成：成功 ${res.successCount} 行、跳过 ${res.failureCount} 行`)
+    if (!dryRun && res.successCount > 0) {
+      await loadAll()
+    }
+  } catch (e) {
+    importError.value = e instanceof Error ? e.message : '文件导入请求失败，请稍后重试'
+    fail(e, '文件导入请求失败，请稍后重试')
   } finally {
     importMode.value = null
   }
@@ -1009,6 +1083,21 @@ async function downloadImportTemplate() {
     fail(e, '模板下载失败，请稍后重试')
   } finally {
     downloadingImportTemplate.value = false
+  }
+}
+
+/** 下载 Excel 导入模板（说明 sheet + 分类下拉 + 校验），失败走 fail/toast 人话。 */
+async function downloadImportTemplateExcel() {
+  if (downloadingImportTemplateExcel.value) return
+  downloadingImportTemplateExcel.value = true
+  try {
+    const res = await api.downloadBookImportTemplateExcel()
+    saveBlobAsFile(res.blob, res.filename || 'book-import-template.xlsx')
+    toast.show('Excel 模板已下载：看「填写说明」，在「图书导入」表第 4 行起填写')
+  } catch (e) {
+    fail(e, 'Excel 模板下载失败，请稍后重试')
+  } finally {
+    downloadingImportTemplateExcel.value = false
   }
 }
 
@@ -1877,12 +1966,14 @@ async function confirmOrdersBatch() {
         <section class="lg:col-span-12 card-surface p-5 sm:p-6 min-w-0" aria-label="图书批量导入">
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
             <div class="min-w-0">
-              <h2 class="font-display text-lg font-semibold">批量导入图书（CSV）</h2>
+              <h2 class="font-display text-lg font-semibold">批量导入图书（Excel / CSV）</h2>
               <p class="text-xs text-muted mt-1.5 break-words">
                 单次 1~200 行数据；先校验只预检不落库，确认导入时好行入库、坏行跳过并逐行给出原因（每行只报第一个错误）。
               </p>
             </div>
             <div class="flex flex-wrap gap-2 min-w-0 sm:shrink-0">
+              <button type="button" class="btn-primary !px-3 !py-1.5 text-xs disabled:opacity-60" :disabled="importing || downloadingImportTemplateExcel"
+                @click="downloadImportTemplateExcel">{{ downloadingImportTemplateExcel ? '下载中…' : '下载 Excel 模板' }}</button>
               <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-60" :disabled="importing || downloadingImportTemplate"
                 @click="downloadImportTemplate">{{ downloadingImportTemplate ? '下载中…' : '下载 CSV 模板' }}</button>
               <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="importing"
@@ -1907,7 +1998,31 @@ async function confirmOrdersBatch() {
             </p>
           </div>
 
-          <label for="book-import-csv" class="label-text mt-4">粘贴 CSV 文本（示例书名均为占位示例，请替换为真实图书后再导入）</label>
+          <!-- Excel/CSV 文件拖拽一键导入：液态玻璃拖放区，墨黑钢蓝灰无红 -->
+          <div class="mt-4 rounded-3xl border border-dashed p-5 text-center transition-colors"
+            :class="dragOverImport ? 'border-ink bg-mist/70' : 'border-line bg-canvas/50'"
+            @dragover.prevent="dragOverImport = true" @dragleave="dragOverImport = false"
+            @drop.prevent="onImportDrop">
+            <p class="text-sm font-medium text-ink">把 Excel（.xlsx）或 CSV 文件拖到这里</p>
+            <p class="text-xs text-muted mt-1">表头支持中文（书名/作者/价格/分类…）或英文；单次 1~200 行，文件 ≤5MB；老版 .xls 请另存为 .xlsx</p>
+            <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" class="btn-ghost !px-4 !py-2 text-xs" :disabled="importing"
+                @click="importFileInput?.click()">选择文件</button>
+              <input ref="importFileInput" type="file" accept=".xlsx,.csv" class="hidden" @change="onImportFileChange" />
+              <template v-if="importFile">
+                <span class="text-xs text-ink break-all">{{ importFile.name }}（{{ (importFile.size / 1024).toFixed(1) }} KB）</span>
+                <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="importing" @click="clearImportFile">移除</button>
+              </template>
+            </div>
+            <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+              <button type="button" class="btn-ghost !px-4 !py-2 text-xs disabled:opacity-60" :disabled="importing || !importFile"
+                @click="runImportFile(true)">{{ importMode === 'dryRun' && importSource === 'file' ? '校验中…' : '先校验文件（不导入）' }}</button>
+              <button type="button" class="btn-primary !px-4 !py-2 text-xs disabled:opacity-60" :disabled="importing || !importFile"
+                @click="runImportFile(false)">{{ importMode === 'import' && importSource === 'file' ? '导入中…' : '一键导入入库' }}</button>
+            </div>
+          </div>
+
+          <label for="book-import-csv" class="label-text mt-5">或粘贴 CSV 文本（示例书名均为占位示例，请替换为真实图书后再导入）</label>
           <textarea id="book-import-csv" v-model="importCsv" rows="8" class="input-field w-full font-mono text-xs resize-y mt-1"
             :disabled="importing" placeholder="name,author,price,categoryName,stock,description,image" />
 
@@ -1947,7 +2062,7 @@ async function confirmOrdersBatch() {
                   共 {{ importResult.total }} 行 · 成功 {{ importResult.successCount }} 行 · 失败/跳过 {{ importResult.failureCount }} 行
                 </span>
               </div>
-              <p class="text-[11px] text-muted">行号不含 CSV 表头，从 1 起</p>
+              <p class="text-[11px] text-muted">{{ importSource === 'file' ? '行号为文件实际行号（含表头）' : '行号不含 CSV 表头，从 1 起' }}</p>
             </div>
 
             <ul class="mt-4 space-y-2">

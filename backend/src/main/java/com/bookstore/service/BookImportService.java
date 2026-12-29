@@ -49,6 +49,14 @@ public class BookImportService {
     }
 
     public BookImportDto importBooks(BookImportRequest request) {
+        return importBooks(request, null);
+    }
+
+    /**
+     * 文件导入入口：displayIndexes 为文件实际行号（含表头，如 Excel 第 4 行），
+     * 报告 index 与文案行号与用户在 Excel 里看到的一致；为 null 时按数据行 1 起（CSV 粘贴口径）。
+     */
+    public BookImportDto importBooks(BookImportRequest request, List<Integer> displayIndexes) {
         if (request == null) {
             throw BusinessException.badRequest("请求体不能为空，请提交包含 books 数组的 JSON（1 到 200 行）");
         }
@@ -95,7 +103,8 @@ public class BookImportService {
         int failureCount = 0;
 
         for (int i = 0; i < rows.size(); i++) {
-            int index = i + 1;
+            int index = displayIndexes != null && i < displayIndexes.size()
+                    ? displayIndexes.get(i) : i + 1;
             BookImportRow row = rows.get(i);
             String rawName = row == null ? null : row.name();
 

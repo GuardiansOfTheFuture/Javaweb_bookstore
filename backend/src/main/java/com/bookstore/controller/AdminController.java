@@ -29,6 +29,7 @@ import com.bookstore.service.AdminAuditService;
 import com.bookstore.service.AdminOverviewService;
 import com.bookstore.service.AdminService;
 import com.bookstore.service.BookCsvExporter;
+import com.bookstore.service.BookImportFileParser;
 import com.bookstore.service.BookImportService;
 import com.bookstore.service.CatalogService;
 import com.bookstore.service.FaqService;
@@ -253,6 +254,54 @@ public class AdminController {
                             + " 本，跳过 " + result.failureCount() + " 本");
         }
         return ApiResponse.ok(result.dryRun() ? "批量预检完成（未导入）" : "批量导入完成", result);
+    }
+
+    /**
+     * 后台图书 Excel 导入模板下载：墨黑冷灰表头、必填星号、示例行、填写说明 sheet、
+     * 分类下拉（现有分类名）+ 价格/库存数据校验、冻结首行。沿用类级 @RequireAdmin，不写审计。
+     */
+    @GetMapping("/books/import-template-excel")
+    public ResponseEntity<byte[]> downloadBookImportTemplateExcel() {
+        List<String> categoryNames = catalogService.listCategories().stream()
+                .map(CategoryDto::name).toList();
+        byte[] body = BookImportFileParser.buildTemplateXlsx(categoryNames);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"book-import-template.xlsx\"");
+        return new ResponseEntity<>(body, headers, HttpStatus.OK);
+    }
+
+    /**
+     * 后台图书文件一键导入入库：multipart 上传 .xlsx / .csv，表头中英文映射，
+     * 与 CSV 粘贴导入同口径（dryRun 预检、逐行校验、好行入库坏行跳过、报告行号为文件实际行号）。
+     * .xls 老格式与坏文件 400 人话；非 dryRun 且有成功行记 BOOK_IMPORT 审计（摘要含格式与文件名）。
+     */
+    @PostMapping(value = "/books/import-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<BookImportDto> importBooksFile(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false, defaultValue = "false") boolean dryRun) {
+        if (file == null || file.isEmpty()) {
+            throw BusinessException.badRequest("请选择要导入的 Excel（.xlsx）或 CSV 文件");
+        }
+        byte[] content;
+        try {
+            content = file.getBytes();
+        } catch (java.io.IOException e) {
+            throw BusinessException.badRequest("导入文件读取失败，请重新选择文件后再试");
+        }
+        BookImportFileParser.ParsedFile parsed =
+                BookImportFileParser.parse(content, file.getOriginalFilename());
+        BookImportDto result = bookImportService.importBooks(
+                new BookImportRequest(dryRun, parsed.rows()), parsed.displayIndexes());
+        if (!result.dryRun() && result.successCount() > 0) {
+            String fileName = file.getOriginalFilename() == null ? "未命名文件" : file.getOriginalFilename();
+            auditService.record("BOOK_IMPORT", "BOOK", null,
+                    "批量导入图书（" + parsed.format() + " 文件 " + fileName + "）：共 " + result.total()
+                            + " 行，成功 " + result.successCount() + " 本，跳过 " + result.failureCount() + " 本");
+        }
+        return ApiResponse.ok(result.dryRun() ? "文件预检完成（未导入）" : "文件导入完成", result);
     }
 
     /**

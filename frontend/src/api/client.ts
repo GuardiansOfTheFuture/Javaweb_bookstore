@@ -378,6 +378,16 @@ export const api = {
   /** 下载批量导入 CSV 模板：复用 downloadCsv 带 Bearer 拉 Blob，文件名取自后端 Content-Disposition。 */
   downloadBookImportTemplate: () =>
     downloadCsv('/admin/books/import-template'),
+  /** 下载批量导入 Excel 模板（.xlsx：说明 sheet/分类下拉/校验）：复用 downloadCsv 拉 Blob。 */
+  downloadBookImportTemplateExcel: () =>
+    downloadCsv('/admin/books/import-template-excel'),
+  /** 文件一键导入入库：multipart 上传 .xlsx/.csv，dryRun 预检不落库；报告行号为文件实际行号。 */
+  importBooksFile: (file: File, dryRun: boolean) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('dryRun', String(dryRun))
+    return request<BookImportResult>('/admin/books/import-file', { method: 'POST', body: form })
+  },
   /** 后台图书 CSV 导出：categoryId/q 可选，空参数不拼；复用 downloadCsv 带 Bearer 拉 Blob。 */
   exportAdminBooks: (params: { categoryId?: string; q?: string } = {}) => {
     const parts: string[] = []
