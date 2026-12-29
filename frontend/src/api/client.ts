@@ -428,10 +428,15 @@ export const api = {
     }),
   deleteBook: (id: string) =>
     request<void>(`/admin/books/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  /** 后台低库存预警：不传 threshold 用服务端默认阈值（默认 5）；stock=null 库存未知只计数不预警。 */
-  lowStockAlerts: (threshold?: number) => {
-    const query = threshold === undefined ? '' : `?threshold=${threshold}`
-    return request<StockAlert>(`/admin/books/low-stock${query}`)
+  /** 后台低库存预警分页：page/size/q 服务端分页搜索，threshold 不传用服务端默认（默认 5）；
+   * 统计字段全量口径，filteredTotal 为 q 命中数；stock=null 库存未知只计数不预警。 */
+  lowStockAlerts: (params: { threshold?: number; page?: number; size?: number; q?: string } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.threshold !== undefined) sp.set('threshold', String(params.threshold))
+    sp.set('page', String(params.page ?? 1))
+    sp.set('size', String(params.size ?? 10))
+    if (params.q?.trim()) sp.set('q', params.q.trim())
+    return request<StockAlert>(`/admin/books/low-stock?${sp.toString()}`)
   },
   /** 后台图书封面健康检查（只读）：只生成问题报告，不自动修改 book.image 或补图/下载封面。 */
   coverCheck: () => request<CoverCheckResult>('/admin/books/cover-check'),

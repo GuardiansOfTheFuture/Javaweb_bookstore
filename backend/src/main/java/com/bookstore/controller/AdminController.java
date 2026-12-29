@@ -356,13 +356,17 @@ public class AdminController {
     }
 
     /**
-     * 低库存预警列表：stock 非 null 且 <= threshold（默认取 BOOKSTORE_LOW_STOCK_THRESHOLD，默认 5）；
-     * stock = null 库存未知只统计数量、不计入预警。非法 threshold 400 人话。
+     * 低库存预警分页列表：stock 非 null 且 <= threshold（默认取 BOOKSTORE_LOW_STOCK_THRESHOLD，默认 5）；
+     * stock = null 库存未知只统计数量、不计入预警。非法 threshold 400 人话（口径不变）；
+     * page/size/q 分页搜索口径见 AdminService.lowStockAlerts，统计卡全量、filteredTotal 为命中数。
      */
     @GetMapping("/books/low-stock")
     public ApiResponse<StockAlertDto> lowStockAlerts(
-            @RequestParam(required = false) String threshold) {
-        return ApiResponse.ok(adminService.lowStockAlerts(threshold));
+            @RequestParam(required = false) String threshold,
+            @RequestParam(defaultValue = "1") String page,
+            @RequestParam(defaultValue = "10") String size,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.ok(adminService.lowStockAlerts(threshold, page, size, q));
     }
 
     /**

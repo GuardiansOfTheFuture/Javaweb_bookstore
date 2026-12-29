@@ -5,6 +5,7 @@ import com.bookstore.domain.CategoryEntity;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -47,8 +48,33 @@ public interface BookRepository extends JpaRepository<BookEntity, String>,
             + "where b.id = :bookId and b.stock is not null")
     int increaseStockIfKnown(@Param("bookId") String bookId, @Param("qty") int qty);
 
-    /** 低库存预警明细：仅 stock 非 null 且 <= threshold，按库存升序、书名升序、id 升序稳定排序。 */
-    List<BookEntity> findByStockIsNotNullAndStockLessThanEqualOrderByStockAscNameAscIdAsc(int threshold);
+    /** 预警全量总数（stock 非 null 且 <= threshold）：统计卡口径，不受 q/分页影响。 */
+    long countByStockIsNotNullAndStockLessThanEqual(int threshold);
+
+    /**
+     * 低库存预警服务端分页 + 关键词搜索（JPQL，H2 与 MySQL 8 通用，与 FAQ/地址簿分页同一模式）：
+     * 仅 stock 非 null 且 <= threshold；pattern 已由服务层 trim + 小写 + escapeLike 转义并拼好
+     * %pattern%，匹配书名/作者/分类名（分类可空 coalesce 兜底）子串，转义符 '!' 防 %/_ 通配注入；
+     * 排序 stock/name/id 升序与旧全量一致，countQuery 与数据查询共用同一 WHERE，
+     * Page 总数为 q 命中数（filteredTotal）。
+     */
+    @Query(value = "select b from BookEntity b left join b.category c"
+            + " where b.stock is not null and b.stock <= :threshold"
+            + " and (:hasPattern = false"
+            + "   or lower(b.name) like :pattern escape '!'"
+            + "   or lower(b.author) like :pattern escape '!'"
+            + "   or lower(coalesce(c.name, '')) like :pattern escape '!')"
+            + " order by b.stock asc, b.name asc, b.id asc",
+            countQuery = "select count(b) from BookEntity b left join b.category c"
+                    + " where b.stock is not null and b.stock <= :threshold"
+                    + " and (:hasPattern = false"
+                    + "   or lower(b.name) like :pattern escape '!'"
+                    + "   or lower(b.author) like :pattern escape '!'"
+                    + "   or lower(coalesce(c.name, '')) like :pattern escape '!')")
+    Page<BookEntity> findLowStockPage(@Param("threshold") int threshold,
+                                      @Param("hasPattern") boolean hasPattern,
+                                      @Param("pattern") String pattern,
+                                      Pageable pageable);
 
     /** 库存未知（stock = null）的图书数量：单独统计提示，不计入预警。 */
     long countByStockIsNull();

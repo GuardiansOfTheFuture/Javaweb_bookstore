@@ -105,7 +105,14 @@ const faqEnabledFilter = ref<'' | 'true' | 'false'>('')
 let faqListSeq = 0
 const hasFaqFilter = computed(() => faqAppliedQ.value !== '' || faqEnabledFilter.value !== '')
 const stockAlerts = ref<StockAlert | null>(null)
+const STOCK_PAGE_SIZE = 10
+const stockPage = ref(1)
 const stockLoading = ref(false)
+const stockLoadedOnce = ref(false)
+/** 库存预警关键词输入草稿：仅回车/搜索按钮提交；stockAppliedQ 为已生效关键词 */
+const stockKeywordInput = ref('')
+const stockAppliedQ = ref('')
+let stockListSeq = 0
 const restockingId = ref<string | null>(null)
 /** 每本预警书各自的补货数量输入，默认 10，提交前校验 1~9999 整数 */
 const restockQty = reactive<Record<string, string>>({})
@@ -285,20 +292,16 @@ async function loadAll() {
   const ordersPromise = loadOrders()
   // FAQ 列表走独立分页加载（保留当前页/搜索/启停筛选，内部自 catch 保留旧列表）
   const faqsPromise = loadFaqs()
+  // 库存预警走独立分页加载（保留当前页/搜索，内部自 catch 保留旧列表，补货后页空自动回退）
+  const stockPromise = loadLowStock()
   try {
-    const [c, s] = await Promise.all([
-      api.adminCategories(),
-      api.lowStockAlerts(),
-    ])
+    const c = await api.adminCategories()
     categories.value = c
-    stockAlerts.value = s
-    for (const book of s.items) {
-      if (restockQty[book.id] === undefined) restockQty[book.id] = '10'
-    }
     if (!bookForm.categoryId && c.length) bookForm.categoryId = c[0].id
   } catch (e) {
     fail(e, '后台数据加载失败')
   }
+  await stockPromise
   await booksPromise
   await ordersPromise
   await faqsPromise
@@ -550,8 +553,10 @@ async function ensureAdminDataLoaded() {
 onMounted(async () => {
   applyAuditQueryToState()
   applyFaqQueryToState()
+  applyStockQueryToState()
   if (route.query.auditQ || route.query.auditAction || route.query.auditPage) tab.value = 'audit'
   else if (route.query.faqQ || route.query.faqEnabled || route.query.faqPage) tab.value = 'faqs'
+  else if (route.query.lsQ || route.query.lsPage) tab.value = 'stock'
   await auth.ensureSession()
   await ensureAdminDataLoaded()
   if (tab.value === 'audit' && auth.isAdmin) void loadAuditLogs()
@@ -655,19 +660,78 @@ watch(tab, (value) => {
   }
 })
 
-async function loadLowStock() {
+/** 库存预警搜索/页码同步 URL query（lsQ/lsPage，与 faq/audit 参数互不覆盖），刷新可恢复、非法值回退。 */
+function applyStockQueryToState() {
+  stockAppliedQ.value = typeof route.query.lsQ === 'string' ? route.query.lsQ.trim() : ''
+  stockKeywordInput.value = stockAppliedQ.value
+  const rawPage = typeof route.query.lsPage === 'string'
+    ? Number.parseInt(route.query.lsPage, 10)
+    : NaN
+  stockPage.value = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1
+}
+
+function syncStockQuery() {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key !== 'lsQ' && key !== 'lsPage' && typeof value === 'string') query[key] = value
+  }
+  if (stockAppliedQ.value) query.lsQ = stockAppliedQ.value
+  if (stockPage.value > 1) query.lsPage = String(stockPage.value)
+  void router.replace({ path: route.path, query })
+}
+
+/**
+ * 后台低库存预警分页加载：关键词 + 页码全走服务端，stockAlerts.items 只存当前页，
+ * 统计字段为服务端全量口径（不受 q/分页影响）。失败保留旧列表/旧统计只 toast；
+ * 当前页因补货/编辑变空且超出总页数时自动退到最后一页重拉。
+ */
+async function loadLowStock(targetPage: number = stockPage.value) {
+  const seq = ++stockListSeq
   stockLoading.value = true
   try {
-    const res = await api.lowStockAlerts()
+    const res = await api.lowStockAlerts({
+      page: targetPage,
+      size: STOCK_PAGE_SIZE,
+      q: stockAppliedQ.value,
+    })
+    if (seq !== stockListSeq) return
+    if (res.items.length === 0 && targetPage > 1 && targetPage > res.totalPages) {
+      await loadLowStock(Math.max(1, res.totalPages))
+      return
+    }
     stockAlerts.value = res
+    stockPage.value = res.page
+    stockLoadedOnce.value = true
     for (const book of res.items) {
       if (restockQty[book.id] === undefined) restockQty[book.id] = '10'
     }
+    syncStockQuery()
   } catch (e) {
-    fail(e, '低库存预警加载失败')
+    if (seq !== stockListSeq) return
+    fail(e, '低库存预警加载失败，请稍后重试')
   } finally {
-    stockLoading.value = false
+    if (seq === stockListSeq) stockLoading.value = false
   }
+}
+
+function goStockPage(target: number) {
+  const totalPages = stockAlerts.value?.totalPages ?? 0
+  if (stockLoading.value || target < 1 || target > totalPages || target === stockPage.value) return
+  void loadLowStock(target)
+}
+
+function submitStockSearch() {
+  if (stockLoading.value) return
+  stockAppliedQ.value = stockKeywordInput.value.trim()
+  void loadLowStock(1)
+}
+
+function clearStockSearch() {
+  if (stockLoading.value) return
+  stockKeywordInput.value = ''
+  if (!stockAppliedQ.value) return
+  stockAppliedQ.value = ''
+  void loadLowStock(1)
 }
 
 async function restockBook(book: Book) {
@@ -2291,6 +2355,16 @@ async function confirmOrdersBatch() {
           </div>
         </div>
 
+        <form class="flex gap-2 mb-4 sm:justify-end" @submit.prevent="submitStockSearch">
+          <input v-model="stockKeywordInput" type="search" maxlength="100"
+            class="input-field !w-full sm:!w-64 !py-2 text-sm"
+            placeholder="搜书名 / 作者 / 分类" aria-label="搜索低库存图书" />
+          <button type="submit" class="btn-primary !px-4 !py-2 text-xs shrink-0" :disabled="stockLoading">搜索</button>
+          <button v-if="stockKeywordInput || stockAppliedQ" type="button"
+            class="btn-ghost !px-3 !py-2 text-xs shrink-0" :disabled="stockLoading"
+            @click="clearStockSearch">清除</button>
+        </form>
+
         <div class="space-y-3">
           <div v-for="book in stockAlerts?.items ?? []" :key="book.id" class="card-surface p-4 flex flex-col sm:flex-row sm:items-center gap-4">
             <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
@@ -2321,13 +2395,21 @@ async function confirmOrdersBatch() {
           </div>
 
           <p v-if="stockLoading && !stockAlerts" class="text-sm text-muted text-center py-10">正在加载库存预警…</p>
-          <div v-else-if="!(stockAlerts?.items?.length)" class="card-surface px-6 py-12 text-center">
+          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length) && stockAppliedQ" class="card-surface px-6 py-12 text-center">
+            <h3 class="font-display text-lg font-semibold">没有匹配的低库存图书</h3>
+            <p class="text-xs text-muted mt-2">换个关键词试试，或清除搜索查看全部预警图书（统计数字仍为全量口径）。</p>
+            <button type="button" class="btn-primary !px-5 !py-2 text-xs mt-4" :disabled="stockLoading" @click="clearStockSearch">清除搜索</button>
+          </div>
+          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length)" class="card-surface px-6 py-12 text-center">
             <p class="text-3xl mb-3">✅</p>
-            <h3 class="font-display text-lg font-semibold">当前没有低库存或缺货图书</h3>
+            <h3 class="font-display text-lg font-semibold">暂无低库存图书</h3>
             <p class="text-xs text-muted mt-2">
               已维护库存的图书均高于预警阈值{{ (stockAlerts?.unknownCount ?? 0) > 0 ? `（另有 ${stockAlerts?.unknownCount} 本库存未知不计入预警）` : '' }}。
             </p>
           </div>
+          <PaginationBar :page="stockPage" :total-pages="stockAlerts?.totalPages ?? 0"
+            :total-elements="stockAlerts?.filteredTotal ?? 0" unit="本"
+            :disabled="stockLoading" @change="goStockPage" />
         </div>
       </div>
 

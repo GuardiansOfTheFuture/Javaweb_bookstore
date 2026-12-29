@@ -20,6 +20,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,22 +113,67 @@ public class AdminService {
     }
 
     /**
-     * 低库存预警：只返回 stock 非 null 且 <= threshold 的图书（0 为缺货单独计数），
+     * 低库存预警分页列表：只返回 stock 非 null 且 <= threshold 的图书当前页（0 为缺货单独计数），
      * stock = null（库存未知）单列数量、绝不混入预警列表也不编造成 0。
-     * threshold 为空用默认阈值；非法（非整数 / < 0 / > 100）400 人话提示。
+     * threshold 为空用默认阈值；非法（非整数 / < 0 / > 100）400 人话提示（口径不变）。
+     * page 默认 1、size 默认 10（1~100），越界/非数字 400 人话（与 FAQ 分页同口径，不钳制）；
+     * q 对书名/作者/分类名不区分大小写模糊（trim+小写+escapeLike，空=不筛选，>100 字 400）；
+     * 筛选/分页全在数据库层，排序 stock/name/id 升序。统计卡 total/outOfStockCount/
+     * lowStockCount/unknownCount 为全量口径不受 q/分页影响，filteredTotal 为 q 命中数。只读，不写审计。
      */
     @Transactional(readOnly = true)
-    public StockAlertDto lowStockAlerts(String thresholdRaw) {
+    public StockAlertDto lowStockAlerts(String thresholdRaw, String pageRaw, String sizeRaw, String q) {
         int threshold = parseThreshold(thresholdRaw);
-        List<BookDto> items = catalogService.toDtos(bookRepository
-                .findByStockIsNotNullAndStockLessThanEqualOrderByStockAscNameAscIdAsc(threshold));
-        int outOfStock = 0;
-        for (BookDto item : items) {
-            if (item.stock() != null && item.stock() == 0) outOfStock++;
+        int page = parsePage(pageRaw);
+        int size = parseSize(sizeRaw);
+        String keyword = q == null ? "" : q.trim();
+        if (keyword.length() > 100) {
+            throw BusinessException.badRequest("搜索关键词过长，请缩短后重试");
         }
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<BookEntity> result = bookRepository.findLowStockPage(
+                threshold, pattern != null, pattern, PageRequest.of(page - 1, size));
+        List<BookDto> items = catalogService.toDtos(result.getContent());
+        // 统计卡全量口径：不受 q 与分页影响（filteredTotal 才是 q 命中数，供分页条）。
+        int total = (int) Math.min(Integer.MAX_VALUE,
+                bookRepository.countByStockIsNotNullAndStockLessThanEqual(threshold));
+        int outOfStock = (int) Math.min(Integer.MAX_VALUE, bookRepository.countByStock(0));
         long unknown = bookRepository.countByStockIsNull();
-        return new StockAlertDto(threshold, items.size(), outOfStock,
-                items.size() - outOfStock, (int) Math.min(Integer.MAX_VALUE, unknown), items);
+        long filteredTotal = result.getTotalElements();
+        int totalPages = (int) Math.ceil((double) filteredTotal / size);
+        return new StockAlertDto(threshold, total, outOfStock, total - outOfStock,
+                (int) Math.min(Integer.MAX_VALUE, unknown),
+                filteredTotal, page, size, totalPages, items);
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与 FAQ/地址簿 escapeLike 同一口径。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
+    private static int parsePage(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("页码必须是大于等于 1 的整数，请检查后重试");
+        }
+    }
+
+    private static int parseSize(String raw) {
+        try {
+            int value = Integer.parseInt(raw == null ? "" : raw.trim());
+            if (value < 1 || value > 100) {
+                throw new NumberFormatException();
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw BusinessException.badRequest("每页条数必须是 1 到 100 之间的整数，请检查后重试");
+        }
     }
 
     /**

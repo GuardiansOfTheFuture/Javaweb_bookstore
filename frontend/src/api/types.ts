@@ -558,14 +558,20 @@ export interface AdminAuditLog {
   createdAt: string
 }
 
-/** 后台低库存预警：仅 stock 非 null 且 <= threshold 计入 items；stock=null 只统计 unknownCount，不编造。 */
+/** 后台低库存预警分页：仅 stock 非 null 且 <= threshold 计入；stock=null 只统计 unknownCount，不编造。
+ * total/outOfStockCount/lowStockCount/unknownCount 为全量统计（不受 q/分页影响），
+ * filteredTotal 为 q 命中总数（分页条用），items 只含当前页。 */
 export interface StockAlert {
   threshold: number
   total: number
   outOfStockCount: number
   lowStockCount: number
   unknownCount: number
-  /** 明细按 stock 升序、同库存按书名/id 升序；每项为完整 Book（含真实 stock 与评分汇总） */
+  filteredTotal: number
+  page: number
+  size: number
+  totalPages: number
+  /** 当前页明细按 stock 升序、同库存按书名/id 升序；每项为完整 Book（含真实 stock 与评分汇总） */
   items: Book[]
 }
 
