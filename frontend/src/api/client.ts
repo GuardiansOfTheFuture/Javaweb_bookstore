@@ -213,14 +213,23 @@ export const api = {
   removeFavorite: (bookId: string) =>
     request<void>(`/favorites/${encodeURIComponent(bookId)}`, { method: 'DELETE' }),
 
-  /** 缺货到货提醒订阅：查询公开（匿名 subscribed=false），订阅/取消/我的列表需登录（userId 只由后端会话决定）。 */
+  /**
+   * 缺货到货提醒订阅：查询公开（匿名 subscribed=false），订阅/取消/我的列表需登录（userId 只由后端会话决定）。
+   * stockAlertSubscriptions 服务端分页（每页 12）+ q 书名/作者搜索，totalElements 为筛选后条数。
+   */
   stockAlertStatus: (bookId: string) =>
     request<StockAlertStatus>(`/books/${encodeURIComponent(bookId)}/stock-alert`),
   subscribeStockAlert: (bookId: string) =>
     request<StockAlertSubscription>(`/books/${encodeURIComponent(bookId)}/stock-alert`, { method: 'POST' }),
   unsubscribeStockAlert: (bookId: string) =>
     request<StockAlertStatus>(`/books/${encodeURIComponent(bookId)}/stock-alert`, { method: 'DELETE' }),
-  stockAlertSubscriptions: () => request<StockAlertSubscription[]>('/profile/stock-alerts'),
+  stockAlertSubscriptions: (page = 1, size = 12, q = '') => {
+    const sp = new URLSearchParams()
+    sp.set('page', String(page))
+    sp.set('size', String(size))
+    if (q.trim()) sp.set('q', q.trim())
+    return request<PageResponse<StockAlertSubscription>>(`/profile/stock-alerts?${sp.toString()}`)
+  },
 
   /**
    * 读者评价：列表公开（服务端分页 + 可选星级筛选，汇总全量口径、mine 靠可选登录态），

@@ -194,10 +194,11 @@ class StockAlertSubscriptionApiTest {
     }
 
     private List<JsonNode> myAlerts(String auth) throws Exception {
+        // 列表已改为分页契约 PageResponse：取默认第一页 items（本类用例订阅数远小于每页 12）。
         MvcResult res = mvc.perform(get("/api/profile/stock-alerts").header("Authorization", auth))
                 .andExpect(status().isOk()).andReturn();
         List<JsonNode> rows = new ArrayList<>();
-        data(res).forEach(rows::add);
+        data(res).path("items").forEach(rows::add);
         return rows;
     }
 

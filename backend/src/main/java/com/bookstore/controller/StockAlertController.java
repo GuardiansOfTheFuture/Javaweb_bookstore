@@ -1,6 +1,7 @@
 package com.bookstore.controller;
 
 import com.bookstore.common.ApiResponse;
+import com.bookstore.common.PageResponse;
 import com.bookstore.config.AuthContext;
 import com.bookstore.config.RequireAuth;
 import com.bookstore.dto.StockAlertStatusDto;
@@ -9,11 +10,11 @@ import com.bookstore.security.AuthService;
 import com.bookstore.security.AuthSession;
 import com.bookstore.service.StockAlertSubscriptionService;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -57,11 +58,19 @@ public class StockAlertController {
         return ApiResponse.ok("已取消到货提醒", StockAlertStatusDto.unsubscribed(id));
     }
 
+    /**
+     * 我的到货提醒：服务端分页（page 默认 1、size 默认 12，钳制与收藏一致）+ 可选 q 关键词
+     * （书名/作者子串）。只查本人订阅，userId 只取登录态、不接受前端传 userId；
+     * 未登录由方法级 @RequireAuth 拦截 401，非数字 page/size 返回人话 400。
+     */
     @GetMapping("/api/profile/stock-alerts")
     @RequireAuth
-    public ApiResponse<List<StockAlertSubscriptionDto>> listMine() {
+    public ApiResponse<PageResponse<StockAlertSubscriptionDto>> listMine(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "12") int size,
+            @RequestParam(required = false) String q) {
         String userId = AuthContext.require().userId();
-        return ApiResponse.ok(stockAlertService.listMine(userId));
+        return ApiResponse.ok(stockAlertService.listPage(userId, page, size, q));
     }
 
     private String bearerToken(HttpServletRequest request) {

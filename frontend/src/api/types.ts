@@ -521,7 +521,7 @@ export interface StockAlertStatus {
   createdAt: string | null
 }
 
-/** 到货提醒订阅项（POST 响应与 GET /api/profile/stock-alerts 列表行）：不含 userId，库存/书名实时查库。 */
+/** 到货提醒订阅项（POST 响应与 GET /api/profile/stock-alerts 分页 items 行）：不含 userId，库存/书名实时查库。 */
 export interface StockAlertSubscription {
   id: string
   bookId: string

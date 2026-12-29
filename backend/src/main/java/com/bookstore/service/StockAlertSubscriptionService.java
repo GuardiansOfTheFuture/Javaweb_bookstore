@@ -1,6 +1,7 @@
 package com.bookstore.service;
 
 import com.bookstore.common.BusinessException;
+import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.StockAlertSubscriptionEntity;
 import com.bookstore.dto.StockAlertStatusDto;
@@ -11,13 +12,17 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -117,32 +122,45 @@ public class StockAlertSubscriptionService {
                 .ifPresent(subscriptionRepository::delete);
     }
 
-    /** 本人到货提醒列表：按订阅时间倒序；库存/书名/封面实时查库，失效图书行过滤并顺带清理（批量查询无 N+1）。 */
+    /**
+     * 「我的到货提醒」服务端分页 + 关键词搜索（GET /api/profile/stock-alerts 新契约，与收藏分页同一口径）：
+     * - page/size 钳制与收藏一致（page≥1、size 1~50），非数字在控制器绑定阶段 400 人话；
+     * - q trim 后非空才生效：小写 + escapeLike 转义（!/%/_，与收藏/订单搜索同口径）拼 %pattern%，
+     *   按书名/作者不区分大小写模糊匹配；空=不筛选；
+     * - 筛选/排序（created_at desc, id desc）/分页全在数据库层（仓储 EXISTS JOIN 图书表），
+     *   totalElements 为筛选后条数；本页图书一次批量取回组装实时书名/封面/库存，无 N+1；
+     * - 读取前先清理失效行（图书已删除），失效行不进列表与 total，不返回幽灵书。
+     */
     @Transactional
-    public List<StockAlertSubscriptionDto> listMine(String userId) {
+    public PageResponse<StockAlertSubscriptionDto> listPage(String userId, int page, int size, String q) {
         String uid = requireUserId(userId);
-        List<StockAlertSubscriptionEntity> rows =
-                subscriptionRepository.findByUserIdOrderByCreatedAtDescIdDesc(uid);
-        if (rows.isEmpty()) return List.of();
-
-        List<String> bookIds = rows.stream().map(StockAlertSubscriptionEntity::getBookId).distinct().toList();
-        Map<String, BookEntity> bookById = new HashMap<>();
-        for (BookEntity book : bookRepository.findAllById(bookIds)) {
-            bookById.put(book.getId(), book);
-        }
-
-        List<StockAlertSubscriptionEntity> stale = new ArrayList<>();
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        subscriptionRepository.deleteStaleByUserId(uid);
+        String keyword = q == null ? "" : q.trim();
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<StockAlertSubscriptionEntity> result = subscriptionRepository.findPageByUserId(uid,
+                pattern != null, pattern, PageRequest.of(safePage - 1, safeSize));
+        List<StockAlertSubscriptionEntity> rows = result.getContent();
+        Map<String, BookEntity> booksById = bookRepository
+                .findAllById(rows.stream().map(StockAlertSubscriptionEntity::getBookId).toList())
+                .stream().collect(Collectors.toMap(BookEntity::getId, Function.identity()));
         List<StockAlertSubscriptionDto> items = new ArrayList<>(rows.size());
         for (StockAlertSubscriptionEntity row : rows) {
-            BookEntity book = bookById.get(row.getBookId());
+            BookEntity book = booksById.get(row.getBookId());
             if (book == null) {
-                stale.add(row);
+                // 理论上已被 EXISTS + 清理挡住；并发删书时跳过该行，不 500、不返回幽灵书。
                 continue;
             }
             items.add(StockAlertSubscriptionDto.of(row, book.getName(), book.getImage(), book.getStock()));
         }
-        if (!stale.isEmpty()) subscriptionRepository.deleteAll(stale);
-        return items;
+        return PageResponse.of(items, safePage, safeSize, result.getTotalElements());
+    }
+
+    /** LIKE 通配符字面转义（转义符 '!'），与 FavoriteService.escapeLike 同一口径，防止 %/_/! 通配注入。 */
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /**

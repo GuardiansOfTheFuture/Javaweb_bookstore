@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, formatDateTime, parseBookstoreDate } from '@/api/client'
 import type { ProfilePayload, StockAlertSubscription, User } from '@/api/types'
 import BookCover from '@/components/BookCover.vue'
+import PaginationBar from '@/components/PaginationBar.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -24,31 +26,119 @@ const passwordError = ref('')
 const passwordSuccess = ref('')
 const changingPassword = ref(false)
 
+const ALERTS_PAGE_SIZE = 12
+
 const alertsLoading = ref(true)
+const alertsLoadedOnce = ref(false)
 const stockAlerts = ref<StockAlertSubscription[]>([])
 const alertsError = ref('')
+const alertsPage = ref(1)
+const alertsTotalElements = ref(0)
+const alertsTotalPages = ref(0)
+const alertsKeywordInput = ref('')
+const alertsAppliedQ = ref('')
 const removingBookId = ref<string | null>(null)
 
+let alertsRequestSeq = 0
+
+/**
+ * 到货提醒是个人中心内的一个区块，搜索/页码同步 URL query 时用 alertQ/alertPage 专名，
+ * 避免与整页其它参数混淆；模式与收藏页一致（默认值省略、非法页码兜底第 1 页）。
+ */
+function parseAlertsQuery() {
+  const q = typeof route.query.alertQ === 'string' ? route.query.alertQ.trim() : ''
+  const rawPage = typeof route.query.alertPage === 'string'
+    ? Number.parseInt(route.query.alertPage, 10)
+    : NaN
+  return { q, page: Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1 }
+}
+
+function applyAlertsQueryToState() {
+  const parsed = parseAlertsQuery()
+  alertsAppliedQ.value = parsed.q
+  alertsKeywordInput.value = parsed.q
+  alertsPage.value = parsed.page
+}
+
+function syncAlertsQuery() {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key !== 'alertQ' && key !== 'alertPage' && typeof value === 'string') query[key] = value
+  }
+  if (alertsAppliedQ.value) query.alertQ = alertsAppliedQ.value
+  if (alertsPage.value > 1) query.alertPage = String(alertsPage.value)
+  void router.replace({ path: route.path, query })
+}
+
 async function loadStockAlerts() {
+  if (!auth.isAuthenticated) return
+  const seq = ++alertsRequestSeq
   alertsLoading.value = true
-  alertsError.value = ''
   try {
-    stockAlerts.value = await api.stockAlertSubscriptions()
+    const res = await api.stockAlertSubscriptions(alertsPage.value, ALERTS_PAGE_SIZE, alertsAppliedQ.value)
+    if (seq !== alertsRequestSeq) return
+    // 页码超出总页数（如取消订阅后总数变少）：回退到最后一页重拉，不停在空页
+    if (res.totalElements > 0 && res.items.length === 0 && alertsPage.value > res.totalPages) {
+      alertsPage.value = Math.max(1, res.totalPages)
+      syncAlertsQuery()
+      await loadStockAlerts()
+      return
+    }
+    stockAlerts.value = res.items
+    alertsTotalElements.value = res.totalElements
+    alertsTotalPages.value = res.totalPages
+    alertsLoadedOnce.value = true
+    alertsError.value = ''
   } catch (e) {
+    if (seq !== alertsRequestSeq) return
+    // 失败保留旧列表不白屏，只人话报错（首次失败走区块内错误态 + 重试）
     alertsError.value = e instanceof Error ? e.message : '到货提醒加载失败，请稍后重试'
-    stockAlerts.value = []
   } finally {
-    alertsLoading.value = false
+    if (seq === alertsRequestSeq) alertsLoading.value = false
   }
 }
+
+/** 显式触发搜索（回车/点按钮，与收藏页口径一致，不做逐键请求）：回第 1 页。 */
+function submitAlertsSearch() {
+  if (alertsLoading.value) return
+  alertsAppliedQ.value = alertsKeywordInput.value.trim()
+  alertsPage.value = 1
+  syncAlertsQuery()
+  void loadStockAlerts()
+}
+
+function clearAlertsSearch() {
+  if (alertsLoading.value) return
+  alertsKeywordInput.value = ''
+  if (!alertsAppliedQ.value) return
+  alertsAppliedQ.value = ''
+  alertsPage.value = 1
+  syncAlertsQuery()
+  void loadStockAlerts()
+}
+
+function goAlertsPage(target: number) {
+  if (alertsLoading.value || target < 1 || target > alertsTotalPages.value || target === alertsPage.value) return
+  alertsPage.value = target
+  syncAlertsQuery()
+  void loadStockAlerts()
+}
+
+const showAlertsEmptyNoSubscriptions = computed(
+  () => alertsLoadedOnce.value && alertsTotalElements.value === 0 && !alertsAppliedQ.value,
+)
+const showAlertsEmptyNoMatch = computed(
+  () => alertsLoadedOnce.value && alertsTotalElements.value === 0 && alertsAppliedQ.value !== '',
+)
 
 async function cancelStockAlert(item: StockAlertSubscription) {
   if (removingBookId.value) return
   removingBookId.value = item.bookId
   try {
     await api.unsubscribeStockAlert(item.bookId)
-    stockAlerts.value = stockAlerts.value.filter(row => row.bookId !== item.bookId)
     toast.show('已取消到货提醒')
+    // 刷新当前页（页被取消空时 loadStockAlerts 自动退一页）
+    await loadStockAlerts()
   } catch (e) {
     toast.show(e instanceof Error ? e.message : '取消到货提醒失败，请稍后重试', 'error')
   } finally {
@@ -133,6 +223,7 @@ async function changePassword() {
 }
 
 onMounted(async () => {
+  applyAlertsQueryToState()
   // 先等会话恢复完成再决定是否拉取资料，避免刷新时带着过期 token 请求后闪错误条。
   await auth.ensureSession()
   if (auth.isAuthenticated) await Promise.all([load(), loadStockAlerts()])
@@ -142,11 +233,26 @@ onMounted(async () => {
 watch(() => auth.token, (token) => {
   if (!token) {
     stockAlerts.value = []
+    alertsLoadedOnce.value = false
+    alertsTotalElements.value = 0
+    alertsTotalPages.value = 0
     router.replace({ name: 'login', query: { redirect: '/account' } })
   } else {
     void loadStockAlerts()
   }
 })
+
+// 浏览器前进/后退等外部 query 变化时同步到货提醒状态重拉；与当前状态一致（自家 sync 触发）则跳过防循环
+watch(
+  () => route.query,
+  () => {
+    if (route.path !== '/account') return
+    const parsed = parseAlertsQuery()
+    if (parsed.q === alertsAppliedQ.value && parsed.page === alertsPage.value) return
+    applyAlertsQueryToState()
+    void loadStockAlerts()
+  },
+)
 </script>
 
 <template>
@@ -242,25 +348,56 @@ watch(() => auth.token, (token) => {
           <h2 class="font-display text-xl font-semibold">到货提醒</h2>
           <p class="text-xs text-muted mt-1">订阅的缺货图书补货后会在这里更新为「已通知」，并在「消息通知」中留下到货提醒。</p>
         </div>
-        <span v-if="!alertsLoading && !alertsError" class="text-xs text-muted">共 {{ stockAlerts.length }} 本</span>
+        <span v-if="alertsLoadedOnce" class="text-xs text-muted">共 {{ alertsTotalElements }} 本</span>
       </div>
 
-      <div v-if="alertsLoading" class="mt-5 space-y-3">
+      <!-- 关键词搜索：书名/作者，搜索回第 1 页，状态同步 URL query（alertQ/alertPage） -->
+      <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-5" @submit.prevent="submitAlertsSearch">
+        <label for="stock-alert-search-input" class="sr-only">搜索到货提醒的书名或作者</label>
+        <input
+          id="stock-alert-search-input"
+          v-model="alertsKeywordInput"
+          type="search"
+          placeholder="搜索书名或作者…"
+          class="input-field !border-brand flex-1 min-w-0"
+        />
+        <button type="submit" :disabled="alertsLoading" class="btn-primary !px-6 shrink-0">搜索</button>
+        <button
+          v-if="alertsKeywordInput || alertsAppliedQ"
+          type="button"
+          :disabled="alertsLoading"
+          class="btn-ghost shrink-0"
+          @click="clearAlertsSearch"
+        >清除</button>
+      </form>
+
+      <p v-if="alertsError && alertsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
+        {{ alertsError }}（已保留上次加载的列表）
+        <button type="button" class="underline underline-offset-2 ml-1" @click="loadStockAlerts">重新加载</button>
+      </p>
+
+      <div v-if="alertsLoading && !alertsLoadedOnce" class="mt-5 space-y-3">
         <div v-for="n in 2" :key="n" class="skeleton h-20 rounded-xl"></div>
       </div>
 
-      <div v-else-if="alertsError" class="mt-5 rounded-xl bg-canvas px-5 py-6 text-center">
+      <div v-else-if="alertsError && !alertsLoadedOnce" class="mt-5 rounded-xl bg-canvas px-5 py-6 text-center">
         <p class="text-sm text-muted">{{ alertsError }}</p>
         <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadStockAlerts">重新加载</button>
       </div>
 
-      <div v-else-if="!stockAlerts.length" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+      <div v-else-if="showAlertsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+        <p class="text-sm font-medium text-ink">没有匹配的到货提醒</p>
+        <p class="text-xs text-muted mt-2 leading-relaxed">订阅里没有书名或作者包含「{{ alertsAppliedQ }}」的书，换个关键词试试。</p>
+        <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearAlertsSearch">清除搜索</button>
+      </div>
+
+      <div v-else-if="showAlertsEmptyNoSubscriptions" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
         <p class="text-sm font-medium text-ink">还没有订阅任何到货提醒</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">遇到暂时缺货的书，在图书详情页购买区点「到货提醒我」，补货后就能在这里和消息通知里看到。</p>
         <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>
       </div>
 
-      <ul v-else class="mt-5 divide-y divide-line border border-line rounded-xl overflow-hidden">
+      <ul v-else-if="stockAlerts.length" class="mt-5 divide-y divide-line border border-line rounded-xl overflow-hidden">
         <li v-for="item in stockAlerts" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 p-3.5 sm:p-4 bg-surface">
           <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block">
             <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
@@ -290,6 +427,16 @@ watch(() => auth.token, (token) => {
           >{{ removingBookId === item.bookId ? '取消中…' : '取消提醒' }}</button>
         </li>
       </ul>
+
+      <PaginationBar
+        v-if="stockAlerts.length"
+        :page="alertsPage"
+        :total-pages="alertsTotalPages"
+        :total-elements="alertsTotalElements"
+        unit="本"
+        :disabled="alertsLoading"
+        @change="goAlertsPage"
+      />
     </section>
   </div>
 </template>
