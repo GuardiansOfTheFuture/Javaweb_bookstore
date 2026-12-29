@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { formatPrice } from '@/api/client'
+import { coverUrl, formatPrice } from '@/api/client'
 import type { Book, Category } from '@/api/types'
 import BookCover from './BookCover.vue'
 
@@ -22,18 +22,30 @@ const reducedMotion = ref(false)
 const isPaused = computed(() =>
   isHovered.value || isFocused.value || isTouching.value || reducedMotion.value)
 
-// 墨石冷灰：轮播深色段统一 #151618 墨黑 + 冷白字 + 冷银细线眉题
-const palettes = ['#151618', '#151618']
-function paletteAt(index: number) {
-  return palettes[index % palettes.length]
-}
-
 function hasRating(book: Book) {
   return book.averageRating !== null && book.averageRating !== undefined
 }
 
 function slideTitle(slide: HeroSlide) {
   return slide.kind === 'book' ? slide.book.name : `${slide.category.name}分类`
+}
+
+// 全幅氛围背景：图书 slide 取本书封面，分类 slide 取该分类第一本书封面；无封面或加载失败回退 slate 冷灰蓝渐变
+const failedBackgrounds = ref<Record<string, boolean>>({})
+
+function backgroundUrl(slide: HeroSlide): string {
+  const image = slide.kind === 'book' ? slide.book.image : slide.books[0]?.image
+  return coverUrl(image)
+}
+
+function hasBackground(slide: HeroSlide): boolean {
+  const url = backgroundUrl(slide)
+  return Boolean(url) && !failedBackgrounds.value[url]
+}
+
+function onBackgroundError(slide: HeroSlide) {
+  const url = backgroundUrl(slide)
+  if (url) failedBackgrounds.value[url] = true
 }
 
 const liveText = computed(() => {
@@ -162,7 +174,8 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="slides.length" class="relative">
     <section
-      class="relative rounded-lg overflow-hidden border border-primary-deep/20 outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+      class="hero-section relative overflow-hidden outline-none"
+      :class="{ 'hero-reduced-motion': reducedMotion }"
       role="region"
       aria-roledescription="carousel"
       aria-label="精选图书与分类轮播"
@@ -179,9 +192,9 @@ onBeforeUnmount(() => {
     >
       <p class="sr-only" aria-live="polite" aria-atomic="true">{{ liveText }}</p>
 
-      <div class="overflow-hidden h-[560px] sm:h-[430px]">
+      <div class="h-full overflow-hidden">
         <div
-          class="flex h-full transition-transform duration-700 ease-out will-change-transform"
+          class="hero-track flex h-full will-change-transform"
           :style="{
             transform: `translate3d(-${activeIndex * 100}%, 0, 0)`,
             transitionDuration: reducedMotion ? '0ms' : undefined,
@@ -190,53 +203,62 @@ onBeforeUnmount(() => {
           <article
             v-for="(slide, index) in slides"
             :key="slide.key"
-            class="basis-full shrink-0 w-full h-full relative overflow-hidden cursor-pointer select-none"
-            :style="{ backgroundColor: paletteAt(index) }"
+            class="hero-slide basis-full shrink-0 w-full h-full relative overflow-hidden cursor-pointer select-none"
             role="group"
             aria-roledescription="slide"
             :aria-label="`${index + 1} / ${slides.length}：${slideTitle(slide)}`"
             :aria-hidden="index !== activeIndex"
             @click="onSlideClick(slide, $event)"
           >
-            <!-- 背景装饰圆与细线：冷白极浅弧线 + 冷银细线 -->
-            <div class="pointer-events-none absolute -right-20 -top-24 w-80 h-80 rounded-full border border-on-primary/10"></div>
-            <div class="pointer-events-none absolute -right-8 -top-12 w-56 h-56 rounded-full bg-on-primary/[0.03]"></div>
-            <div class="pointer-events-none absolute left-0 top-0 h-px w-28 bg-accent-silver"></div>
+            <!-- 全幅封面氛围底：同图 object-cover 放大模糊铺满，失败时保留冷灰蓝渐变，绝无空白 -->
+            <div class="hero-bg pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+              <img
+                v-if="hasBackground(slide)"
+                :src="backgroundUrl(slide)"
+                alt=""
+                class="hero-bg-img"
+                :class="{ 'is-active': index === activeIndex }"
+                @error="onBackgroundError(slide)"
+              />
+            </div>
+            <div class="hero-overlay pointer-events-none absolute inset-0" aria-hidden="true"></div>
 
             <!-- 图书主视觉 slide -->
             <div
               v-if="slide.kind === 'book'"
-              class="relative h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-8 px-6 sm:px-12 pt-7 pb-16"
+              class="hero-slide-body"
             >
-              <div class="min-w-0 text-on-primary">
-                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent-silver">
-                  <span class="inline-block w-5 h-px bg-accent-silver"></span>
+              <div class="hero-copy-card glass-surface">
+                <span class="hero-eyebrow">
+                  <span class="hero-eyebrow-line" aria-hidden="true"></span>
                   {{ slide.book.categoryName || '馆藏精选' }}
                 </span>
-                <h2 class="mt-3 font-display text-2xl sm:text-4xl lg:text-[2.55rem] font-semibold leading-tight line-clamp-2 break-words">
+                <h2 class="hero-title font-display font-semibold line-clamp-2 break-words">
                   {{ slide.book.name }}
                 </h2>
-                <p class="mt-2.5 text-sm text-on-primary/80 truncate">{{ slide.book.author }}</p>
-                <!-- 固定高度评分行：averageRating 为 null 时完全不显示评分，绝不编造 -->
-                <div class="h-6 mt-2 flex items-center">
-                  <span
-                    v-if="hasRating(slide.book)"
-                    class="inline-flex items-center gap-1.5 text-xs text-accent-silver"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
-                    </svg>
-                    <span class="font-semibold tabular-nums">{{ slide.book.averageRating?.toFixed(1) }}</span>
-                    <span v-if="slide.book.reviewCount > 0" class="text-on-primary/75">（{{ slide.book.reviewCount }} 条评价）</span>
-                  </span>
+                <p class="hero-author truncate">{{ slide.book.author }}</p>
+                <div class="hero-meta">
+                  <!-- 评分槽：averageRating 为 null 时完全不渲染评分内容，绝不编造 -->
+                  <div class="hero-rating-row">
+                    <span
+                      v-if="hasRating(slide.book)"
+                      class="inline-flex items-center gap-1"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
+                      </svg>
+                      <span class="font-semibold tabular-nums">{{ slide.book.averageRating?.toFixed(1) }}</span>
+                      <span v-if="slide.book.reviewCount > 0" class="hero-review-count">（{{ slide.book.reviewCount }} 条评价）</span>
+                    </span>
+                  </div>
+                  <p class="hero-price font-display font-semibold">
+                    <span class="hero-currency">¥</span>{{ formatPrice(slide.book.price) }}
+                  </p>
                 </div>
-                <p class="mt-2 font-display text-2xl font-semibold text-on-primary">
-                  <span class="text-sm font-normal opacity-80 mr-0.5">¥</span>{{ formatPrice(slide.book.price) }}
-                </p>
-                <div class="mt-4 flex flex-wrap items-center gap-3">
+                <div class="hero-cta-row">
                   <RouterLink
                     :to="`/books/${slide.book.id}`"
-                    class="inline-flex items-center gap-2 rounded-md bg-on-primary px-5 py-2.5 text-xs sm:text-sm font-medium tracking-wide text-primary transition hover:bg-white"
+                    class="hero-btn hero-btn-primary"
                     :tabindex="index === activeIndex ? 0 : -1"
                   >
                     查看这本书
@@ -245,78 +267,70 @@ onBeforeUnmount(() => {
                   <button
                     v-if="slide.book.categoryId"
                     type="button"
-                    class="rounded-md border border-accent/40 px-4 py-2 text-xs text-on-primary transition hover:border-accent hover:bg-on-primary/5"
+                    class="hero-btn hero-btn-secondary glass-surface"
                     :tabindex="index === activeIndex ? 0 : -1"
                     @click.stop="emit('selectCategory', slide.book.categoryId!)"
                   >
-                    逛逛{{ slide.book.categoryName || '该分类' }}
+                    <span class="hero-btn-label">逛逛{{ slide.book.categoryName || '该分类' }}</span>
                   </button>
                 </div>
               </div>
 
-              <div class="relative flex items-center justify-center sm:justify-end h-full min-h-0">
-                <div class="relative w-32 sm:w-44 lg:w-48 max-w-full">
-                  <div class="absolute -inset-3 rounded-md border border-accent/30 rotate-3 pointer-events-none"></div>
-                  <RouterLink
-                    :to="`/books/${slide.book.id}`"
-                    class="block -rotate-3 drop-shadow-2xl transition-transform duration-500 hover:rotate-0"
-                    :tabindex="index === activeIndex ? 0 : -1"
-                    :aria-label="`查看《${slide.book.name}》详情`"
-                  >
-                    <BookCover
-                      :image="slide.book.image"
-                      :title="slide.book.name"
-                      :author="slide.book.author"
-                      :seed="slide.book.id"
-                    />
-                  </RouterLink>
-                </div>
+              <div class="hero-visual">
+                <RouterLink
+                  :to="`/books/${slide.book.id}`"
+                  class="cover-glass-card book-cover-card glass-surface"
+                  :tabindex="index === activeIndex ? 0 : -1"
+                  :aria-label="`查看《${slide.book.name}》详情`"
+                >
+                  <BookCover
+                    :image="slide.book.image"
+                    :title="slide.book.name"
+                    :author="slide.book.author"
+                    :seed="slide.book.id"
+                  />
+                </RouterLink>
               </div>
             </div>
 
             <!-- 专题分类 slide -->
             <div
               v-else
-              class="relative h-full grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-8 px-6 sm:px-12 pt-7 pb-16"
+              class="hero-slide-body"
             >
-              <div class="min-w-0 text-on-primary">
-                <span class="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-accent-silver">
-                  <span class="inline-block w-5 h-px bg-accent-silver"></span>
+              <div class="hero-copy-card glass-surface">
+                <span class="hero-eyebrow">
+                  <span class="hero-eyebrow-line" aria-hidden="true"></span>
                   分类专题 · 慢慢挑一本
                 </span>
-                <h2 class="mt-3 font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-tight line-clamp-2 break-words">
+                <h2 class="hero-title font-display font-semibold line-clamp-2 break-words">
                   {{ slide.category.name }}
                 </h2>
-                <p class="mt-3 text-xs sm:text-sm text-on-primary/80 leading-relaxed line-clamp-2">
+                <p class="hero-topic-desc">
                   {{ slide.category.description || '从这一分类慢慢逛起，挑一本合心意的书。' }}
                 </p>
-                <div class="mt-6 flex flex-wrap items-center gap-3">
+                <div class="hero-cta-row">
                   <button
                     type="button"
-                    class="inline-flex items-center gap-2 rounded-md bg-on-primary px-5 py-2.5 text-xs sm:text-sm font-medium tracking-wide text-primary transition hover:bg-white"
+                    class="hero-btn hero-btn-primary"
                     :tabindex="index === activeIndex ? 0 : -1"
                     @click.stop="emit('selectCategory', slide.category.id)"
                   >
                     进入该分类
                     <span aria-hidden="true">→</span>
                   </button>
-                  <span class="text-xs text-on-primary/70">点击封面也可直达单本书</span>
+                  <span class="hero-topic-hint">点击封面也可直达单本书</span>
                 </div>
               </div>
 
-              <div class="relative flex items-center justify-center min-h-0">
-                <div class="flex items-center justify-center py-2">
+              <div class="hero-visual">
+                <div class="topic-trio">
                   <RouterLink
                     v-for="(topicBook, i) in slide.books.slice(0, 3)"
                     :key="topicBook.id"
                     :to="`/books/${topicBook.id}`"
-                    class="w-24 sm:w-28 lg:w-32 shrink-0 drop-shadow-2xl transition-transform duration-300 hover:-translate-y-2"
+                    class="topic-cover-card glass-surface"
                     :tabindex="index === activeIndex ? 0 : -1"
-                    :class="[
-                      i === 0 ? '-rotate-6 z-10' : '',
-                      i === 1 ? 'rotate-2 -ml-5 sm:-ml-6 z-20 scale-105' : '',
-                      i === 2 ? 'rotate-6 -ml-5 sm:-ml-6 z-10' : '',
-                    ]"
                     :aria-label="`查看《${topicBook.name}》详情`"
                   >
                     <BookCover
@@ -333,45 +347,572 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 左右箭头与指示点 -->
-      <div class="absolute bottom-4 left-5 right-5 sm:left-10 sm:right-10 z-30 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            aria-label="上一张"
-            class="w-9 h-9 rounded-md border border-accent/35 bg-primary-deep/50 backdrop-blur text-on-primary flex items-center justify-center transition hover:border-accent"
-            @click.stop="prev"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            aria-label="下一张"
-            class="w-9 h-9 rounded-md border border-accent/35 bg-primary-deep/50 backdrop-blur text-on-primary flex items-center justify-center transition hover:border-accent"
-            @click.stop="next"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
-          </button>
-        </div>
+      <!-- 左右玻璃胶囊箭头：最左 / 最右贴边、垂直居中 -->
+      <button
+        type="button"
+        aria-label="上一张"
+        class="hero-arrow hero-arrow-prev glass-surface"
+        @click.stop="prev"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-label="下一张"
+        class="hero-arrow hero-arrow-next glass-surface"
+        @click.stop="next"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
 
-        <div class="flex items-center gap-2 rounded-md bg-primary-deep/60 backdrop-blur px-3 py-2" role="group" aria-label="选择轮播图">
-          <button
-            v-for="(dotSlide, i) in slides"
-            :key="dotSlide.key"
-            type="button"
-            :aria-current="i === activeIndex ? 'true' : undefined"
-            :aria-label="`第 ${i + 1} 张：${slideTitle(dotSlide)}`"
-            class="rounded-full transition-all duration-300"
-            :class="i === activeIndex ? 'w-6 h-1.5 bg-accent-silver' : 'w-2 h-2 bg-camel/60 hover:bg-camel'"
-            @click.stop="goTo(i)"
-          />
-        </div>
+      <!-- 底部居中玻璃胶囊指示点条 -->
+      <div class="hero-dots glass-surface" role="group" aria-label="选择轮播图">
+        <button
+          v-for="(dotSlide, i) in slides"
+          :key="dotSlide.key"
+          type="button"
+          :aria-current="i === activeIndex ? 'true' : undefined"
+          :aria-label="`第 ${i + 1} 张：${slideTitle(dotSlide)}`"
+          class="hero-dot-btn"
+          :class="{ 'is-current': i === activeIndex }"
+          @click.stop="goTo(i)"
+        >
+          <span class="hero-dot" aria-hidden="true"></span>
+        </button>
       </div>
     </section>
   </div>
   <slot v-else name="fallback" />
 </template>
+
+<style scoped>
+/* 容器：移动端高度保证文案 + 小书封不挤，桌面 clamp(420px, 56vh, 620px) */
+.hero-section {
+  height: clamp(460px, 62vh, 560px);
+  border-radius: 24px;
+  background: #0F172A;
+}
+.hero-section:focus-visible {
+  outline: 2px solid rgba(148, 163, 184, 0.85);
+  outline-offset: 3px;
+}
+.hero-track {
+  transition-property: transform;
+  transition-duration: 700ms;
+  transition-timing-function: ease-out;
+}
+.hero-slide {
+  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+}
+
+/* 全幅模糊氛围底：额外 overscan 防止 blur 边缘透明露底；激活 slide 缓慢推近 1.12 → 1.18 */
+.hero-bg {
+  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+}
+.hero-bg-img {
+  position: absolute;
+  inset: -48px;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  max-width: none;
+  object-fit: cover;
+  filter: blur(28px) saturate(1.2) brightness(0.75);
+  transform: scale(1.12);
+  transform-origin: 72% 50%;
+}
+.hero-bg-img.is-active {
+  animation: hero-bg-zoom 6s ease-out both;
+}
+@keyframes hero-bg-zoom {
+  from { transform: scale(1.12); }
+  to { transform: scale(1.18); }
+}
+
+/* 冷灰蓝渐变罩：左深右浅保可读，底部轻压暗承托指示点，叠一点 slate 冷调不暖 */
+.hero-overlay {
+  background:
+    linear-gradient(180deg, rgba(15, 23, 42, 0) 70%, rgba(15, 23, 42, 0.42) 100%),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.28) 45%, rgba(15, 23, 42, 0.08) 100%);
+  background-color: rgba(30, 41, 59, 0.16);
+}
+
+/* 主体布局（移动端：文案卡在上、缩小书封玻璃卡在下，箭头居中落在两者之间留白带，互不遮字） */
+.hero-slide-body {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  padding: 12px 0 58px;
+}
+.hero-copy-card {
+  width: calc(100% - 32px);
+  max-width: 480px;
+  margin: 0 16px;
+  padding: 13px 15px;
+  border-radius: 20px;
+  color: #F8FAFC;
+  /* 叠一层 slate 深色玻璃内衬，保证白字在最亮书封模糊底上仍 ≥5.5:1 */
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.48), rgba(15, 23, 42, 0.3)), var(--glass-bg);
+}
+.hero-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 16px;
+  max-width: calc(100% - 32px);
+}
+
+/* 文案排版 */
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #DCE3EC;
+}
+.hero-eyebrow-line {
+  display: inline-block;
+  width: 16px;
+  height: 1px;
+  background: #CBD5E1;
+  flex-shrink: 0;
+}
+.hero-title {
+  margin-top: 5px;
+  font-size: 19px;
+  line-height: 1.32;
+  color: #F8FAFC;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.28);
+}
+.hero-author {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(226, 232, 240, 0.92);
+}
+.hero-meta {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: 22px;
+}
+/* 移动端 display:contents：无评分时连空盒都不占 flex gap */
+.hero-rating-row {
+  display: contents;
+}
+.hero-rating-row > span {
+  color: #E2E8F0;
+  font-size: 11px;
+  line-height: 18px;
+}
+.hero-review-count {
+  color: rgba(203, 213, 225, 0.88);
+}
+.hero-price {
+  margin: 0;
+  font-size: 20px;
+  line-height: 22px;
+  color: #F8FAFC;
+}
+.hero-currency {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+  margin-right: 2px;
+}
+.hero-topic-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(226, 232, 240, 0.92);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* CTA：主按钮冷白实底墨字，次按钮共用玻璃三件套 */
+.hero-cta-row {
+  margin-top: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.hero-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.hero-btn-primary {
+  background: #F1F5F9;
+  border: 1px solid #F1F5F9;
+  color: #0F172A;
+}
+.hero-btn-primary:hover {
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+  transform: translateY(-1px);
+}
+.hero-btn-primary:active {
+  transform: translateY(0) scale(0.98);
+}
+.hero-btn-primary:focus-visible {
+  outline: 2px solid #F8FAFC;
+  outline-offset: 2px;
+}
+.hero-btn-secondary {
+  color: #F8FAFC;
+  max-width: 112px;
+  padding: 0 10px;
+  background: linear-gradient(rgba(15, 23, 42, 0.24), rgba(15, 23, 42, 0.24)), var(--glass-bg);
+}
+.hero-btn-secondary:hover {
+  --glass-bg: var(--glass-bg-strong);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+.hero-btn-secondary:focus-visible {
+  outline: 2px solid #F8FAFC;
+  outline-offset: 2px;
+}
+.hero-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.hero-topic-hint {
+  display: none;
+}
+
+/* 前景书封玻璃卡 */
+.cover-glass-card {
+  display: block;
+  border-radius: 18px;
+  transition: transform 0.4s ease, border-color 0.3s ease;
+}
+.cover-glass-card:focus-visible {
+  outline: 2px solid #F8FAFC;
+  outline-offset: 3px;
+}
+.book-cover-card {
+  width: 88px;
+  padding: 6px;
+  border-radius: 16px;
+}
+.book-cover-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(255, 255, 255, 0.62);
+}
+
+/* 分类前景 3 本玻璃小卡错落 */
+.topic-trio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.topic-cover-card {
+  display: block;
+  flex-shrink: 0;
+  padding: 5px;
+  border-radius: 14px;
+  transform: translateY(var(--ty, 0)) rotate(var(--rot, 0deg)) scale(var(--sc, 1));
+  transition: transform 0.35s ease, border-color 0.3s ease;
+}
+.topic-cover-card:nth-child(1) {
+  width: 72px;
+  z-index: 10;
+  --rot: -6deg;
+  --ty: 4px;
+}
+.topic-cover-card:nth-child(2) {
+  width: 76px;
+  z-index: 20;
+  --rot: 2deg;
+  --ty: -6px;
+  --sc: 1.04;
+  margin-left: -8px;
+}
+.topic-cover-card:nth-child(3) {
+  width: 72px;
+  z-index: 10;
+  --rot: 6deg;
+  --ty: 6px;
+  margin-left: -8px;
+}
+.topic-cover-card:hover {
+  --ty: -8px;
+  --rot: 0deg;
+  border-color: rgba(255, 255, 255, 0.62);
+}
+.topic-cover-card:focus-visible {
+  outline: 2px solid #F8FAFC;
+  outline-offset: 3px;
+}
+
+/* 箭头：玻璃胶囊 40x52，贴边 12px 垂直居中，z-index 高于文案卡与书封 */
+.hero-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  width: 40px;
+  height: 52px;
+  padding: 0;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #F8FAFC;
+  cursor: pointer;
+  background: linear-gradient(rgba(15, 23, 42, 0.4), rgba(15, 23, 42, 0.4)), var(--glass-bg);
+  transition: transform 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.hero-arrow-prev {
+  left: 12px;
+}
+.hero-arrow-next {
+  right: 12px;
+}
+.hero-arrow:hover {
+  --glass-bg: var(--glass-bg-strong);
+  background: linear-gradient(rgba(15, 23, 42, 0.32), rgba(15, 23, 42, 0.32)), var(--glass-bg);
+  border-color: rgba(255, 255, 255, 0.72);
+  transform: translateY(-50%) scale(1.06);
+}
+.hero-arrow:active {
+  transform: translateY(-50%) scale(0.95);
+}
+.hero-arrow:focus-visible {
+  outline: 2px solid #F8FAFC;
+  outline-offset: 3px;
+}
+.hero-arrow svg {
+  filter: drop-shadow(0 1px 2px rgba(2, 6, 23, 0.45));
+}
+
+/* 指示点：底部居中玻璃胶囊条，当前点拉长 26x6 冷白 */
+.hero-dots {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  max-width: calc(100% - 120px);
+}
+.hero-dot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.hero-dot-btn:focus-visible {
+  outline: 2px solid #F8FAFC;
+  outline-offset: 1px;
+}
+.hero-dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(226, 232, 240, 0.45);
+  transition: width 0.3s ease, background-color 0.3s ease;
+}
+.hero-dot-btn:hover .hero-dot {
+  background: rgba(248, 250, 252, 0.82);
+}
+.hero-dot-btn.is-current .hero-dot {
+  width: 26px;
+  height: 6px;
+  background: #F8FAFC;
+}
+
+/* 桌面 / 平板横屏（≥768px）：左右双栏，文案卡左边缘 ≥96px 避开左箭头，书封区右留白避开右箭头 */
+@media (min-width: 768px) {
+  .hero-section {
+    height: clamp(420px, 56vh, 620px);
+  }
+  .hero-slide-body {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 24px 0 68px;
+  }
+  .hero-copy-card {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    max-width: 520px;
+    margin: 0 0 0 clamp(96px, 8vw, 128px);
+    padding: clamp(22px, 2.4vw, 30px) clamp(22px, 2.6vw, 32px);
+  }
+  .hero-visual {
+    flex: 0 0 auto;
+    margin-right: clamp(88px, 8vw, 120px);
+    margin-left: 0;
+    max-width: none;
+  }
+  .hero-eyebrow {
+    font-size: 11px;
+    line-height: 15px;
+    letter-spacing: 0.24em;
+  }
+  .hero-title {
+    margin-top: 10px;
+    font-size: clamp(24px, 2.7vw, 40px);
+    line-height: 1.2;
+  }
+  .hero-author {
+    margin-top: 8px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .hero-meta {
+    margin-top: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    min-height: 0;
+  }
+  .hero-rating-row {
+    display: flex;
+    height: 22px;
+    align-items: center;
+  }
+  .hero-rating-row > span {
+    font-size: 12px;
+  }
+  .hero-price {
+    margin-top: 4px;
+    font-size: clamp(22px, 2vw, 28px);
+    line-height: 1.25;
+  }
+  .hero-currency {
+    font-size: 14px;
+  }
+  .hero-cta-row {
+    margin-top: 16px;
+    gap: 12px;
+  }
+  .hero-btn {
+    height: 40px;
+    padding: 0 20px;
+    font-size: 13px;
+  }
+  .hero-btn-secondary {
+    max-width: 100%;
+    padding: 0 16px;
+    font-size: 12px;
+  }
+  .hero-topic-desc {
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 20px;
+    -webkit-line-clamp: 2;
+  }
+  .hero-topic-hint {
+    display: inline;
+    font-size: 12px;
+    color: rgba(203, 213, 225, 0.88);
+  }
+  .book-cover-card {
+    width: clamp(172px, 19vw, 244px);
+    padding: 12px;
+    border-radius: 20px;
+  }
+  .topic-cover-card {
+    padding: 9px;
+    border-radius: 16px;
+  }
+  .topic-cover-card:nth-child(1) {
+    width: clamp(112px, 11.5vw, 150px);
+    --ty: 10px;
+  }
+  .topic-cover-card:nth-child(2) {
+    width: clamp(120px, 12.5vw, 162px);
+    --ty: -10px;
+    margin-left: -22px;
+  }
+  .topic-cover-card:nth-child(3) {
+    width: clamp(112px, 11.5vw, 150px);
+    --ty: 14px;
+    margin-left: -22px;
+  }
+  .hero-arrow {
+    width: 48px;
+    height: 64px;
+  }
+  .hero-arrow-prev {
+    left: 20px;
+  }
+  .hero-arrow-next {
+    right: 20px;
+  }
+  .hero-dots {
+    bottom: 16px;
+    padding: 6px 14px;
+  }
+}
+
+/* reduced-motion：关闭背景推近、轨道滑动与悬浮过渡 */
+.hero-reduced-motion .hero-bg-img {
+  animation: none !important;
+  transform: scale(1.15);
+}
+.hero-reduced-motion .hero-track {
+  transition-duration: 0ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-bg-img {
+    animation: none !important;
+    transform: scale(1.15) !important;
+  }
+  .hero-track {
+    transition-duration: 0ms !important;
+  }
+  .cover-glass-card,
+  .topic-cover-card,
+  .hero-btn,
+  .hero-arrow,
+  .hero-dot {
+    transition: none !important;
+  }
+}
+</style>

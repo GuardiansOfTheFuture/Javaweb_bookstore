@@ -30,6 +30,11 @@
   --accent-muted: 98 103 107;    /* #62676B 链接/选中/眉题小字（浅色） */
   --accent-soft: 238 240 241;    /* #EEF0F1 内衬浅底（配 #62676B 字对比度 >5:1） */
   --on-primary: 238 240 241;     /* #EEF0F1 墨黑底上的冷白字 */
+
+  /* 首页轮播液态玻璃三件套（文案卡/箭头胶囊/指示点条/次按钮/书封玻璃卡共用） */
+  --glass-bg: rgba(226, 232, 240, 0.14);
+  --glass-bg-strong: rgba(226, 232, 240, 0.22);
+  --glass-border: rgba(255, 255, 255, 0.38);
 }
 
 .dark {
@@ -80,6 +85,14 @@
     backdrop-filter: blur(16px) saturate(115%);
     -webkit-backdrop-filter: blur(16px) saturate(115%);
     border: 1px solid rgb(var(--line));
+  }
+  /* 轮播液态玻璃共用面：1px 亮边 + 内高光 + 柔阴影 + 20px 模糊 */
+  .glass-surface {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 18px 40px rgba(2, 6, 23, 0.35);
   }
   /* 细边框、无大投影、小圆角（rounded-lg 量级） */
   .card-surface {
@@ -144,6 +157,17 @@
   }
   .rating-badge-empty {
     @apply border-line bg-transparent text-muted;
+  }
+}
+
+/* 不支持 backdrop-filter 的浏览器回退深色实底，保证冷白文字与箭头可读 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-bg: rgba(15, 23, 42, 0.72);
+    --glass-bg-strong: rgba(15, 23, 42, 0.86);
+  }
+  .glass-surface {
+    background: rgba(15, 23, 42, 0.72);
   }
 }
 
