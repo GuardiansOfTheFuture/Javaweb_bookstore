@@ -88,8 +88,8 @@ class FaqPersistenceTest {
     }
 
     @Test
-    void sevenSeedFaqsAreSearchableFromDbAndKeepShippingReturnWording() {
-        assertEquals(7, faqRepository.count(), "H2 demo seed has exactly 7 FAQ rows");
+    void eightSeedFaqsAreSearchableFromDbAndKeepShippingReturnWording() {
+        assertEquals(8, faqRepository.count(), "H2 demo seed has exactly 8 FAQ rows");
         assertTrue(faqRepository.findById("demo-faq-02").orElseThrow().getAnswer()
                 .contains("本店暂未在知识库里维护固定运费标准"));
         assertTrue(faqRepository.findById("demo-faq-03").orElseThrow().getAnswer()
@@ -98,6 +98,8 @@ class FaqPersistenceTest {
         var kb = knowledgeSearchService.search("运费", 5);
         assertFalse(kb.faqs().isEmpty());
         assertTrue(kb.faqs().get(0).answer().contains("暂未在知识库里维护固定运费标准"));
+        assertEquals("可以试读吗？怎么试读？", faqRepository.findById("demo-faq-08").orElseThrow().getQuestion());
+        assertTrue(faqRepository.findById("demo-faq-08").orElseThrow().isEnabled());
 
         var chat = aiChatService.chat("可以退货或换货吗");
         assertEquals("retrieval-fallback", chat.mode());
@@ -206,7 +208,7 @@ class FaqPersistenceTest {
                 .andExpect(status().isForbidden());
         mvc.perform(delete("/api/admin/faqs/demo-faq-01").header("Authorization", user))
                 .andExpect(status().isForbidden());
-        assertEquals(7, faqRepository.count(), "non-admin writes did not change any row");
+        assertEquals(8, faqRepository.count(), "non-admin writes did not change any row");
 
         mvc.perform(post("/api/admin/faqs").header("Authorization", admin)
                         .contentType(MediaType.APPLICATION_JSON)

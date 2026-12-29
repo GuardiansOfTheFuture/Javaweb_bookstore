@@ -86,7 +86,7 @@ class KnowledgeSearchServiceTest {
         assertFalse(r.faqs().isEmpty());
         assertTrue(r.faqs().get(0).answer().contains("运费"));
         assertFalse(r.faqs().get(0).answer().matches(".*包邮.*|.*\\d+元.*"));
-        assertEquals(7, knowledgeBase.size());
+        assertEquals(8, knowledgeBase.size());
 
         KbSearchResponse stockFaq = service.search("库存", 5);
         assertFalse(stockFaq.faqs().isEmpty());
@@ -112,5 +112,27 @@ class KnowledgeSearchServiceTest {
         assertEquals(2, service.search("Java", 0).books().size());
         assertEquals(2, service.search("Java", 9999).books().size());
         assertEquals(3, service.search("Java 刘慈欣", 5).books().size());
+    }
+
+    @Test
+    void naturalLanguageQuestionsRecallRealBooksAndFaqsWithoutFabricatingMisses() {
+        KbSearchResponse previewAsk = service.search("三体可以试读吗", 5);
+        assertTrue(previewAsk.books().stream().anyMatch(b -> b.name().contains("三体")));
+        assertTrue(previewAsk.faqs().stream().anyMatch(f -> f.question().contains("试读")));
+
+        KbSearchResponse hasBook = service.search("有没有三体", 5);
+        assertEquals(1, hasBook.books().size());
+        assertEquals("三体", hasBook.books().get(0).name());
+
+        KbSearchResponse canPreview = service.search("可以试读吗", 5);
+        assertFalse(canPreview.faqs().isEmpty());
+        assertTrue(canPreview.faqs().stream().anyMatch(f -> f.question().equals("可以试读吗？怎么试读？")));
+
+        KbSearchResponse refund = service.search("请问怎么退货", 5);
+        assertTrue(refund.faqs().stream().anyMatch(f -> f.question().contains("退货")));
+
+        KbSearchResponse miss = service.search("zzzz不存在的词qqqq", 5);
+        assertTrue(miss.books().isEmpty() && miss.faqs().isEmpty() && miss.previews().isEmpty());
+        assertEquals("没有找到和「zzzz不存在的词qqqq」相关的内容，可以换个书名、作者或关键词再试试。", miss.message());
     }
 }

@@ -4,7 +4,7 @@
 
 现代电商书店：Vue 3 + Vite + TypeScript + Tailwind CSS 前端 SPA，Spring Boot 3 + JDK 17 + Maven + Spring Data JPA 后端 JSON API。旧 Servlet/JSP 工程 `BookStore/` 完整保留、保持可编译，按文末「退役路线」逐步下线。
 
-> **演示数据声明**：`sql/demo-seed.sql` 与 H2 profile 的 `data.sql` 均为明确标注的 `demo` 假数据（id 全 `demo-` 前缀，账号 `demo / demo123456`，7 条 `demo-faq-01..07` FAQ 为旧版代码内种子的原样迁入），不含真实个人信息或密钥。演示库存同样是 `demo` 假数据：`book.stock` 可空整数（NULL=未维护/未知，0=缺货，>0=在售库存），12 本演示书中多数 >0、`demo-book-06`（三体）=0 缺货、`demo-book-10`（穷查理宝典）=NULL 未知；系统绝不编造库存、价格、运费或退换货期限。
+> **演示数据声明**：`sql/demo-seed.sql` 与 H2 profile 的 `data.sql` 均为明确标注的 `demo` 假数据（id 全 `demo-` 前缀，账号 `demo / demo123456`，8 条 `demo-faq-01..08` FAQ 中 01..07 为旧版代码内种子的原样迁入、08 为试读说明），不含真实个人信息或密钥。演示库存同样是 `demo` 假数据：`book.stock` 可空整数（NULL=未维护/未知，0=缺货，>0=在售库存），12 本演示书中多数 >0、`demo-book-06`（三体）=0 缺货、`demo-book-10`（穷查理宝典）=NULL 未知；系统绝不编造库存、价格、运费或退换货期限。
 >
 > **演示账号改密说明**：`demo` 账号也可在「个人中心 / 账号设置」自助修改资料与密码，改密后须用新密码登录（口令仍为 PBKDF2 哈希，不明文落库）。H2 演示库是内存库，进程重启后恢复到 `demo123456`；若把 `sql/demo-seed.sql` 导进 MySQL 并修改了 `demo` 口令，该改动会落库持续生效，重新导入演示数据可恢复初始口令。以上均为 `demo` 演示数据，不含真实账号。
 
@@ -65,7 +65,7 @@ Javaweb_bookstore/
 │   ├── migration-2026-12-28-search-log.sql # 旧库幂等迁移（search_log 搜索日志，第 15 张表，不存个人信息）
 │   ├── migration-2026-12-29-category-sort.sql # 旧库幂等迁移（category.sort_order 展示排序列，默认 0）
 │   ├── migration-2026-12-29-book-preview.sql # 旧库幂等迁移（book_preview_chapter，第 16 张表，外键 ON DELETE CASCADE）
-│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存、7 条 FAQ 与 12 本×4 章演示试读导读；不含假地址/假通知）
+│   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存、8 条 FAQ 与 12 本×4 章演示试读导读；不含假地址/假通知）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
 │   ├── pom.xml
@@ -102,7 +102,7 @@ Javaweb_bookstore/
 
 ## 快速启动（H2 演示，无需 MySQL，约 1 分钟）
 
-演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、7 条 `demo-faq-01..07` FAQ，以及 12 本演示书 × 4 章共 48 条固定 id（`demo-preview-XX-YY`）的「演示试读」导读种子。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表、登录限流表、收藏表、评价表与收货地址簿均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行，连续登录失败达阈值后才会产生 `login_attempt` 行，用户登录后点收藏才会产生 `user_favorite` 行，登录后发表评价才会产生 `book_review` 行，登录后在「收货地址」页新增才会产生 `user_address` 行；**站内通知表 `user_notification` 同样不灌任何假通知**（空列表与未读 0 是真实空状态），下单或订单状态真正流转后才会自动产生通知行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
+演示 profile 使用内存 H2（MySQL 兼容模式）并自动灌入 `demo-seed.sql` 等价数据：4 分类、12 本演示书、`demo / demo123456`、2 笔订单、8 条 `demo-faq-01..08` FAQ，以及 12 本演示书 × 4 章共 48 条固定 id（`demo-preview-XX-YY`）的「演示试读」导读种子。此 profile 下 `demo` 账号被授予后台管理权限，方便演示。**审计表、登录限流表、收藏表、评价表与收货地址簿均不灌任何假数据**（空状态是真实空状态），后台执行一次写操作后才会产生审计行，连续登录失败达阈值后才会产生 `login_attempt` 行，用户登录后点收藏才会产生 `user_favorite` 行，登录后发表评价才会产生 `book_review` 行，登录后在「收货地址」页新增才会产生 `user_address` 行；**站内通知表 `user_notification` 同样不灌任何假通知**（空列表与未读 0 是真实空状态），下单或订单状态真正流转后才会自动产生通知行。演示中把 `demo` 账号锁住后，重启 H2 演示进程即可恢复（内存库，口令仍是 `demo123456`）。
 
 ```bash
 # 终端 1：后端（JDK 17 + Maven）
@@ -345,7 +345,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **搜索无结果兜底 + 后台零结果词报表**：用户侧 URL `q`（trim 后）非空且结果为 0 本时，书目区 `EmptyState` 改为「没找到「<q>」相关的书」并在下方展示「评分靠前的书」推荐区（复用现有 `api.books` 调 `GET /api/books` 不带 `q`、`sort=ratingDesc&size=4&page=1` 的真实图书 + `BookCard`，失败或无书整区静默隐藏；无 `q` 的分类/筛选为空保持原文案且不显示推荐区）；后台新增只读 `GET /api/admin/search-zero-results`（只聚合 `result_count=0`、days 默认 30 钳制 1~90、limit 默认 20 钳制 1~50、数据库层三级排序取 Top N、无数据 `[]`）与运营台数据概览下方「零结果搜索词」区（7/30/90 天胶囊切换 + 关键词/搜索次数/最近一次表格，独立 loading/error/空态不影响其它管理区）；不改表结构无需新迁移（详见下方「搜索无结果兜底与后台零结果词报表契约」）
 - [x] **登录态不持久修复（401 全局清会话竞态封堵 + 网络抖动保留登录态）**：定位根因为前端 `request()`/`downloadCsv()` 对任何 401（含登录前在途请求迟到的 401、登录/注册自身的 401）无条件派发 `bookstore:unauthorized` 并立即 `clearSession()`，把刚登录写入的新 token 抹掉（导致 localStorage 无 token、导航闪回「登录」）；现改为只有「请求带了 token 且响应回来时 localStorage 仍是同一 token 且非登录/注册接口」才派发；`ensureSession` 仅对确认的 401 清会话，网络/5xx 暂时失败保留 token 并置 `sessionReady=true`；导航恢复中显示「我的账号」不闪「登录」，登录后桌面与移动菜单齐全，已登录访问 `/login` 自动跳回 `redirect`（详见下方「登录态持久化与 401 处理口径」）
 - [x] **AI 对话以书店本身为知识库（API 默认空走知识库模式）**：无 `BOOKSTORE_AI_API_KEY`（默认空）时绝不发外部模型请求，`mode="retrieval-fallback"` 回答去掉所有技术词、人话报真实书名/作者/价格/库存并原样引用 FAQ；零命中时如实说「没找到」，并在独立字段 `recommendations` 附真实 `book` 行推荐（有库存优先至多 3 本，不混入 `books`）；前端 `ChatWidget` 状态文案统一为「知识库模式 · 只查本店书目与常见问题」/「AI 助手 · 基于本店知识库」，展示来源书目卡片、推荐区「店里正在卖的书」与快捷问题按钮（详见下方「AI 知识库模式契约」）
-- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 7 条原样迁入的 demo FAQ；**不含假地址行、不含假通知行、不含假搜索日志行**）、CI、README
+- [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 8 条 demo FAQ——7 条原样迁入 + 1 条试读 FAQ；**不含假地址行、不含假通知行、不含假搜索日志行**）、CI、README
 
 ### 首页轮播与板块数据口径
 
@@ -480,7 +480,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 | 场景 | 操作 |
 | --- | --- |
-| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 16 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log`、`book_preview_chapter`（第 16 张，含 `ON DELETE CASCADE` 外键与 `(book_id, chapter_no)` 唯一约束），以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列和 `idempotency_key` 可空列 + `orders_user_idempotency_UQ` 唯一约束）；可选再导入 `sql/demo-seed.sql`（含演示库存、7 条原样迁入的 demo FAQ 与 48 条明确标注「演示试读」的导读种子；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据、不含假搜索日志数据**） |
+| 全新 MySQL 8 安装 | `mysql -u <用户> -p < sql/bookstore.sql`（已含 16 张表：`book.stock`、`cart_item`、`auth_session`、`faq`、`admin_audit_log`、`login_attempt`、`user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log`、`book_preview_chapter`（第 16 张，含 `ON DELETE CASCADE` 外键与 `(book_id, chapter_no)` 唯一约束），以及 `orders` 的 `receiver_name` / `receiver_phone` / `shipping_address` 三个可空快照列和 `idempotency_key` 可空列 + `orders_user_idempotency_UQ` 唯一约束）；可选再导入 `sql/demo-seed.sql`（含演示库存、8 条 demo FAQ（7 条原样迁入 + 1 条试读 FAQ）与 48 条明确标注「演示试读」的导读种子；**不含假审计数据、不含假限流数据、不含假收藏数据、不含假评价数据、不含假地址数据、不含假通知数据、不含假搜索日志数据**） |
 | 已有旧库升级（无 `stock` 列 / 无 `cart_item` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-stock-cart.sql`，用 `information_schema` 判断加列、`CREATE TABLE IF NOT EXISTS` 建表，**重复执行不报错**、不改已有数据 |
 | 已有库升级（无 `auth_session` / `faq` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-session-faq.sql`，`CREATE TABLE IF NOT EXISTS` 建两表，**重复执行不报错**、不改已有数据；新装库无需执行 |
 | 已有库升级（无 `admin_audit_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-admin-audit.sql`，`CREATE TABLE IF NOT EXISTS` 建表并加 `created_at` 索引，**重复执行不报错**、不改已有数据；新装库无需执行 |
@@ -493,7 +493,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | 已有库升级（无 `orders.idempotency_key` / 下单幂等唯一约束） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-order-idempotency.sql`，用 `information_schema.COLUMNS` 判断加可空列 `idempotency_key varchar(64)`、用 `information_schema.STATISTICS` 判断加唯一约束 `orders_user_idempotency_UQ (user_id, idempotency_key)`，**重复执行不报错、不改已有数据**；存量行全为 NULL（InnoDB 唯一索引允许多行 NULL 共存，不会冲突），不灌假数据；新装库无需执行 |
 | 已有库升级（无 `search_log` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-28-search-log.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`keyword, created_at` 联合索引写在建表语句内，无需额外 ALTER），**重复执行不报错、不改已有数据**；只存规范化关键词/结果数/时间不存个人信息，不灌假日志；新装库无需执行 |
 | 已有库升级（无 `book_preview_chapter` 表） | `mysql -u <用户> -p bookstore < sql/migration-2026-12-29-book-preview.sql`，`CREATE TABLE IF NOT EXISTS` 建表（`book_id` 外键 `ON DELETE CASCADE` + `book_preview_chapter_book_no_UQ` 唯一约束 + `book_id` 索引均在建表语句内一次建好，无需额外 ALTER），**重复执行不报错、不改已有数据、不灌演示正文**；新装库直接用 `sql/bookstore.sql` 无需执行 |
-| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 16 张表（含 `user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log` 与 `book_preview_chapter`，`orders` 收货快照三列与 `idempotency_key` 及唯一约束由实体映射生成），`db/h2/data.sql` 用 `MERGE INTO ... KEY(id)` 灌入与 `demo-seed.sql` 等价的演示库存、7 条 demo FAQ 与 48 条演示试读导读（`char_count` 用 `CHAR_LENGTH(...)` 与正文同步；**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据、不灌假搜索日志数据**）；实体映射与索引名在 H2/MySQL 均成立 |
+| 本地 H2 演示/测试 | `application-h2.yml` 用 Hibernate `ddl-auto: create-drop` 自动建 16 张表（含 `user_favorite`、`book_review`、`user_address`、`user_notification`、`search_log` 与 `book_preview_chapter`，`orders` 收货快照三列与 `idempotency_key` 及唯一约束由实体映射生成），`db/h2/data.sql` 用 `MERGE INTO ... KEY(id)` 灌入与 `demo-seed.sql` 等价的演示库存、8 条 demo FAQ 与 48 条演示试读导读（`char_count` 用 `CHAR_LENGTH(...)` 与正文同步；**不灌假审计数据、不灌假限流数据、不灌假收藏数据、不灌假评价数据、不灌假地址数据、不灌假通知数据、不灌假搜索日志数据**）；实体映射与索引名在 H2/MySQL 均成立 |
 
 购物车表结构（`cart_item`）：`id varchar(40) PK`、`cart_token varchar(100) NOT NULL`、`book_id varchar(40) NOT NULL`、`quantity int NOT NULL`、`created_at datetime NOT NULL`、`updated_at datetime NOT NULL`，唯一约束 `(cart_token, book_id)` + `cart_token` 索引；`book_id` 为软引用（无外键），后台删除图书不阻塞，读取购物车时过滤失效行、清理残留并给出 `warnings` 人话提示。
 
@@ -749,6 +749,11 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 - **本地知识库模式文案**（默认无 `BOOKSTORE_AI_API_KEY`）：在原有「相关图书 / 常见问题」之后追加「相关试读章节：」段，每行形如 `- 《书名》第 N 章「章节标题」可免费试读前10%，到该书详情页点击「试读」即可阅读。`——**只引用书名、公开章名与固定 10% 提示，不把 snippet 拼进回答正文**，从而既不会泄露截断边界附近的语境，也不含 `未调用大模型/大模型/兜底/retrieval-fallback/null/API/Key/RAG/rag` 任何禁用词，结尾仍严格以 `以上来自本店书目与常见问题，价格和库存以图书页面为准。` 收束。
 - **配置 Key 的模型模式**：发给模型的 grounding JSON 新增 `"previews"`（其内同样只有截断后的 `title` 与不超限的 `snippet`），`SYSTEM_PROMPT` 增加规则：`previews` 仅含全书试读内容前 10% 的公开部分，可提示读者「可免费试读前10%」，但严禁推测、复述或编造未解锁的后续试读内容。
 - **前端 `ChatWidget.vue`**：回答下方新增「相关试读章节（可免费试读前10%）」卡片组（冷青蓝描边与标签、书名、第 N 章标题、安全 `snippet`），点击跳 `/books/{bookId}` 并收起聊天窗；头部副标题与底部状态标签在知识库模式下显示「知识库模式 · 只查本店书目、FAQ 与试读」，价格显示为京东红文字。
+
+### 5. 自然语言问法理解与试读 FAQ（不加依赖、不改接口）
+- **支持自然语言整句提问**：如「三体可以试读吗」可同时命中《三体》书目、公开试读章节与试读 FAQ，「请问怎么退货」可命中退换 FAQ，「三体能试看吗」在无 Key 知识库模式下给出真实书目与「可免费试读前10%」试读引导；无意义查询仍返回零结果与原有人话提示。`KbSearchResponse` 结构、`/api/kb/search` 与 `/api/ai/chat` 路径/参数均不变，`AiChatService` 无 Key 不外呼口径不变（复用既有试读引导与 FAQ 原文引用）。
+- **确定性派生词规则（`KnowledgeSearchService.deriveTerms`）**：先保留 `splitTerms` 原始切词（分隔符补 `？?！!` 与全角空格），再对每个原始词按最长优先多轮（上限 8 轮）剥离疑问套话（请问/可以/有没有/能/吗/的书/多少钱/怎么 等固定表）；剥离串长度 ≥2 时加入派生，并继续按固定意图词（试读/试看/预览/退货/换货/运费/发货/库存/价格/推荐/订单/注册/登录/密码）切出意图词本身与前后长度 ≥2 的片段。同义词只补一组：原句含「试看/预览/免费看」时补「试读」（「邮费」不另补，FAQ 关键词已含且双向子串匹配可命中）。单字派生词一律不加，去重且顺序稳定；总词数上限 12，超限只截断派生部分、原始词一个不删，书名含「能/吗」等字时原始词仍保底参与检索，打分仍按原 `score` 口径。
+- **试读 FAQ 种子 `demo-faq-08`**：问题「可以试读吗？怎么试读？」，关键词 `试读,试看,预览,免费看,前10%`，`sort_order=8`、`enabled=true`，如实说明详情页「试读」/「目录与试读」入口、全书试读章节总字数前 10% 免费上限、上限外目录可见正文购买后解锁、未维护试读时详情页如实提示；MySQL `demo-seed.sql` 与 H2 `data.sql` 同步，demo FAQ 总数为 **8 条**。
 
 ## 旧视觉设计档案（「墨石冷灰编辑风」，已被下方电商风准则替代）
 

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
@@ -37,6 +38,33 @@ public class KnowledgeSearchService {
     private static final int SNIPPET_LENGTH = 80;
     private static final int PREVIEW_CANDIDATE_BOOK_LIMIT = 30;
     private static final String PREVIEW_SOURCE = "preview";
+    /** 检索词总数上限：原始切词始终全量保留，仅对派生词截断，防止长句触发过多 LIKE 预筛。 */
+    static final int MAX_TOTAL_TERMS = 12;
+    /** 套话剥离最大轮次：每轮移除只会缩短字符串，配合轮次上限双重防死循环。 */
+    private static final int MAX_STRIP_ROUNDS = 8;
+
+    /** 疑问/寒暄套话表：按长度降序稳定排序（最长优先），不做泛化联想。 */
+    private static final List<String> QUESTION_FILLER_PHRASES = Stream.of(
+                    "请问一下", "麻烦问一下", "我想问一下", "我想问", "请问",
+                    "帮我找一下", "帮我找", "帮我看看", "我想看", "我想找", "有没有",
+                    "可以", "能不能", "能", "吗", "呢", "呀", "啊", "的书",
+                    "多少钱", "怎么", "如何", "什么")
+            .sorted(Comparator.comparingInt(String::length).reversed())
+            .toList();
+
+    /** 意图切分词表：剥离套话后若含这些词，把意图词与前后长度 >=2 的片段分别作为派生词。 */
+    private static final List<String> INTENT_WORDS = List.of(
+            "试读", "试看", "预览", "退货", "换货", "运费", "发货", "库存",
+            "价格", "推荐", "订单", "注册", "登录", "密码");
+
+    /**
+     * 试读意图同义词：原句含「试看 / 预览 / 免费看」时补一个「试读」派生词。
+     * 「邮费」不另补「运费」：FAQ-02 关键词已含「邮费」，且 KnowledgeBase 为双向子串匹配，原词即可命中。
+     */
+    private static final List<String> PREVIEW_SYNONYM_TRIGGERS = List.of("试看", "预览", "免费看");
+    private static final String PREVIEW_SYNONYM_TARGET = "试读";
+    /** 试读意图词：检索时只作意图信号降权计分，专有词（书名/章名/正文词）主导排序。 */
+    private static final Set<String> PREVIEW_INTENT_TERMS = Set.of("试读", "试看", "预览", "免费看");
 
     private final BookRepository bookRepository;
     private final KnowledgeBase knowledgeBase;
@@ -59,7 +87,7 @@ public class KnowledgeSearchService {
     public KbSearchResponse search(String query, int limit) {
         String normalized = normalizeQuery(query);
         int effectiveLimit = clampLimit(limit);
-        List<String> terms = splitTerms(normalized);
+        List<String> terms = deriveTerms(normalized);
         List<BookHit> books = searchBooks(terms, effectiveLimit);
         List<FaqHit> faqs = knowledgeBase.searchFaqs(terms, effectiveLimit);
         List<PreviewHit> previews = searchPreviews(terms, effectiveLimit);
@@ -164,6 +192,13 @@ public class KnowledgeSearchService {
             for (BookPreviewCalculator.ComputedChapter ch : preview.chapters()) {
                 int score = 0;
                 for (String term : terms) {
+                    if (PREVIEW_INTENT_TERMS.contains(term)) {
+                        // 「试读/试看/预览」是意图词而非内容区分词：只给 1 分保底召回，
+                        // 避免全店章节都因标题含「演示试读」刷屏、把指定书挤出前列。
+                        if (contains(ch.title(), term) || contains(ch.content(), term)) score += 1;
+                        continue;
+                    }
+                    if (contains(book.getName(), term)) score += 6;
                     if (contains(ch.title(), term)) score += 4;
                     // ch.content() 已经是 10% 上限内的安全正文（锁定章为 ""），绝不读原始未截断正文。
                     if (contains(ch.content(), term)) score += 2;
@@ -175,7 +210,11 @@ public class KnowledgeSearchService {
                 }
             }
         }
+        // 已有专有词命中（score>1）时，丢弃仅靠试读意图词保底召回的无关章节；
+        // 纯意图查询（「可以试读吗」）全部为保底分，则原样保留作试读入口推荐。
+        boolean hasSpecificHit = hits.stream().anyMatch(h -> h.score() > 1);
         return hits.stream()
+                .filter(h -> !hasSpecificHit || h.score() > 1)
                 .sorted(Comparator.comparingInt(PreviewHit::score).reversed()
                         .thenComparing(PreviewHit::bookId)
                         .thenComparingInt(PreviewHit::chapterNo))
@@ -248,7 +287,7 @@ public class KnowledgeSearchService {
 
     static List<String> splitTerms(String query) {
         List<String> terms = new ArrayList<>();
-        for (String part : query.split("[\\s,，。;；:：、/\\\\|]+")) {
+        for (String part : query.split("[\\s　,，。;；:：、/\\\\|？?！!]+")) {
             String term = part.trim();
             if (!term.isEmpty() && !terms.contains(term)) {
                 terms.add(term);
@@ -256,6 +295,92 @@ public class KnowledgeSearchService {
         }
         if (terms.isEmpty()) terms.add(query);
         return terms;
+    }
+
+    /**
+     * 原始切词在前（全量保留、不删不改），后接去重后的派生词（长度一律 >=2，总数封顶 MAX_TOTAL_TERMS）。
+     * 打分仍沿用原 scoreBook / searchFaqs / searchPreviews 口径：原始词与派生词同为一路召回，
+     * 单字派生词（如「书」「看」）一律不加，避免泛词刷屏把无关书顶到前面。
+     */
+    static List<String> deriveTerms(String query) {
+        List<String> rawTerms = splitTerms(query);
+        List<String> derived = new ArrayList<>();
+        Set<String> derivedSeen = new LinkedHashSet<>();
+
+        for (String raw : rawTerms) {
+            String core = stripFillers(raw);
+            if (core.length() < 2) {
+                continue;
+            }
+            addDerived(derived, derivedSeen, core);
+            appendIntentPieces(core, derived, derivedSeen);
+        }
+        for (String trigger : PREVIEW_SYNONYM_TRIGGERS) {
+            if (query.contains(trigger)) {
+                addDerived(derived, derivedSeen, PREVIEW_SYNONYM_TARGET);
+                break;
+            }
+        }
+
+        List<String> terms = new ArrayList<>(rawTerms);
+        for (String term : derived) {
+            if (terms.size() >= MAX_TOTAL_TERMS) {
+                break;
+            }
+            if (!terms.contains(term)) {
+                terms.add(term);
+            }
+        }
+        return terms;
+    }
+
+    private static String stripFillers(String term) {
+        String current = term;
+        for (int round = 0; round < MAX_STRIP_ROUNDS; round++) {
+            String next = current;
+            for (String phrase : QUESTION_FILLER_PHRASES) {
+                if (next.contains(phrase)) {
+                    next = next.replace(phrase, "");
+                }
+            }
+            if (next.equals(current)) {
+                break;
+            }
+            current = next;
+            if (current.isEmpty()) {
+                break;
+            }
+        }
+        return current;
+    }
+
+    private static void appendIntentPieces(String core, List<String> derived, Set<String> derivedSeen) {
+        int cursor = 0;
+        while (cursor < core.length()) {
+            int nextIndex = -1;
+            String matched = null;
+            for (String intent : INTENT_WORDS) {
+                int idx = core.indexOf(intent, cursor);
+                if (idx >= 0 && (nextIndex < 0 || idx < nextIndex)) {
+                    nextIndex = idx;
+                    matched = intent;
+                }
+            }
+            if (matched == null) {
+                addDerived(derived, derivedSeen, core.substring(cursor));
+                return;
+            }
+            addDerived(derived, derivedSeen, core.substring(cursor, nextIndex));
+            addDerived(derived, derivedSeen, matched);
+            cursor = nextIndex + matched.length();
+        }
+    }
+
+    private static void addDerived(List<String> derived, Set<String> derivedSeen, String candidate) {
+        if (candidate != null && candidate.length() >= 2 && !candidate.isBlank()
+                && derivedSeen.add(candidate)) {
+            derived.add(candidate);
+        }
     }
 
     private String escapeLike(String value) {

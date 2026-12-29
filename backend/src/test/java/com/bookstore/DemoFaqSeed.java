@@ -5,8 +5,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Test-only mirror of the 7 demo FAQs in db/h2/data.sql and sql/demo-seed.sql,
- * copied verbatim from the legacy KnowledgeBase for regression assertions.
+ * Test-only mirror of the 8 demo FAQs in db/h2/data.sql and sql/demo-seed.sql:
+ * 01..07 copied verbatim from the legacy KnowledgeBase, 08 added for book preview.
  * Explicitly demo data; never used by production code.
  */
 final class DemoFaqSeed {
@@ -37,7 +37,10 @@ final class DemoFaqSeed {
                         "价格,库存,有货,缺货,多少钱", 6, t),
                 row("demo-faq-07", "能推荐几本书吗？",
                         "可以告诉 AI 助手你喜欢的作者、题材或书名关键词，它会先在本店书目里检索再推荐；只会推荐书目里真实存在的书，不会编造书名和价格。",
-                        "推荐,荐书,好看,书单", 7, t)
+                        "推荐,荐书,好看,书单", 7, t),
+                row("demo-faq-08", "可以试读吗？怎么试读？",
+                        "进入图书详情页点「试读」/「目录与试读」，可免费试读全书试读章节总字数的前 10%，上限外章节目录可见、正文购买后解锁；没有维护试读章节的书详情页会如实显示暂无试读。",
+                        "试读,试看,预览,免费看,前10%", 8, t)
         );
     }
 

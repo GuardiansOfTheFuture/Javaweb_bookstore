@@ -226,12 +226,105 @@ class KnowledgePreviewIntegrationTest {
         assertEquals(previewRepository.count(), data.path("previewChapterCount").asLong());
         assertEquals(previewRepository.countDistinctBookIds(), data.path("previewCoveredBookCount").asLong());
         assertTrue(data.path("categoryCount").asLong() >= 4);
-        assertTrue(data.path("faqCount").asLong() >= 7);
+        assertTrue(data.path("faqCount").asLong() >= 8);
         assertTrue(data.path("previewChapterCount").asLong() >= 48 + 3);
         assertTrue(data.path("previewCoveredBookCount").asLong() >= 13);
         assertEquals(30, data.path("zeroResultWindowDays").asInt());
         assertTrue(data.path("zeroResultKeywordCount").asLong() >= 0);
         assertTrue(data.path("zeroResultKeywords").isArray());
         assertTrue(beforeBookId.length() > 0);
+    }
+
+    @Test
+    void naturalLanguagePreviewAndRefundQueriesHitKbAndAiWithoutLeaking() throws Exception {
+        String leakyBookId = seedBookWithLeakyTrap();
+
+        // 1) 「三体可以试读吗」同时命中书目含三体、previews 非空、faqs 含试读 FAQ。
+        MvcResult sanTiRes = mvc.perform(get("/api/kb/search")
+                        .param("q", "三体可以试读吗").param("limit", "5"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode sanTi = data(sanTiRes);
+        boolean hasSanTiBook = false;
+        for (JsonNode b : sanTi.path("books")) {
+            if (b.path("name").asText().contains("三体")) hasSanTiBook = true;
+        }
+        assertTrue(hasSanTiBook, "应命中《三体》书目：" + sanTi.path("books"));
+        assertTrue(sanTi.path("previews").size() > 0, "previews 应非空");
+        assertTrue(sanTi.path("previews").get(0).path("bookName").asText().contains("三体"),
+                "试读首条应是指定书《三体》，不被通用意图词刷屏：" + sanTi.path("previews"));
+        for (JsonNode p : sanTi.path("previews")) {
+            assertTrue(p.path("bookName").asText().contains("三体"),
+                    "已有专有词命中时不应混入仅靠意图词召回的无关书试读：" + p);
+        }
+        assertTrue(hasPreviewFaq(sanTi.path("faqs")), "faqs 应含试读 FAQ");
+        assertFalse(sanTiRes.getResponse().getContentAsString().contains(LOCKED_SECRET));
+
+        // 2) 「可以试读吗」命中试读 FAQ 且不是零结果提示。
+        JsonNode canPreview = data(mvc.perform(get("/api/kb/search").param("q", "可以试读吗"))
+                .andExpect(status().isOk()).andReturn());
+        assertTrue(hasPreviewFaq(canPreview.path("faqs")));
+        assertFalse(canPreview.path("message").asText().contains("没有找到"));
+
+        // 3) AI 无 Key 模式：「三体能试看吗」给出真实书目与试读引导（可免费试读前10%），不泄露锁定暗号。
+        MvcResult aiRes = mvc.perform(post("/api/ai/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("message", "三体能试看吗"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("retrieval-fallback"))
+                .andReturn();
+        JsonNode ai = data(aiRes);
+        assertTrue(ai.path("answer").asText().contains("《三体》"));
+        assertTrue(ai.path("answer").asText().contains("缺货"), "三体真实库存为 0，应如实报缺货");
+        assertTrue(ai.path("answer").asText().contains("可免费试读前10%")
+                && ai.path("answer").asText().contains("试读"), "回答应含试读引导：" + ai.path("answer"));
+        assertTrue(ai.path("previews").size() > 0);
+        assertFalse(aiRes.getResponse().getContentAsString().contains(LOCKED_SECRET));
+
+        // 4) 「请问怎么退货」命中既有退换 FAQ，不编造固定退换期限。
+        JsonNode refund = data(mvc.perform(get("/api/kb/search").param("q", "请问怎么退货"))
+                .andExpect(status().isOk()).andReturn());
+        boolean foundReturnFaq = false;
+        for (JsonNode f : refund.path("faqs")) {
+            if (f.path("question").asText().contains("退货")
+                    && f.path("answer").asText().contains("暂未在知识库里维护固定的退换期限")) {
+                foundReturnFaq = true;
+            }
+        }
+        assertTrue(foundReturnFaq, "请问怎么退货应命中退换 FAQ");
+
+        // 5) 无意义查询仍零结果，人话提示逐字不变。
+        JsonNode nonsense = data(mvc.perform(get("/api/kb/search").param("q", "zzzz不存在的词qqqq"))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(0, nonsense.path("books").size());
+        assertEquals(0, nonsense.path("faqs").size());
+        assertEquals(0, nonsense.path("previews").size());
+        assertEquals("没有找到和「zzzz不存在的词qqqq」相关的内容，可以换个书名、作者或关键词再试试。",
+                nonsense.path("message").asText());
+
+        // 6) 「试读」意图查询的 snippet 只来自上限内正文/公开标题：青铜罗盘锁定章标题命中时 snippet 仍为空。
+        JsonNode intentPreviews = data(mvc.perform(get("/api/kb/search")
+                        .param("q", "青铜罗盘可以试看吗").param("limit", "20"))
+                .andExpect(status().isOk()).andReturn()).path("previews");
+        assertTrue(intentPreviews.size() > 0);
+        boolean foundLockedTitle = false;
+        for (JsonNode p : intentPreviews) {
+            assertFalse(p.path("snippet").asText().contains(LOCKED_SECRET), "试读意图查询不得泄露上限外正文");
+            if (p.path("bookId").asText().equals(leakyBookId)
+                    && p.path("chapterTitle").asText().contains("青铜罗盘")) {
+                foundLockedTitle = true;
+                assertEquals("", p.path("snippet").asText());
+            }
+        }
+        assertTrue(foundLockedTitle, "应命中自建书的锁定章公开目录标题");
+    }
+
+    private boolean hasPreviewFaq(JsonNode faqs) {
+        for (JsonNode f : faqs) {
+            if ("可以试读吗？怎么试读？".equals(f.path("question").asText())) {
+                return true;
+            }
+        }
+        return false;
     }
 }
