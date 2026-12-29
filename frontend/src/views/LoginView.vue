@@ -95,11 +95,11 @@ function fillDemo() {
   box-shadow: 0 30px 60px -30px rgba(8, 47, 73, 0.55);
 }
 .login-glass-form {
-  border-radius: 24px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.72));
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 24px 48px -24px rgba(2, 6, 23, 0.5);
+  border-radius: 28px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.8), rgba(224, 242, 254, 0.58) 58%, rgba(255, 255, 255, 0.66));
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 1px 0 0 rgba(255,255,255,0.45), inset 0 -22px 36px -28px rgba(56,150,248,0.5), 0 28px 56px -24px rgba(2, 6, 23, 0.55);
 }
 </style>

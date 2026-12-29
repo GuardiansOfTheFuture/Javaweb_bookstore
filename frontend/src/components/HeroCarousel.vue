@@ -461,12 +461,12 @@ onBeforeUnmount(() => {
   padding: 13px 15px;
   color: #F8FAFC;
   /* 玻璃文案卡浮于流动面之上（参考图）：磨砂透光+亮边，书封卡是另一层但不嵌套 */
-  border-radius: 24px;
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 18px 40px -18px rgba(2, 6, 23, 0.55);
+  border-radius: 28px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.06) 46%, rgba(186, 230, 253, 0.1));
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(22px) saturate(132%);
+  -webkit-backdrop-filter: blur(22px) saturate(132%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 1px 0 0 rgba(255, 255, 255, 0.22), inset 0 -18px 32px -24px rgba(125, 211, 252, 0.55), 0 24px 48px -20px rgba(2, 6, 23, 0.62);
 }
 .hero-visual {
   display: flex;
@@ -563,9 +563,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
   font-size: 12px;
   line-height: 1.2;
   font-weight: 500;
@@ -596,8 +596,11 @@ onBeforeUnmount(() => {
   color: #F8FAFC;
   max-width: 112px;
   padding: 0 10px;
-  background: rgba(15, 23, 42, 0.32);
-  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(15, 23, 42, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4);
 }
 .hero-btn-secondary:hover {
   --glass-bg: var(--glass-bg-strong);
