@@ -638,6 +638,8 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 **请求追踪口径**：每个请求带唯一 `requestId`——响应头 `X-Request-Id` 与响应体 `ApiResponse.requestId` 同值（静态资源与 API 都带），服务端日志每行带 `[requestId=...]`（`application.yml` 日志 pattern 带 MDC `requestId`，无请求上下文时显示 `-`）。调用方传入的 `X-Request-Id` 仅在合法时沿用（长度 1–64、字符集 `[A-Za-z0-9._-]`，便于串联链路）；超长或含空格/换行等特殊字符一律重新生成 UUID，防日志注入。用户报障时提供 `requestId` 即可在服务端日志定位同一请求。
 
+**接口错误口径**：所有 `/api/**` 错误统一返回 `ApiResponse` 结构（`code` 与 HTTP 状态一致、`message` 人话、`requestId` 可对日志），不回显堆栈/SQL/内部类名。400 参数或校验不通过、401 未登录或登录失效、403 无权限、404 接口或资源不存在、405 请求方法不允许（响应带 `Allow` 头列出支持的方法）、406 请求的响应格式不支持、409 数据冲突或状态不允许、413 上传文件超限（单文件上限 5MB）、415 请求内容格式不支持、429 触发限流、500 服务端异常（仅真正的服务器故障才返回 500，客户端请求写错不会误报 500）。
+
 防超卖策略：`OrderService` 对 `stock != null` 的书执行原子条件更新 `UPDATE book SET stock = stock - qty WHERE id = ? AND stock >= qty`（单条 SQL 依赖数据库行锁串行化，未使用悲观锁），返回 0 行即抛「《书名》库存不足」并使整单事务回滚；`stock = null` 不拦截、不扣减。
 
 **订单状态机契约**：`orders.status varchar(20)` 为状态准绳，枚举 `OrderStatus`（`domain/OrderStatus.java`，含中文 `label` 与旧布尔映射）对应四态；旧布尔列 `state` 保留并强制同步——`SHIPPED` / `COMPLETED` 时 `state=true`，`PENDING` / `CANCELLED` 时 `state=false`。下单写入 `status=PENDING, state=false` 与既有原子扣库存逻辑不变；旧行若 `status` 尚未回填，实体读取 `resolvedStatus()` 也会按 `state` 兜底推导（`true→SHIPPED`、其余→`PENDING`）。`OrderDto` 新增 `status`、`statusLabel`（待发货/已发货/已完成/已取消）与 `shippedAt`/`completedAt`/`cancelledAt`，保留 `state`，`stateLabel` 与真实 `status` 一致。
