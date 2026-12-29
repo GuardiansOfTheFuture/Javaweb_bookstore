@@ -636,6 +636,8 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 **HTTP 缓存与压缩口径**：Vite 哈希产物 `/assets/**` 返回 `Cache-Control: public, max-age=31536000, immutable`（内容变文件名必变，可长存）；`index.html`、SPA 路由、`theme-init.js`、`favicon.svg` 等无哈希文件返回 `no-cache`（每次回源校验，部署新版立刻生效）；`/api/**` 不由过滤器设缓存头、接口各自决定，封面 `GET /api/images/{filename}` 为 `max-age=1` 小时 + 强 ETag（字节 SHA-256），过期带 `If-None-Match` 校验未变返回 304 不传图、同名覆盖封面即刷新。服务端 gzip 默认开启（文本类、≥1KB，`BOOKSTORE_COMPRESSION_ENABLED` 可关）。
 
+**请求追踪口径**：每个请求带唯一 `requestId`——响应头 `X-Request-Id` 与响应体 `ApiResponse.requestId` 同值（静态资源与 API 都带），服务端日志每行带 `[requestId=...]`（`application.yml` 日志 pattern 带 MDC `requestId`，无请求上下文时显示 `-`）。调用方传入的 `X-Request-Id` 仅在合法时沿用（长度 1–64、字符集 `[A-Za-z0-9._-]`，便于串联链路）；超长或含空格/换行等特殊字符一律重新生成 UUID，防日志注入。用户报障时提供 `requestId` 即可在服务端日志定位同一请求。
+
 防超卖策略：`OrderService` 对 `stock != null` 的书执行原子条件更新 `UPDATE book SET stock = stock - qty WHERE id = ? AND stock >= qty`（单条 SQL 依赖数据库行锁串行化，未使用悲观锁），返回 0 行即抛「《书名》库存不足」并使整单事务回滚；`stock = null` 不拦截、不扣减。
 
 **订单状态机契约**：`orders.status varchar(20)` 为状态准绳，枚举 `OrderStatus`（`domain/OrderStatus.java`，含中文 `label` 与旧布尔映射）对应四态；旧布尔列 `state` 保留并强制同步——`SHIPPED` / `COMPLETED` 时 `state=true`，`PENDING` / `CANCELLED` 时 `state=false`。下单写入 `status=PENDING, state=false` 与既有原子扣库存逻辑不变；旧行若 `status` 尚未回填，实体读取 `resolvedStatus()` 也会按 `state` 兜底推导（`true→SHIPPED`、其余→`PENDING`）。`OrderDto` 新增 `status`、`statusLabel`（待发货/已发货/已完成/已取消）与 `shippedAt`/`completedAt`/`cancelledAt`，保留 `state`，`stateLabel` 与真实 `status` 一致。

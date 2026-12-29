@@ -31,7 +31,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * 确认全站 HTTPS（或可信反向代理终止 TLS）后再开启。
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+// 排在 RequestIdFilter（HIGHEST_PRECEDENCE）之后、StaticCacheHeadersFilter（+10）之前
+@Order(Ordered.HIGHEST_PRECEDENCE + 5)
 public class SecurityHeadersFilter extends OncePerRequestFilter {
 
     static final String CONTENT_SECURITY_POLICY = String.join("; ",

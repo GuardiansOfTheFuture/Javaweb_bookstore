@@ -1,5 +1,11 @@
 # 生产默认 profile：MySQL 8。
 # 所有敏感信息只从环境变量读取，仓库内不得出现真实口令/API Key。
+logging:
+  pattern:
+    # 每行日志带请求追踪标识 requestId（RequestIdFilter 写入 MDC，与响应头
+    # X-Request-Id / 响应体 requestId 同值，用户报障报该值即可定位日志）；
+    # 无请求上下文（如启动期）时用 replace 把空值显示为 -，不留空洞
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [requestId=%replace(%X{requestId}){'^$','-'}] %logger{36} - %msg%n"
 spring:
   application:
     name: bookstore-backend

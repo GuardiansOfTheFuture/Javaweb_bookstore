@@ -3,6 +3,8 @@ export interface ApiEnvelope<T> {
   message: string
   data: T
   timestamp: string
+  /** 请求追踪标识，与响应头 X-Request-Id 同值；报障时提供此值可定位服务端日志 */
+  requestId?: string | null
 }
 
 export interface Category {
