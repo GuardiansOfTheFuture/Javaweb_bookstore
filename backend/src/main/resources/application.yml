@@ -13,11 +13,18 @@ spring:
       maximum-pool-size: ${BOOKSTORE_DB_POOL_SIZE:10}
       minimum-idle: 2
       connection-timeout: 30000
+      # 连接存活校验超时：须小于 connection-timeout，校验不过的连接直接淘汰
+      validation-timeout: ${BOOKSTORE_DB_VALIDATION_TIMEOUT:5000}
+      # 连接最长寿命：到期主动回收重建，避免长连接被中间件/防火墙悄悄掐断后才发现
+      max-lifetime: ${BOOKSTORE_DB_MAX_LIFETIME:1800000}
   jpa:
     # 生产库表结构完全由 sql/bookstore.sql 管理，应用不自动建表/改表
     hibernate:
       ddl-auto: none
     open-in-view: false
+  lifecycle:
+    # 优雅停机时等在途请求完成的最长等待，超时强停（与 server.shutdown=graceful 配套）
+    timeout-per-shutdown-phase: ${BOOKSTORE_SHUTDOWN_TIMEOUT:30s}
   web:
     resources:
       # 生产单端口部署：把 frontend/dist 拷到 classpath:/static 或指向前端构建目录
@@ -29,6 +36,15 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # 优雅停机：收到 SIGTERM 先停接新请求、等在途请求完成（上限见 spring.lifecycle），
+  # 不直接掐断下单等长请求；默认值贴近框架默认，env 可调
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: ${BOOKSTORE_TOMCAT_MAX_THREADS:200}
+    accept-count: ${BOOKSTORE_TOMCAT_ACCEPT_COUNT:100}
+    connection-timeout: ${BOOKSTORE_TOMCAT_CONNECTION_TIMEOUT:20s}
+    max-http-request-header-size: ${BOOKSTORE_TOMCAT_MAX_HEADER_SIZE:16KB}
   servlet:
     encoding:
       charset: UTF-8
@@ -53,6 +69,10 @@ bookstore:
     # HSTS 开关：默认关（演示/本地 HTTP 无条件发 HSTS 会锁死浏览器）；确认全站
     # HTTPS（或可信反向代理终止 TLS）后再设 BOOKSTORE_SECURITY_HSTS_ENABLED=true
     hsts-enabled: ${BOOKSTORE_SECURITY_HSTS_ENABLED:false}
+  health:
+    # 健康探针探库结果缓存秒数：公开接口防高频刷探活占满连接池，默认 2 秒；
+    # 钳制 0–60，0=不缓存每次真探（排障看实时状态），成功/失败都缓存
+    cache-seconds: ${BOOKSTORE_HEALTH_CACHE_SECONDS:2}
   auth:
     token-ttl-hours: ${BOOKSTORE_AUTH_TTL_HOURS:12}
     # 登录失败限流：同一用户名连续失败达到阈值后锁定一段时间，状态落库 login_attempt
