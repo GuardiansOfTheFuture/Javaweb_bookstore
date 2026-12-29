@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import BrandLogo from '@/components/BrandLogo.vue'
+import FlowGradient from '@/components/FlowGradient.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,14 +48,16 @@ function fillDemo() {
 </script>
 
 <template>
-  <div class="max-w-md mx-auto animate-in">
-    <div class="text-center mb-8">
+  <div class="login-flow max-w-md mx-auto animate-in">
+    <FlowGradient :variant="1" />
+    <div class="relative z-10 px-5 py-8 sm:px-7 sm:py-10">
+    <div class="text-center mb-7 text-white">
       <BrandLogo variant="glass" :size="60" class="mb-5" />
       <h1 class="text-xl font-semibold mt-1">登录纸间</h1>
-      <p class="text-sm text-muted mt-2">登录后即可提交订单、查看我的订单与明细</p>
+      <p class="text-sm text-white/75 mt-2">登录后即可提交订单、查看我的订单与明细</p>
     </div>
 
-    <form class="card-surface p-7 sm:p-8 space-y-5" @submit.prevent="submit">
+    <form class="login-glass-form p-7 sm:p-8 space-y-5" @submit.prevent="submit">
       <div>
         <label class="label-text" for="username">用户名</label>
         <input id="username" v-model="username" required class="input-field" placeholder="请输入用户名" autocomplete="username" />
@@ -76,8 +79,27 @@ function fillDemo() {
       </div>
     </form>
 
-    <p class="text-center text-[11px] text-muted mt-5">
+    <p class="text-center text-[11px] text-white/65 mt-5">
       演示数据均为 demo 假数据；口令以 PBKDF2 哈希存储，仅用于本地演示。
     </p>
+    </div>
   </div>
 </template>
+
+<style scoped>
+/* 登录页是流动渐变的第二处大胆面：大圆角流动底 + 玻璃表单卡 + 黑胶囊按钮 */
+.login-flow {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  box-shadow: 0 30px 60px -30px rgba(8, 47, 73, 0.55);
+}
+.login-glass-form {
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 24px 48px -24px rgba(2, 6, 23, 0.5);
+}
+</style>

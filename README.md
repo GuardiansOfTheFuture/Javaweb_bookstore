@@ -886,7 +886,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 > **2026-12-29 晚浩哥定版覆盖**：**不要红色配色**——全站去红，主色墨黑 `#151618`（价格大数字/主 CTA 胶囊/选中下划线）、强调钢蓝灰 `#3C5A6B`、试读冷青蓝 `#0E7C86`，错误提示深灰玻璃胶囊+文案不用红；令牌 `--brand/--brand-text/--brand-hover/--brand-soft/--on-brand`。**液态玻璃**（参考手机控制中心）：导航/搜索胶囊/购买区/试读抽屉/后台侧栏/聊天窗/toast 用大圆角磨砂透光+亮边内发光（`.liquid-glass/.liquid-capsule/.liquid-circle`），不套娃、backdrop 不支持回退实底。下方历史章节中的京东红规则已被本定版替代，仅作追溯。
 
-> **设计规范入口：仓库根目录 [DESIGN.md](DESIGN.md)**（2026-12-29 去 AI 味轮新增，仿 VoltAgent/awesome-design-md 结构：frontmatter token + 正文规范 + Do/Don't + Known Gaps；借 Apple 留白层级、Stripe/Linear 克制组件的数值逻辑，不照抄品牌资产）。改 UI 前先读 DESIGN.md：删分割线乱框留白拉大、砍杂乱小字红绿标签留核心大数字、侧边栏折叠分组卡片对齐；禁紫色渐变/超大标题/满屏圆角卡/英文眉题/胶囊泛滥。本节色值与 DESIGN.md token 同步维护。
+> **设计规范入口：仓库根目录 [DESIGN.md](DESIGN.md)**（2026-12-29 去 AI 味轮新增，仿 VoltAgent/awesome-design-md 结构：frontmatter token + 正文规范 + Do/Don't + Known Gaps；借 Apple 留白层级、Stripe/Linear 克制组件的数值逻辑，不照抄品牌资产）。改 UI 前先读 DESIGN.md：删分割线乱框留白拉大、砍杂乱小字红绿标签留核心大数字、侧边栏折叠分组卡片对齐；禁紫色渐变/超大标题/满屏圆角卡/英文眉题/胶囊泛滥。本节色值与 DESIGN.md token 同步维护。**流动纹理渐变（2026-12-30 参考图定版）**：冷蓝青+墨黑缓慢流动大面（`FlowGradient.vue`，CSS 动画渐变网格+SVG 颗粒噪点，reduced-motion 静止）只落首页轮播背景与登录页两处大胆面，玻璃卡浮其上、黑胶囊按钮；不用红不用紫，其余页面克制，例外边界见 DESIGN.md。
 
 本轮按淘宝 / 京东成熟电商范式重做前台视觉（保留液态玻璃首页轮播 `HeroCarousel` 与纸间双页 `BrandLogo`），Pinterest 参考调研**只借布局与信息层级原则、不照搬具体素材或促销字样**：
 

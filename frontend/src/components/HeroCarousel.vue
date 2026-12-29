@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { coverUrl, formatPrice } from '@/api/client'
 import type { Book, Category } from '@/api/types'
 import BookCover from './BookCover.vue'
+import FlowGradient from './FlowGradient.vue'
 
 type HeroSlide =
   | { key: string; kind: 'book'; book: Book }
@@ -210,8 +211,9 @@ onBeforeUnmount(() => {
             :aria-hidden="index !== activeIndex"
             @click="onSlideClick(slide, $event)"
           >
-            <!-- 全幅封面氛围底：同图 object-cover 放大模糊铺满，失败时保留冷灰蓝渐变，绝无空白 -->
+            <!-- 流动渐变大面（浩哥参考图定版）：冷蓝青墨黑缓慢流动+颗粒，封面同图模糊以低透明度融进去保书的身份 -->
             <div class="hero-bg pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+              <FlowGradient :variant="index" />
               <img
                 v-if="hasBackground(slide)"
                 :src="backgroundUrl(slide)"
@@ -391,7 +393,7 @@ onBeforeUnmount(() => {
 /* 容器：高度收紧消灭虚空带，圆角 16 与商品网格对齐 */
 .hero-section {
   height: 380px;
-  border-radius: 16px;
+  border-radius: 28px;
   background: #141A22;
 }
 .hero-section:focus-visible {
@@ -418,7 +420,9 @@ onBeforeUnmount(() => {
   height: calc(100% + 96px);
   max-width: none;
   object-fit: cover;
-  filter: blur(24px) saturate(0.85) brightness(0.6);
+  opacity: 0.2;
+  mix-blend-mode: luminosity;
+  filter: blur(24px) saturate(0.7) brightness(0.75);
   transform: scale(1.12);
   transform-origin: 72% 50%;
 }
@@ -433,9 +437,8 @@ onBeforeUnmount(() => {
 /* 冷灰蓝渐变罩：左深右浅保可读，底部轻压暗承托指示点，叠一点 slate 冷调不暖 */
 .hero-overlay {
   background:
-    linear-gradient(180deg, rgba(15, 23, 42, 0) 70%, rgba(15, 23, 42, 0.42) 100%),
-    linear-gradient(90deg, rgba(15, 23, 42, 0.7) 0%, rgba(15, 23, 42, 0.32) 45%, rgba(15, 23, 42, 0.08) 100%);
-  background-color: rgba(30, 41, 59, 0.16);
+    linear-gradient(180deg, rgba(15, 23, 42, 0) 70%, rgba(15, 23, 42, 0.3) 100%),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.14) 45%, rgba(15, 23, 42, 0) 100%);
 }
 
 /* 主体布局（移动端：文案卡在上、缩小书封玻璃卡在下，箭头居中落在两者之间留白带，互不遮字） */
@@ -450,12 +453,20 @@ onBeforeUnmount(() => {
   padding: 12px 0 58px;
 }
 .hero-copy-card {
+  align-self: center;
+  height: fit-content;
   width: calc(100% - 32px);
   max-width: 480px;
   margin: 0 16px;
   padding: 13px 15px;
   color: #F8FAFC;
-  /* 玻璃只留书封一层；文案直接压氛围底，靠 overlay 左侧压暗保对比 */
+  /* 玻璃文案卡浮于流动面之上（参考图）：磨砂透光+亮边，书封卡是另一层但不嵌套 */
+  border-radius: 24px;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 18px 40px -18px rgba(2, 6, 23, 0.55);
 }
 .hero-visual {
   display: flex;
@@ -775,7 +786,7 @@ onBeforeUnmount(() => {
     width: auto;
     max-width: 520px;
     margin: 0 0 0 clamp(96px, 8vw, 128px);
-    padding: clamp(22px, 2.4vw, 30px) clamp(22px, 2.6vw, 32px);
+    padding: clamp(20px, 2vw, 24px) clamp(22px, 2.6vw, 32px);
   }
   .hero-visual {
     flex: 0 0 auto;
