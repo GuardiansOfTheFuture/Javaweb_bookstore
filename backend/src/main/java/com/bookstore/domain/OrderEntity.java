@@ -71,7 +71,7 @@ public class OrderEntity {
     @Column(name = "buyer_remark", length = 200)
     private String buyerRemark;
 
-    /** 本单使用的用户优惠券 id（可空）；取消订单时只回退仍绑定本单的那张券，防重复回退。 */
+    /** 本单使用的优惠券模板 id（可空，CouponService.applyToOrder 写入）；具体核销的用户券经 user_coupon.order_id 绑定，取消时只回退仍绑定本单的那张。 */
     @Column(name = "coupon_id", length = 40)
     private String couponId;
 

@@ -213,7 +213,7 @@ public class OrderService {
         }
         Optional<OrderEntity> existing = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
         if (existing.isPresent()) {
-            return replayExisting(userId, existing.get().getId(), cartToken, snapshot);
+            return replayExisting(userId, existing.get().getId(), cartToken, snapshot, normalizedCouponId);
         }
         try {
             return runNewOrderInTx(userId, cartToken, snapshot, key, remark, normalizedCouponId);
@@ -221,7 +221,7 @@ public class OrderService {
             Optional<OrderEntity> winner = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
             if (winner.isPresent()) {
                 log.info("下单幂等键并发命中唯一约束，返回已存在订单：userId={}, orderId={}", userId, winner.get().getId());
-                return replayExisting(userId, winner.get().getId(), cartToken, snapshot);
+                return replayExisting(userId, winner.get().getId(), cartToken, snapshot, normalizedCouponId);
             }
             throw BusinessException.conflict("相同幂等键的请求正在处理中，请稍后重试");
         }
@@ -247,9 +247,12 @@ public class OrderService {
      * - 收货快照不一致 → 409；
      * - 当前购物车非空且商品数量映射与首单订单项不一致 → 409（首单成功已清空购物车，重放时购物车为空属正常重放，不算异体；
      *   即便重放者重新加购了完全相同商品，也只返回首单、绝不清空购物车或二次扣库存）；
-     * - 其余情况直接返回首单只读 DTO，无任何写副作用。
+     * - 优惠券不一致 → 409（首单未用券而本次带券、首单用了券而本次未带/换了另一张券；
+     *   校验细节见 CouponService.verifyIdempotentReplayCoupon，含取消回退后模板比对）；
+     * - 其余情况直接返回首单只读 DTO，无任何写副作用，绝不二次核销优惠券。
      */
-    private OrderDto replayExisting(String userId, String orderId, String cartToken, ShippingSnapshot snapshot) {
+    private OrderDto replayExisting(String userId, String orderId, String cartToken, ShippingSnapshot snapshot,
+                                    String couponId) {
         return inTx(() -> {
             OrderEntity existing = orderRepository.findById(orderId)
                     .orElseThrow(() -> BusinessException.notFound("订单不存在"));
@@ -261,6 +264,13 @@ public class OrderService {
                     || !Objects.equals(existing.getShippingAddress(), shippingAddress)) {
                 throw BusinessException.conflict(
                         "该幂等键已用于另一笔下单请求（收货信息与首次不一致），请查看原订单或使用新幂等键重新下单");
+            }
+            if (couponService != null) {
+                couponService.verifyIdempotentReplayCoupon(userId, couponId, existing);
+            } else if ((existing.getCouponId() == null) != (couponId == null)) {
+                // 纯单测无 CouponService 时至少守住「用券与否」一致性，精确比对由 Spring 注入后执行
+                throw BusinessException.conflict(
+                        "该幂等键已用于另一笔下单请求（优惠券与首次不一致），请查看原订单或使用新幂等键重新下单");
             }
             List<OrderItemEntity> items = orderItemRepository.findByOrderIdOrderById(orderId);
             Map<String, Integer> currentCart = cartToken == null ? Map.of() : cartService.snapshot(cartToken);

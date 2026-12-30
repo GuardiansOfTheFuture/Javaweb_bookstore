@@ -24,6 +24,9 @@ public interface UserCouponRepository extends JpaRepository<UserCouponEntity, St
 
     Optional<UserCouponEntity> findFirstByCouponIdAndOrderIdAndStatus(String couponId, String orderId, String status);
 
+    /** 按绑定订单查用户券（下单幂等重放时核对首单实际核销的是哪一张券）。 */
+    Optional<UserCouponEntity> findFirstByOrderId(String orderId);
+
     @Modifying
     @Query("update UserCouponEntity uc set uc.status = 'USED', uc.usedAt = :now, uc.orderId = :orderId "
             + "where uc.id = :id and uc.userId = :userId and uc.status = 'UNUSED' and uc.expiresAt > :now")

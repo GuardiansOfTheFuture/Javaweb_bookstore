@@ -262,6 +262,43 @@ public class CouponService {
         return discount;
     }
 
+    /**
+     * 下单幂等重放的优惠券一致性校验（在 OrderService 重放事务内调用，只读无副作用）：
+     * 请求 couponId 是用户券 id、order.couponId 存的是模板 id，两者不可直接比对。
+     * 首单未用券而本次带券、或首单用了券而本次未带券，都是异体请求抛 409；
+     * 两边都带券时以 user_coupon 中绑定本单的那张券 id 精确比对；
+     * 首单已取消、券已回退解绑时绑定行不存在，退化为模板比对（本次券须属于本人且模板一致才放行，
+     * 放行也只返回首单、绝不二次核销）。不一致统一 409 人话，提示换新幂等键。
+     */
+    @Transactional(readOnly = true)
+    public void verifyIdempotentReplayCoupon(String userId, String requestedUserCouponId, OrderEntity order) {
+        boolean orderUsedCoupon = order.getCouponId() != null && !order.getCouponId().isBlank();
+        if (!orderUsedCoupon && requestedUserCouponId == null) {
+            return;
+        }
+        if (orderUsedCoupon != (requestedUserCouponId != null)) {
+            throw replayCouponConflict();
+        }
+        Optional<UserCouponEntity> bound = userCouponRepository.findFirstByOrderId(order.getId());
+        if (bound.isPresent()) {
+            if (!bound.get().getId().equals(requestedUserCouponId)) {
+                throw replayCouponConflict();
+            }
+            return;
+        }
+        // 绑定行不存在：首单已取消回退（或历史数据），按模板比对
+        UserCouponEntity requested = userCouponRepository.findByIdAndUserId(requestedUserCouponId, userId)
+                .orElseThrow(CouponService::replayCouponConflict);
+        if (!order.getCouponId().equals(requested.getCouponId())) {
+            throw replayCouponConflict();
+        }
+    }
+
+    private static BusinessException replayCouponConflict() {
+        return BusinessException.conflict(
+                "该幂等键已用于另一笔下单请求（优惠券与首次不一致），请查看原订单或使用新幂等键重新下单");
+    }
+
     /** 取消订单回退优惠券：仅回退仍 USED 且绑定该订单的那张券；已过期则直接置 EXPIRED。 */
     @Transactional
     public void restoreForCancelledOrder(String couponId, String orderId) {

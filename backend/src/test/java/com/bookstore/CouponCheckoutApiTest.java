@@ -221,4 +221,99 @@ class CouponCheckoutApiTest {
         }
         assertTrue(restored, "取消订单应回退优惠券");
     }
+
+    private String createAndClaimCoupon(String admin, String userAuth, String name) throws Exception {
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0);
+        MvcResult created = mvc.perform(post("/api/admin/coupons")
+                        .header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of(
+                                "name", name, "description", "幂等重放测试",
+                                "type", "FIXED", "thresholdAmount", 50, "value", 10,
+                                "totalCount", 5, "perUserLimit", 5,
+                                "validFrom", now.minusHours(1).toString(),
+                                "validUntil", now.plusDays(1).toString()))))
+                .andExpect(status().isOk()).andReturn();
+        String couponId = data(created).path("id").asText();
+        createdCouponIds.add(couponId);
+        MvcResult claimed = mvc.perform(post("/api/coupons/" + couponId + "/claim")
+                        .header("Authorization", userAuth))
+                .andExpect(status().isOk()).andReturn();
+        return data(claimed).path("id").asText();
+    }
+
+    private MvcResult placeOrder(String userAuth, String cartToken, String idempotencyKey, String userCouponId)
+            throws Exception {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("cartToken", cartToken);
+        if (userCouponId != null) payload.put("couponId", userCouponId);
+        return mvc.perform(post("/api/orders")
+                        .header("Authorization", userAuth).header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON).content(body(payload)))
+                .andReturn();
+    }
+
+    private String message(MvcResult result) throws Exception {
+        return mapper.readTree(result.getResponse().getContentAsString()).path("message").asText();
+    }
+
+    @Test
+    void idempotentReplayRequiresSameCouponAndNeverDoubleRedeems() throws Exception {
+        BookEntity book = createBook();
+        String admin = adminLogin();
+        String user = registerUser();
+        String couponA = createAndClaimCoupon(admin, user, "幂等券A");
+        String couponB = createAndClaimCoupon(admin, user, "幂等券B");
+        String key = UUID.randomUUID().toString();
+
+        MvcResult placed = placeOrder(user, addCart(book.getId(), 1), key, couponA);
+        assertEquals(200, placed.getResponse().getStatus());
+        String orderId = data(placed).path("id").asText();
+        assertEquals(50.0, data(placed).path("price").asDouble(), 0.0001);
+
+        // 同键同券重放：返回同一订单，券只核销一次
+        MvcResult replay = placeOrder(user, addCart(book.getId(), 1), key, couponA);
+        // 注：重放时新购物车含相同商品属正常重放口径，返回首单且不清车
+        assertEquals(200, replay.getResponse().getStatus(), message(replay));
+        assertEquals(orderId, data(replay).path("id").asText());
+        assertEquals("USED", userCouponRepository.findById(couponA).orElseThrow().getStatus());
+        assertEquals(orderId, userCouponRepository.findById(couponA).orElseThrow().getOrderId());
+
+        // 同键换券 / 不带券：409 异体，另一张券不被核销
+        MvcResult swapped = placeOrder(user, null, key, couponB);
+        assertEquals(409, swapped.getResponse().getStatus());
+        assertTrue(message(swapped).contains("优惠券与首次不一致"), message(swapped));
+        assertEquals("UNUSED", userCouponRepository.findById(couponB).orElseThrow().getStatus());
+        MvcResult dropped = placeOrder(user, null, key, null);
+        assertEquals(409, dropped.getResponse().getStatus());
+        assertTrue(message(dropped).contains("优惠券"), message(dropped));
+
+        // 取消后券回退解绑：同键同券重放返回已取消首单，券保持 UNUSED 不二次核销
+        mvc.perform(post("/api/orders/" + orderId + "/cancel").header("Authorization", user))
+                .andExpect(status().isOk());
+        assertEquals("UNUSED", userCouponRepository.findById(couponA).orElseThrow().getStatus());
+        MvcResult afterCancel = placeOrder(user, null, key, couponA);
+        assertEquals(200, afterCancel.getResponse().getStatus(), message(afterCancel));
+        assertEquals(orderId, data(afterCancel).path("id").asText());
+        assertEquals("CANCELLED", data(afterCancel).path("status").asText());
+        assertEquals("UNUSED", userCouponRepository.findById(couponA).orElseThrow().getStatus());
+    }
+
+    @Test
+    void idempotentReplayAddingCouponToPlainOrderConflicts() throws Exception {
+        BookEntity book = createBook();
+        String admin = adminLogin();
+        String user = registerUser();
+        String coupon = createAndClaimCoupon(admin, user, "幂等后加券");
+        String key = UUID.randomUUID().toString();
+
+        MvcResult placed = placeOrder(user, addCart(book.getId(), 1), key, null);
+        assertEquals(200, placed.getResponse().getStatus());
+        assertEquals(60.0, data(placed).path("price").asDouble(), 0.0001);
+
+        MvcResult replay = placeOrder(user, null, key, coupon);
+        assertEquals(409, replay.getResponse().getStatus());
+        assertTrue(message(replay).contains("优惠券与首次不一致"), message(replay));
+        assertEquals("UNUSED", userCouponRepository.findById(coupon).orElseThrow().getStatus(),
+                "异体重放不得核销券");
+    }
 }
