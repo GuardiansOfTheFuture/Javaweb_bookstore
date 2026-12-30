@@ -24,4 +24,7 @@ public interface SeckillRequestRepository extends JpaRepository<SeckillRequestEn
                                              @Param("statuses") Collection<String> statuses);
 
     List<SeckillRequestEntity> findByUserIdOrderByCreatedAtDesc(String userId);
+
+    /** 关停结算前查排队未落单请求数：>0 时拒绝结算，避免与异步落单竞态。 */
+    long countByActivityIdAndStatus(String activityId, String status);
 }

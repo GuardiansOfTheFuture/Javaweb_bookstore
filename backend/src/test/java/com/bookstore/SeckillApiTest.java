@@ -256,4 +256,78 @@ class SeckillApiTest {
         assertEquals(0, stored.getAvailableStock());
         assertEquals(2, stored.getTotalStock());
     }
+
+    @Test
+    void closeEndedActivityReturnsUnsoldStockOnceAndQueuedBlocksSettlement() throws Exception {
+        BookEntity book = createBook(); // 库存 5
+        String admin = adminLogin();
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0);
+        MvcResult created = mvc.perform(post("/api/admin/seckill/activities")
+                        .header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of(
+                                "bookId", book.getId(), "title", "结算测试秒杀", "description", "未售归还",
+                                "seckillPrice", 19.9, "totalStock", 3, "perUserLimit", 1,
+                                "startsAt", now.minusMinutes(1).toString(),
+                                "endsAt", now.plusHours(2).toString()))))
+                .andExpect(status().isOk()).andReturn();
+        String activityId = data(created).path("id").asText();
+        createdActivityIds.add(activityId);
+        assertEquals(2, bookRepository.findById(book.getId()).orElseThrow().getStock(),
+                "创建活动预占 3 本后图书可售库存应为 2");
+
+        // 进行中关停仍 409，库存/状态不变
+        MvcResult ongoing = mvc.perform(post("/api/admin/seckill/activities/" + activityId + "/close")
+                        .header("Authorization", admin))
+                .andExpect(status().isConflict()).andReturn();
+        assertTrue(mapper.readTree(ongoing.getResponse().getContentAsString())
+                .path("message").asText().contains("进行中"));
+        assertEquals(2, bookRepository.findById(book.getId()).orElseThrow().getStock());
+
+        // 模拟活动已结束、已售 1 本（未售 2 本），且有一笔排队未落单请求
+        SeckillActivityEntity stored = activityRepository.findById(activityId).orElseThrow();
+        stored.setEndsAt(now.minusMinutes(1));
+        stored.setAvailableStock(2);
+        activityRepository.save(stored);
+        SeckillRequestEntity queued = new SeckillRequestEntity();
+        queued.setId("queued-" + UUID.randomUUID().toString().substring(0, 8));
+        queued.setActivityId(activityId);
+        queued.setUserId("queued-user");
+        queued.setBookId(book.getId());
+        queued.setQuantity(1);
+        queued.setUnitPrice(19.9);
+        queued.setStatus("QUEUED");
+        queued.setMessage("排队中");
+        queued.setChannel("db+local");
+        queued.setCreatedAt(now);
+        queued.setUpdatedAt(now);
+        requestRepository.save(queued);
+
+        MvcResult blocked = mvc.perform(post("/api/admin/seckill/activities/" + activityId + "/close")
+                        .header("Authorization", admin))
+                .andExpect(status().isConflict()).andReturn();
+        assertTrue(mapper.readTree(blocked.getResponse().getContentAsString())
+                .path("message").asText().contains("排队中"));
+        assertEquals(2, bookRepository.findById(book.getId()).orElseThrow().getStock(),
+                "有排队请求时不得归还库存");
+        assertEquals("ACTIVE", activityRepository.findById(activityId).orElseThrow().getStatus());
+
+        // 排队请求落单/终态后关停结算：未售 2 本归还，stockLeft/soldCount 口径真实
+        requestRepository.delete(queued);
+        MvcResult closed = mvc.perform(post("/api/admin/seckill/activities/" + activityId + "/close")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode view = data(closed);
+        assertEquals("INACTIVE", view.path("status").asText());
+        assertEquals(2, view.path("stockLeft").asInt(), "已关停应显示未售归还数");
+        assertEquals(1, view.path("soldCount").asInt(), "已售应为 total-未售，不能把未售算成已售");
+        assertEquals(4, bookRepository.findById(book.getId()).orElseThrow().getStock(),
+                "未售 2 本应归还图书可售库存（2+2=4）");
+
+        // 重复关停幂等，不重复归还
+        mvc.perform(post("/api/admin/seckill/activities/" + activityId + "/close")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk());
+        assertEquals(4, bookRepository.findById(book.getId()).orElseThrow().getStock(),
+                "重复关停不得重复归还库存");
+    }
 }

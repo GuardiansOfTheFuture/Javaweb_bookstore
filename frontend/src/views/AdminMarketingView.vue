@@ -100,8 +100,11 @@ async function loadAll() {
 }
 
 function secKillCanClose(a: SeckillActivityView): boolean {
+  // 未开始可关停归还全部预占；已结束可关停结算归还未售库存；进行中不中途关停
   const start = parseBookstoreDate(a.startsAt)?.getTime() ?? 0
-  return a.statusLabel === '即将开始' && Date.now() < start
+  const end = parseBookstoreDate(a.endsAt)?.getTime() ?? 0
+  return (a.statusLabel === '即将开始' && Date.now() < start)
+    || (a.statusLabel === '已结束' && Date.now() >= end)
 }
 
 async function createSeckill() {
@@ -148,7 +151,10 @@ async function createSeckill() {
 
 async function closeSeckill(a: SeckillActivityView) {
   if (closingId.value) return
-  if (!window.confirm(`关停「${a.title}」？尚未开始的秒杀预占库存将全部归还图书库存。`)) return
+  const hint = a.statusLabel === '已结束'
+    ? '活动已结束，未售出的秒杀库存将归还图书库存。'
+    : '尚未开始的秒杀预占库存将全部归还图书库存。'
+  if (!window.confirm(`关停「${a.title}」？${hint}`)) return
   closingId.value = a.id
   try {
     await api.closeSeckillActivity(a.id)
@@ -250,7 +256,7 @@ onMounted(() => { void loadAll() })
       <form class="card-surface p-5 sm:p-6 space-y-4" @submit.prevent="createSeckill">
         <div>
           <h2 class="font-display text-lg font-semibold">新建秒杀活动</h2>
-          <p class="mt-1 text-xs text-muted">创建时会从图书库存中预占秒杀库存，关停未开始的活动会归还。</p>
+          <p class="mt-1 text-xs text-muted">创建时会从图书库存中预占秒杀库存，关停未开始或已结束的活动会归还未售库存。</p>
         </div>
         <div>
           <label for="seckill-book" class="label-text">秒杀图书</label>

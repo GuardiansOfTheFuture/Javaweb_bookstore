@@ -185,7 +185,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | Redis 不可用/未启用 + RabbitMQ 可用 | 数据库事务锁活动行 + 条件 UPDATE | RabbitMQ 持久化队列 | `db+rabbitmq` |
 | Redis 不可用/未启用 + RabbitMQ 不可用 | 数据库事务锁活动行 + 条件 UPDATE | 进程内单消费线程队列 | `db+local` |
 
-- 创建活动时从 `book.stock` 一次性预占 `totalStock`；仅允许关停尚未开始的活动并按预占量归还库存。
+- 创建活动时从 `book.stock` 一次性预占 `totalStock`；未开始的活动可关停归还全部预占，进行中不中途关停，活动结束后后台可关停结算把未售库存归还图书库存（有排队未落单请求时需等落单完成，重复关停不重复归还）。
 - 抢购先返回 `QUEUED`，客户端用 `requestId` 轮询 `/api/seckill/requests/{id}`；消费事务完成后才置 `SUCCESS` 并返回 `orderId`。
 - 消费失败会补偿库存与限购额度并写 `FAILED`；`requestId` 主键 + `orders.seckill_request_id` 唯一约束保证 MQ 重复投递幂等。
 - Redis 模式运行中若 Redis 故障，秒杀接口返回 503，不会静默切换到数据库扣减，避免两套库存口径混用。缓存层仍可独立降级到 Caffeine。
@@ -242,7 +242,7 @@ cd backend && mvn -B test
 cd frontend && npm run build
 ```
 
-当前后端共 96 个测试类、537 个测试（含新增 JWT 刷新轮换、秒杀本地异步全链路、优惠券领取/核销/回退、AI SSE 流式与会话隔离），前端通过 `vue-tsc --noEmit` 与 Vite 生产构建。此外已使用真实 Redis 7 + RabbitMQ 3 对 10 个用户并发抢 3 本库存进行联调：仅 3 个请求被受理且生成 3 笔唯一订单，其余 7 个请求返回售罄，Redis 库存归零、RabbitMQ 队列无积压；详见架构文档。
+当前后端共 97 个测试类、542 个测试（含新增 JWT 刷新轮换、秒杀本地异步全链路、优惠券领取/核销/回退、AI SSE 流式与会话隔离），前端通过 `vue-tsc --noEmit` 与 Vite 生产构建。此外已使用真实 Redis 7 + RabbitMQ 3 对 10 个用户并发抢 3 本库存进行联调：仅 3 个请求被受理且生成 3 笔唯一订单，其余 7 个请求返回售罄，Redis 库存归零、RabbitMQ 队列无积压；详见架构文档。
 
 ## 文档
 

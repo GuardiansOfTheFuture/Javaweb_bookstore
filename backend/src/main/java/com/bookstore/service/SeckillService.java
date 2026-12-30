@@ -372,24 +372,52 @@ public class SeckillService {
         return activityRepository.save(entity);
     }
 
-    /** 仅允许关停尚未开始的活动：归还全部预占库存并删除 Redis 状态；已开始的活动不中途关停，避免与队列竞态。 */
-    public SeckillActivityView closeBeforeStart(String activityId) {
+    /**
+     * 关停秒杀活动并归还未售预占库存（创建活动时 totalStock 已从图书可售库存预扣）：
+     * 未开始的活动归还全部 availableStock；已结束的活动归还未售 availableStock 结算，
+     * 否则未售库存永久 stranded、图书可售库存被永久扣减；进行中的活动不中途关停。
+     * 已结束结算前必须确认无排队未落单请求：DB 有 QUEUED 请求、或 Redis 模式下 Redis 库存
+     * 与 DB availableStock 不一致（有 Lua 预扣未落单补扣 DB）时 409 拒绝，等落单完成再结算，
+     * 避免关停后落单事务因活动停用失败、已抢到用户被打回。归还以 DB availableStock 为准：
+     * Redis 模式落单时已补扣 DB；已取消秒杀订单回补的是图书库存、不回活动库存，不会重复归还。
+     * 已 INACTIVE 幂等返回，绝不重复归还。availableStock 保留未售数作结算记录，
+     * 后台 stockLeft/soldCount 据此显示真实未售/已售。
+     */
+    public SeckillActivityView closeActivity(String activityId) {
         LocalDateTime now = LocalDateTime.now(clock);
         record ClosedActivity(SeckillActivityEntity entity, SeckillActivityView view) {}
         ClosedActivity closed = transactionTemplate.execute(status -> {
             SeckillActivityEntity activity = activityRepository.findByIdForUpdate(activityId)
                     .orElseThrow(() -> BusinessException.notFound("秒杀活动不存在"));
             if (!activity.isActive()) {
-                return new ClosedActivity(activity, toView(activity, 0, now));
+                return new ClosedActivity(activity, toView(activity, activity.getAvailableStock(), now));
             }
-            if (!now.isBefore(activity.getStartsAt())) {
-                throw BusinessException.conflict("活动已开始，不支持中途关停；库存按秒杀规则保留");
+            boolean notStarted = now.isBefore(activity.getStartsAt());
+            boolean ended = !now.isBefore(activity.getEndsAt());
+            if (!notStarted && !ended) {
+                throw BusinessException.conflict("活动进行中，不支持中途关停；活动结束后可关停结算归还未售库存");
+            }
+            if (ended) {
+                long queued = requestRepository.countByActivityIdAndStatus(activityId, "QUEUED");
+                if (queued > 0) {
+                    throw BusinessException.conflict(
+                            "还有排队中的秒杀请求，落单完成后再关停结算归还未售库存");
+                }
+                if (infraMode.useRedis()) {
+                    Integer redisLeft = redisStock.stockLeft(activityId);
+                    // redisLeft=null 表示 Redis 无该活动状态（已过期/未预热），以 DB QUEUED 校验为准；
+                    // 与 DB 不一致说明有预扣未落单，拒绝结算防竞态。
+                    if (redisLeft != null && redisLeft != activity.getAvailableStock()) {
+                        throw BusinessException.conflict(
+                                "还有排队中的秒杀请求，落单完成后再关停结算归还未售库存");
+                    }
+                }
             }
             bookRepository.restoreStock(activity.getBook().getId(), activity.getAvailableStock());
             activity.setStatus("INACTIVE");
             activity.setUpdatedAt(now);
             SeckillActivityEntity saved = activityRepository.save(activity);
-            return new ClosedActivity(saved, toView(saved, 0, now));
+            return new ClosedActivity(saved, toView(saved, saved.getAvailableStock(), now));
         });
         if (closed == null) {
             throw BusinessException.badRequest("关停秒杀活动失败，请稍后重试");
@@ -444,7 +472,9 @@ public class SeckillService {
 
     private SeckillActivityView toView(SeckillActivityEntity a, int stockLeft, LocalDateTime now) {
         BookEntity book = a.getBook();
-        int effectiveStock = "INACTIVE".equals(a.getStatus()) ? 0 : Math.max(0, stockLeft);
+        // INACTIVE（已关停结算）也显示真实未售数，soldCount=total-未售 才不把未售算成已售；
+        // 公开列表只含 ACTIVE 活动，不会把已关停活动暴露给买家。
+        int effectiveStock = Math.max(0, stockLeft);
         String status = deriveStatus(a.getStatus(), a.getStartsAt(), a.getEndsAt(), effectiveStock, now);
         return new SeckillActivityView(a.getId(), a.getTitle(), a.getDescription(),
                 book == null ? null : book.getId(), book == null ? "（图书已删除）" : book.getName(),

@@ -17,7 +17,8 @@ public class SpaController {
     // 单段路由（/cart /favorites 等）+ 前端嵌套路由（/books/:id 等，刷新/直达不能 500）；
     // 显式列嵌套段，避免 /** 吞掉 /api 与静态资源
     @GetMapping({"/", "/{path:[^\\.]*}" ,
-            "/books/{id:[^\\.]+}", "/category/{id:[^\\.]+}", "/orders/{id:[^\\.]+}"})
+            "/books/{id:[^\\.]+}", "/category/{id:[^\\.]+}", "/orders/{id:[^\\.]+}",
+            "/admin/marketing"})
     public String forward(HttpServletRequest request) {
         String accept = request.getHeader("Accept");
         if (accept != null && accept.contains("text/html")) {

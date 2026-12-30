@@ -49,8 +49,8 @@ public class AdminMarketingController {
 
     @PostMapping("/seckill/activities/{id}/close")
     public ApiResponse<SeckillActivityView> closeSeckill(@PathVariable String id) {
-        SeckillActivityView closed = seckillService.closeBeforeStart(id);
-        auditService.record("SECKILL_CLOSE", "SECKILL", id, "关停未开始的秒杀活动并归还预占库存");
+        SeckillActivityView closed = seckillService.closeActivity(id);
+        auditService.record("SECKILL_CLOSE", "SECKILL", id, "关停秒杀活动并归还未售预占库存");
         return ApiResponse.ok("活动已关停，预占库存已归还", closed);
     }
 
