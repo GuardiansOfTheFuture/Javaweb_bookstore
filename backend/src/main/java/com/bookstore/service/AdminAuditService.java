@@ -13,6 +13,8 @@ import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -21,21 +23,41 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 后台操作审计：所有写操作只追加一行，后台可只读分页查询。 */
+/**
+ * 后台操作审计：所有写操作只追加一行，后台可只读分页查询。
+ *
+ * 审计日志有保留期（默认 365 天，BOOKSTORE_ADMIN_AUDIT_RETENTION_DAYS 可调、小于 30 钳制为 30，
+ * 没有关闭档）：写新审计成功后机会式清理超期行，防 admin_audit_log 只增不减；
+ * 清理与写入故障隔离，清理失败只 warn、绝不影响已写入的审计行与后台业务。
+ */
 @Service
 public class AdminAuditService {
     private static final Logger log = LoggerFactory.getLogger(AdminAuditService.class);
     private static final int MAX_SIZE = 100;
+    /** 审计默认保留天数（一年）；下限 30 天为审计保护，误配更小也不能删近期审计。 */
+    static final int DEFAULT_AUDIT_RETENTION_DAYS = 365;
+    static final int MIN_AUDIT_RETENTION_DAYS = 30;
 
     private final AdminAuditLogRepository repository;
     /** 独立事务，确保审计写入与业务事务彻底隔离（见 record 注释）。 */
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final int auditRetentionDays;
 
+    /** 兼容既有纯单元测试的 3 参构造（默认保留 365 天）；Spring 走下方 @Value 注入构造器。 */
     public AdminAuditService(AdminAuditLogRepository repository,
                              PlatformTransactionManager transactionManager, Clock clock) {
+        this(repository, transactionManager, clock, DEFAULT_AUDIT_RETENTION_DAYS);
+    }
+
+    @Autowired
+    public AdminAuditService(AdminAuditLogRepository repository,
+                             PlatformTransactionManager transactionManager, Clock clock,
+                             @Value("${bookstore.admin.audit-retention-days:365}")
+                             int auditRetentionDays) {
         this.repository = repository;
         this.clock = clock;
+        this.auditRetentionDays = Math.max(MIN_AUDIT_RETENTION_DAYS, auditRetentionDays);
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.transactionTemplate = template;
@@ -70,9 +92,23 @@ public class AdminAuditService {
                 repository.save(entity);
                 return null;
             });
+            cleanupExpired();
         } catch (Exception e) {
             log.warn("后台操作审计写入失败（不影响已成功的业务操作）：action={}, targetType={}, "
                     + "targetId={}, error={}", action, targetType, targetId, e.toString());
+        }
+    }
+
+    /**
+     * 保留期机会式清理：单独 REQUIRES_NEW 事务 + 单独 try/catch 只 warn，
+     * 清理失败绝不回滚已写入的审计行、绝不拖垮后台业务。
+     */
+    private void cleanupExpired() {
+        try {
+            LocalDateTime cutoff = LocalDateTime.now(clock).minusDays(auditRetentionDays);
+            transactionTemplate.execute(status -> repository.deleteExpiredBefore(cutoff));
+        } catch (Exception e) {
+            log.warn("后台审计保留期清理失败（不影响已写入的审计行）：error={}", e.toString());
         }
     }
 

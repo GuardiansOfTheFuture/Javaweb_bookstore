@@ -3,11 +3,14 @@ package com.bookstore.repository;
 import com.bookstore.domain.AdminAuditLogEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import java.time.LocalDateTime;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** 审计只读：只提供按时间倒序的分页查询，不提供删除/修改入口（Repository 基类方法不在接口层暴露给控制器）。 */
+/** 审计只读：只提供按时间倒序的分页查询，不提供面向用户的删除/修改入口（Repository 基类方法不在接口层暴露给控制器）；
+ * 唯一删除是服务端保留期治理（deleteExpiredBefore），前端仍无删除按钮。 */
 public interface AdminAuditLogRepository extends JpaRepository<AdminAuditLogEntity, String> {
 
     /**
@@ -40,4 +43,13 @@ public interface AdminAuditLogRepository extends JpaRepository<AdminAuditLogEnti
                                        @Param("hasPattern") boolean hasPattern,
                                        @Param("pattern") String pattern,
                                        Pageable pageable);
+
+    /**
+     * 审计保留期清理：批量删除 created_at 严格早于 cutoff 的行，返回删除行数。
+     * 只由 AdminAuditService 在写新审计成功后机会式调用（默认保留 365 天、下限钳制 30 天）；
+     * 保留期内一行不动。JPQL，H2 与 MySQL 8 通用。
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from AdminAuditLogEntity a where a.createdAt < :cutoff")
+    int deleteExpiredBefore(@Param("cutoff") LocalDateTime cutoff);
 }

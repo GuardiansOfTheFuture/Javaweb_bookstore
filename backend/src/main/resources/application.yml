@@ -98,6 +98,10 @@ bookstore:
     # 失败计数窗口（分钟）：计数只在窗口内累积，距上次失败超过窗口的旧计数作废，
     # 过期行在下一次失败时机会式清理（锁定中的行不删）；≤0 钳制为 1，没有关闭档
     login-failure-window-minutes: ${BOOKSTORE_LOGIN_FAILURE_WINDOW_MINUTES:30}
+  admin:
+    # 后台审计日志保留天数：写新审计成功后机会式清理超期行，防 admin_audit_log
+    # 只增不减；小于 30 钳制为 30（审计下限保护），没有关闭档，想放宽调大
+    audit-retention-days: ${BOOKSTORE_ADMIN_AUDIT_RETENTION_DAYS:365}
   notification:
     # 已读站内通知保留天数：发新通知成功后机会式清理接收人自己超期的已读行
     # （未读永不删），防 user_notification 只增不减；≤0 钳制为 1，没有关闭档
