@@ -98,6 +98,11 @@ bookstore:
     # 失败计数窗口（分钟）：计数只在窗口内累积，距上次失败超过窗口的旧计数作废，
     # 过期行在下一次失败时机会式清理（锁定中的行不删）；≤0 钳制为 1，没有关闭档
     login-failure-window-minutes: ${BOOKSTORE_LOGIN_FAILURE_WINDOW_MINUTES:30}
+    # 注册限流（公开接口防批量刷号）：单 IP 滑动窗口默认 10 次/10 分钟，全部
+    # 进入业务层的尝试都计数；超限 429 人话提示且不创建用户。≤0 钳制为 1，
+    # 想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数
+    register-rate-limit-per-window: ${BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW:10}
+    register-rate-limit-window-minutes: ${BOOKSTORE_REGISTER_RATE_LIMIT_WINDOW_MINUTES:10}
   admin:
     # 后台审计日志保留天数：写新审计成功后机会式清理超期行，防 admin_audit_log
     # 只增不减；小于 30 钳制为 30（审计下限保护），没有关闭档，想放宽调大
@@ -106,11 +111,6 @@ bookstore:
     # 已读站内通知保留天数：发新通知成功后机会式清理接收人自己超期的已读行
     # （未读永不删），防 user_notification 只增不减；≤0 钳制为 1，没有关闭档
     read-retention-days: ${BOOKSTORE_NOTIFICATION_READ_RETENTION_DAYS:180}
-    # 注册限流（公开接口防批量刷号）：单 IP 滑动窗口默认 10 次/10 分钟，全部
-    # 进入业务层的尝试都计数；超限 429 人话提示且不创建用户。≤0 钳制为 1，
-    # 想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数
-    register-rate-limit-per-window: ${BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW:10}
-    register-rate-limit-window-minutes: ${BOOKSTORE_REGISTER_RATE_LIMIT_WINDOW_MINUTES:10}
   ai:
     # 千问（Databricks serving-endpoints，OpenAI 兼容）：
     # Token 只从环境变量读取——优先 DATABRICKS_TOKEN，兼容旧名 BOOKSTORE_AI_API_KEY；
