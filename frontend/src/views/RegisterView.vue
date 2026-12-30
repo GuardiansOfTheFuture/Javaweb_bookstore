@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import BrandLogo from '@/components/BrandLogo.vue'
+import AuthShell from '@/components/AuthShell.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
-const error = ref('')
+const showPassword = ref(false)
+/** 无法归属到单个字段的服务端错误（限流/网络等），贴在提交按钮上方。 */
+const serverError = ref('')
 const form = ref({
   username: '',
   password: '',
@@ -17,61 +19,254 @@ const form = ref({
   email: '',
   address: '',
 })
+type Field = keyof typeof form.value
+const fieldErrors = ref<Partial<Record<Field, string>>>({})
+const fieldOrder: Field[] = ['username', 'password', 'cellphone', 'email', 'phone', 'address']
+
+const incomplete = computed(() => Object.values(form.value).some((v) => !v.trim()))
+
+function validateField(field: Field): string | undefined {
+  const v = form.value[field].trim()
+  switch (field) {
+    case 'username':
+      if (!v) return '请输入用户名'
+      if (v.length < 2 || v.length > 40) return '用户名需为 2-40 个字符'
+      return undefined
+    case 'password':
+      if (!form.value.password) return '请输入密码'
+      if (form.value.password.length < 6) return '密码至少 6 位'
+      if (form.value.password.length > 100) return '密码不能超过 100 位'
+      return undefined
+    case 'cellphone':
+      if (!v) return '请输入手机号'
+      if (!/^1[3-9]\d{9}$/.test(v)) return '手机号格式不正确，请输入 11 位手机号'
+      return undefined
+    case 'email':
+      if (!v) return '请输入邮箱'
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return '邮箱格式不正确，例如 name@example.com'
+      if (v.length > 40) return '邮箱不能超过 40 个字符'
+      return undefined
+    case 'phone':
+      if (!v) return '请输入联系电话'
+      if (v.length > 40) return '联系电话不能超过 40 个字符'
+      return undefined
+    case 'address':
+      if (!v) return '请输入收货地址'
+      if (v.length > 255) return '收货地址不能超过 255 个字符'
+      return undefined
+  }
+}
+
+function validate(): boolean {
+  const errors: Partial<Record<Field, string>> = {}
+  for (const f of fieldOrder) {
+    const msg = validateField(f)
+    if (msg) errors[f] = msg
+  }
+  fieldErrors.value = errors
+  return Object.keys(errors).length === 0
+}
+
+async function focusFirstError() {
+  await nextTick()
+  const first = fieldOrder.find((f) => fieldErrors.value[f])
+  if (first) document.getElementById(first)?.focus()
+}
 
 async function submit() {
-  error.value = ''
+  if (auth.loading) return // 防重复提交；按钮 loading 期间同步禁用且不移位
+  serverError.value = ''
+  if (!validate()) {
+    await focusFirstError()
+    return
+  }
   try {
-    await auth.register({ ...form.value })
+    await auth.register({
+      username: form.value.username.trim(),
+      password: form.value.password,
+      phone: form.value.phone.trim(),
+      cellphone: form.value.cellphone.trim(),
+      email: form.value.email.trim(),
+      address: form.value.address.trim(),
+    })
     toast.show('注册成功，欢迎来到纸间')
     router.push('/')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '注册失败，请稍后重试'
+    const message = e instanceof Error ? e.message : '注册失败，请稍后重试'
+    // 能归属字段的服务端错误贴回字段（如用户名已被注册），其余贴按钮上方；输入全部保留
+    if (message.includes('用户名')) {
+      fieldErrors.value = { ...fieldErrors.value, username: message }
+      await focusFirstError()
+    } else {
+      serverError.value = message
+    }
   }
 }
 </script>
 
 <template>
-  <div class="max-w-xl">
-    <div class="mb-8">
-      <BrandLogo variant="glass" :size="52" />
-      <h1 class="text-xl font-semibold mt-4">创建账号</h1>
-      <p class="text-sm text-muted mt-2">填写基本信息，开始你的阅读清单。收货地址下单时还会让你确认。</p>
-    </div>
+  <AuthShell
+    heading="创建账号"
+    subheading="填写基本信息，开始你的阅读清单。收货地址下单时还会让你确认。"
+    :variant="2"
+  >
+    <form novalidate @submit.prevent="submit">
+      <!-- 第一组：账号 -->
+      <fieldset>
+        <legend class="text-[13px] font-semibold text-ink">账号</legend>
+        <div class="mt-3.5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div class="auth-field">
+            <label for="username">用户名</label>
+            <input
+              id="username"
+              v-model="form.username"
+              class="auth-input"
+              placeholder="2-40 个字符"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              maxlength="40"
+              :aria-invalid="!!fieldErrors.username"
+              :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
+              @input="fieldErrors.username = undefined"
+            />
+            <p v-if="fieldErrors.username" id="username-error" class="auth-error" role="alert">
+              <span aria-hidden="true">!</span>{{ fieldErrors.username }}
+            </p>
+          </div>
+          <div class="auth-field">
+            <label for="password">密码</label>
+            <div class="relative">
+              <input
+                id="password"
+                v-model="form.password"
+                :type="showPassword ? 'text' : 'password'"
+                class="auth-input pr-12"
+                placeholder="至少 6 位"
+                autocomplete="new-password"
+                :aria-invalid="!!fieldErrors.password"
+                :aria-describedby="fieldErrors.password ? 'password-error' : undefined"
+                @input="fieldErrors.password = undefined"
+              />
+              <button
+                type="button"
+                class="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted transition hover:text-ink"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                :aria-pressed="showPassword"
+                @click="showPassword = !showPassword"
+              >
+                <svg v-if="!showPassword" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>
+              </button>
+            </div>
+            <p v-if="fieldErrors.password" id="password-error" class="auth-error" role="alert">
+              <span aria-hidden="true">!</span>{{ fieldErrors.password }}
+            </p>
+          </div>
+        </div>
+      </fieldset>
 
-    <form class="space-y-5" @submit.prevent="submit">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <div>
-          <label class="label-text" for="username">用户名 *</label>
-          <input id="username" v-model="form.username" required minlength="2" maxlength="40" class="input-field" placeholder="2-40 个字符" />
+      <!-- 第二组：联系与收货（留白分区，不套卡不加分割线） -->
+      <fieldset class="mt-8">
+        <legend class="text-[13px] font-semibold text-ink">联系与收货</legend>
+        <div class="mt-3.5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div class="auth-field">
+            <label for="cellphone">手机号</label>
+            <input
+              id="cellphone"
+              v-model="form.cellphone"
+              class="auth-input"
+              placeholder="11 位手机号"
+              autocomplete="tel"
+              inputmode="tel"
+              maxlength="11"
+              :aria-invalid="!!fieldErrors.cellphone"
+              :aria-describedby="fieldErrors.cellphone ? 'cellphone-error' : undefined"
+              @input="fieldErrors.cellphone = undefined"
+            />
+            <p v-if="fieldErrors.cellphone" id="cellphone-error" class="auth-error" role="alert">
+              <span aria-hidden="true">!</span>{{ fieldErrors.cellphone }}
+            </p>
+          </div>
+          <div class="auth-field">
+            <label for="email">邮箱</label>
+            <input
+              id="email"
+              v-model="form.email"
+              type="email"
+              class="auth-input"
+              placeholder="name@example.com"
+              autocomplete="email"
+              autocapitalize="none"
+              spellcheck="false"
+              maxlength="40"
+              :aria-invalid="!!fieldErrors.email"
+              :aria-describedby="fieldErrors.email ? 'email-error' : undefined"
+              @input="fieldErrors.email = undefined"
+            />
+            <p v-if="fieldErrors.email" id="email-error" class="auth-error" role="alert">
+              <span aria-hidden="true">!</span>{{ fieldErrors.email }}
+            </p>
+          </div>
+          <div class="auth-field">
+            <label for="phone">联系电话</label>
+            <input
+              id="phone"
+              v-model="form.phone"
+              class="auth-input"
+              placeholder="例如 010-00000000"
+              autocomplete="tel"
+              inputmode="tel"
+              maxlength="40"
+              :aria-invalid="!!fieldErrors.phone"
+              :aria-describedby="fieldErrors.phone ? 'phone-error' : undefined"
+              @input="fieldErrors.phone = undefined"
+            />
+            <p v-if="fieldErrors.phone" id="phone-error" class="auth-error" role="alert">
+              <span aria-hidden="true">!</span>{{ fieldErrors.phone }}
+            </p>
+          </div>
+          <div class="auth-field">
+            <label for="address">收货地址</label>
+            <input
+              id="address"
+              v-model="form.address"
+              class="auth-input"
+              placeholder="请输入收货地址"
+              autocomplete="street-address"
+              maxlength="255"
+              :aria-invalid="!!fieldErrors.address"
+              :aria-describedby="fieldErrors.address ? 'address-error' : undefined"
+              @input="fieldErrors.address = undefined"
+            />
+            <p v-if="fieldErrors.address" id="address-error" class="auth-error" role="alert">
+              <span aria-hidden="true">!</span>{{ fieldErrors.address }}
+            </p>
+          </div>
         </div>
-        <div>
-          <label class="label-text" for="password">密码 *</label>
-          <input id="password" v-model="form.password" type="password" required minlength="6" class="input-field" placeholder="至少 6 位" autocomplete="new-password" />
-        </div>
-        <div>
-          <label class="label-text" for="phone">联系电话 *</label>
-          <input id="phone" v-model="form.phone" required maxlength="40" class="input-field" placeholder="例如 010-00000000" />
-        </div>
-        <div>
-          <label class="label-text" for="cellphone">手机号 *</label>
-          <input id="cellphone" v-model="form.cellphone" required maxlength="40" class="input-field" placeholder="请输入手机号" />
-        </div>
-        <div class="sm:col-span-2">
-          <label class="label-text" for="email">邮箱 *</label>
-          <input id="email" v-model="form.email" type="email" required maxlength="40" class="input-field" placeholder="name@example.com" />
-        </div>
-        <div class="sm:col-span-2">
-          <label class="label-text" for="address">收货地址 *</label>
-          <input id="address" v-model="form.address" required maxlength="255" class="input-field" placeholder="请输入收货地址" />
-        </div>
-      </div>
+      </fieldset>
 
-      <p v-if="error" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ error }}</p>
+      <p v-if="serverError" class="auth-error mt-5" role="alert">
+        <span aria-hidden="true">!</span>{{ serverError }}
+      </p>
 
-      <button type="submit" :disabled="auth.loading" class="btn-primary w-full !py-3">
+      <button
+        type="submit"
+        :disabled="auth.loading"
+        class="auth-submit mt-7"
+        :class="{ 'is-incomplete': incomplete && !auth.loading }"
+        :aria-busy="auth.loading"
+      >
+        <span v-if="auth.loading" class="auth-spinner" aria-hidden="true"></span>
         {{ auth.loading ? '注册中…' : '注册并登录' }}
       </button>
-      <p class="text-xs text-muted">已有账号？<RouterLink to="/login" class="text-accent-muted hover:underline">去登录</RouterLink></p>
+
+      <p class="mt-5 text-[13px] text-muted">
+        已有账号？
+        <RouterLink to="/login" class="font-medium text-ink underline decoration-line underline-offset-4 transition hover:decoration-ink">
+          去登录
+        </RouterLink>
+      </p>
     </form>
-  </div>
+  </AuthShell>
 </template>

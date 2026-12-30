@@ -209,6 +209,74 @@
   .label-text {
     @apply mb-1.5 block text-xs font-medium tracking-wide text-muted;
   }
+  /* 认证面表单（登录/注册，2026-12-30）：玻璃卡内钉浅色令牌，深色模式下仍是色带上的白卡（Stripe 式），
+     输入 48px 实底微透、focus 钢蓝 2px ring + 标签变色、错误贴字段不用红（深灰字+钢蓝左边线语义）。 */
+  .auth-glass {
+    --ink: 31 35 41;
+    --muted: 100 106 115;
+    --surface: 255 255 255;
+    --line: 203 213 224;
+    --accent-muted: 60 90 107;
+    --brand: 21 22 24;
+    --brand-hover: 60 90 107;
+    color: rgb(var(--ink));
+  }
+  .auth-field label {
+    @apply mb-1.5 block text-[13px] font-medium text-ink transition-colors;
+  }
+  .auth-field:focus-within label {
+    color: rgb(var(--brand-hover));
+  }
+  .auth-input {
+    @apply h-12 w-full rounded-xl border border-line px-4 text-[15px] text-ink outline-none transition placeholder:text-muted/70;
+    background: rgba(255, 255, 255, 0.88);
+  }
+  .auth-input:hover:not(:focus) {
+    border-color: rgb(148 168 184);
+  }
+  .auth-input:focus {
+    border-color: rgb(var(--brand-hover));
+    box-shadow: 0 0 0 2px rgba(60, 90, 107, 0.35);
+    background: #fff;
+  }
+  .auth-input[aria-invalid="true"] {
+    border-color: rgb(78 85 96);
+    box-shadow: inset 3px 0 0 rgb(60 90 107);
+  }
+  .auth-input[aria-invalid="true"]:focus {
+    box-shadow: inset 3px 0 0 rgb(60 90 107), 0 0 0 2px rgba(60, 90, 107, 0.35);
+  }
+  .auth-error {
+    @apply mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed;
+    color: rgb(51 65 85);
+  }
+  .auth-submit {
+    @apply flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-medium text-white transition-all duration-200 active:scale-[0.99];
+    background: #151618;
+  }
+  .auth-submit:hover:not(:disabled) {
+    background: rgb(var(--brand-hover));
+  }
+  .auth-submit:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+  /* 空表单弱化但可点：点击触发字段校验，不用 disabled 把用户挡在门外 */
+  .auth-submit.is-incomplete {
+    background: rgba(21, 22, 24, 0.45);
+  }
+  .auth-submit.is-incomplete:hover:not(:disabled) {
+    background: rgba(21, 22, 24, 0.6);
+  }
+  .auth-spinner {
+    @apply h-4 w-4 shrink-0 animate-spin rounded-full;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .auth-spinner { animation-duration: 2.4s; }
+    .auth-submit { transition: none; }
+  }
   /* 筛选签：选中墨黑字+墨黑下划线 */
   .pill {
     @apply inline-flex items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2.5 py-1 text-[13px] text-ink transition-colors duration-200 hover:text-brand-text;

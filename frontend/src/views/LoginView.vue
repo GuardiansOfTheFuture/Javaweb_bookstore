@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import BrandLogo from '@/components/BrandLogo.vue'
-import FlowGradient from '@/components/FlowGradient.vue'
+import AuthShell from '@/components/AuthShell.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,7 +11,12 @@ const auth = useAuthStore()
 const toast = useToastStore()
 const username = ref('')
 const password = ref('')
-const error = ref('')
+const showPassword = ref(false)
+/** 服务端错误（账号/口令/限流）：贴在密码字段下，保留用户名、只清密码。 */
+const serverError = ref('')
+const fieldErrors = ref<{ username?: string; password?: string }>({})
+
+const incomplete = computed(() => !username.value.trim() || !password.value)
 
 /** 仅允许站内相对路径 redirect（防 // 外部跳转），否则回首页。 */
 function redirectTarget(): string {
@@ -29,81 +33,127 @@ watch(
   { immediate: true },
 )
 
+function validate(): boolean {
+  const errors: typeof fieldErrors.value = {}
+  if (!username.value.trim()) errors.username = '请输入用户名'
+  if (!password.value) errors.password = '请输入密码'
+  fieldErrors.value = errors
+  return Object.keys(errors).length === 0
+}
+
+async function focusFirstError() {
+  await nextTick()
+  const first = fieldErrors.value.username ? 'username' : 'password'
+  document.getElementById(first)?.focus()
+}
+
 async function submit() {
-  if (auth.loading) return // 防重复提交；按钮在 loading 期间同步禁用
-  error.value = ''
+  if (auth.loading) return // 防重复提交；按钮 loading 期间同步禁用且不移位
+  serverError.value = ''
+  if (!validate()) {
+    await focusFirstError()
+    return
+  }
   try {
     await auth.login(username.value.trim(), password.value)
     toast.show('欢迎回来')
     router.replace(redirectTarget())
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '登录失败，请稍后重试'
+    serverError.value = e instanceof Error ? e.message : '登录失败，请稍后重试'
+    password.value = '' // 保留用户名，只清密码，改完直接重提
+    await nextTick()
+    document.getElementById('password')?.focus()
   }
 }
 
 function fillDemo() {
   username.value = 'demo'
   password.value = 'demo123456'
+  fieldErrors.value = {}
+  serverError.value = ''
 }
 </script>
 
 <template>
-  <div class="login-flow max-w-4xl mx-auto">
-    <FlowGradient :variant="1" />
-    <div class="relative z-10 px-5 py-8 sm:px-10 sm:py-12 grid gap-10 md:grid-cols-2 items-center">
-    <div class="text-white">
-      <BrandLogo variant="glass" :size="56" />
-      <h1 class="text-2xl font-semibold mt-5">登录纸间</h1>
-      <p class="text-sm text-white/80 mt-2 leading-relaxed">登录后即可提交订单、查看订单明细与到货提醒。</p>
-      <ul class="mt-7 space-y-3.5 text-sm text-white/85">
-        <li class="flex gap-2.5"><span aria-hidden="true">—</span>先试读前 10%，看好再买</li>
-        <li class="flex gap-2.5"><span aria-hidden="true">—</span>AI 荐书只查店内书目与 FAQ，不瞎编</li>
-        <li class="flex gap-2.5"><span aria-hidden="true">—</span>缺货订阅到货提醒，补货站内通知</li>
-      </ul>
-    </div>
+  <AuthShell heading="登录纸间" subheading="登录后即可提交订单、查看订单明细与到货提醒。" :variant="1">
+    <form novalidate @submit.prevent="submit">
+      <div class="space-y-5">
+        <div class="auth-field">
+          <label for="username">用户名</label>
+          <input
+            id="username"
+            v-model="username"
+            class="auth-input"
+            placeholder="请输入用户名"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            :aria-invalid="!!fieldErrors.username"
+            :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
+            @input="fieldErrors.username = undefined"
+          />
+          <p v-if="fieldErrors.username" id="username-error" class="auth-error" role="alert">
+            <span aria-hidden="true">!</span>{{ fieldErrors.username }}
+          </p>
+        </div>
 
-    <form class="login-glass-form p-7 sm:p-8 space-y-5" @submit.prevent="submit">
-      <div>
-        <label class="label-text" for="username">用户名</label>
-        <input id="username" v-model="username" required class="input-field" placeholder="请输入用户名" autocomplete="username" />
+        <div class="auth-field">
+          <div class="flex items-baseline justify-between">
+            <label for="password">密码</label>
+            <span class="text-xs text-muted">忘记密码请联系店主重置</span>
+          </div>
+          <div class="relative">
+            <input
+              id="password"
+              v-model="password"
+              :type="showPassword ? 'text' : 'password'"
+              class="auth-input pr-12"
+              placeholder="请输入密码"
+              autocomplete="current-password"
+              :aria-invalid="!!(fieldErrors.password || serverError)"
+              :aria-describedby="fieldErrors.password ? 'password-error' : serverError ? 'login-error' : undefined"
+              @input="fieldErrors.password = undefined; serverError = ''"
+            />
+            <button
+              type="button"
+              class="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted transition hover:text-ink"
+              :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+              :aria-pressed="showPassword"
+              @click="showPassword = !showPassword"
+            >
+              <svg v-if="!showPassword" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>
+            </button>
+          </div>
+          <p v-if="fieldErrors.password" id="password-error" class="auth-error" role="alert">
+            <span aria-hidden="true">!</span>{{ fieldErrors.password }}
+          </p>
+          <p v-else-if="serverError" id="login-error" class="auth-error" role="alert">
+            <span aria-hidden="true">!</span>{{ serverError }}
+          </p>
+        </div>
       </div>
-      <div>
-        <label class="label-text" for="password">密码</label>
-        <input id="password" v-model="password" type="password" required class="input-field" placeholder="请输入密码" autocomplete="current-password" />
-      </div>
 
-      <p v-if="error" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ error }}</p>
-
-      <button type="submit" :disabled="auth.loading" class="btn-primary w-full !py-3 !rounded-full">
+      <button
+        type="submit"
+        :disabled="auth.loading"
+        class="auth-submit mt-7"
+        :class="{ 'is-incomplete': incomplete && !auth.loading }"
+        :aria-busy="auth.loading"
+      >
+        <span v-if="auth.loading" class="auth-spinner" aria-hidden="true"></span>
         {{ auth.loading ? '登录中…' : '登录' }}
       </button>
 
-      <div class="flex items-center justify-between text-xs text-muted pt-1">
-        <button type="button" @click="fillDemo" class="hover:text-accent-muted transition">填入演示账号 (demo)</button>
-        <RouterLink to="/register" class="hover:text-accent-muted transition">还没有账号？注册 →</RouterLink>
+      <div class="mt-5 flex items-center justify-between text-[13px]">
+        <button type="button" class="text-muted transition hover:text-ink" @click="fillDemo">
+          填入演示账号 demo
+        </button>
+        <RouterLink to="/register" class="font-medium text-ink underline decoration-line underline-offset-4 transition hover:decoration-ink">
+          还没有账号？注册
+        </RouterLink>
       </div>
-      <p class="text-[11px] text-muted">演示数据均为 demo 假数据，口令以 PBKDF2 哈希存储。</p>
+      <p class="mt-4 text-xs leading-relaxed text-muted">演示数据均为 demo 假数据，口令以 PBKDF2 哈希存储。</p>
     </form>
-
-
-    </div>
-  </div>
+  </AuthShell>
 </template>
-
-<style scoped>
-/* 登录页是流动渐变的第二处大胆面：大圆角流动底 + 玻璃表单卡 + 黑胶囊按钮 */
-.login-flow {
-  position: relative;
-  overflow: hidden;
-  border-radius: 28px;
-  box-shadow: 0 30px 60px -30px rgba(8, 47, 73, 0.55);
-}
-.login-glass-form {
-  border-radius: 28px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.8), rgba(224, 242, 254, 0.58) 58%, rgba(255, 255, 255, 0.66));
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 1px 0 0 rgba(255,255,255,0.45), inset 0 -22px 36px -28px rgba(56,150,248,0.5), 0 28px 56px -24px rgba(2, 6, 23, 0.55);
-}
-</style>
