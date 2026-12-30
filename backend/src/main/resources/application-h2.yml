@@ -25,3 +25,9 @@ bookstore:
     # 注册限流避免误伤既有测试；真跑验证限流时用环境变量收紧（如设为 3）。
     # 生产 MySQL profile 默认仍为严格的 10 次/10 分钟，不受此影响。
     register-rate-limit-per-window: ${BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW:100000}
+  kb:
+    # H2 仅本地演示/自动化测试：放宽知识库搜索限流避免误伤既有测试套件
+    # 同 IP 多次调用 /api/kb/search；真跑验证时用环境变量收紧（如设为 3）。
+    # 生产 MySQL profile 默认仍为严格的单 IP 60/分、全局 300/分。
+    rate-limit-per-minute: ${BOOKSTORE_KB_RATE_LIMIT_PER_MINUTE:100000}
+    rate-limit-global-per-minute: ${BOOKSTORE_KB_RATE_LIMIT_GLOBAL_PER_MINUTE:100000}

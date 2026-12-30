@@ -128,3 +128,9 @@ bookstore:
     # 超限 429 人话提示且不调用大模型。≤0 钳制为 1，想放宽调大、没有关闭档
     rate-limit-per-minute: ${BOOKSTORE_AI_RATE_LIMIT_PER_MINUTE:20}
     rate-limit-global-per-minute: ${BOOKSTORE_AI_RATE_LIMIT_GLOBAL_PER_MINUTE:120}
+  kb:
+    # 知识库搜索限流（公开接口防刷 Embedding 额度）：60 秒滑动窗口，单 IP
+    # 与全局双层上限，独立计数桶不与 ai/chat 互吃；超限 429 人话提示且
+    # 不进入检索。≤0 钳制为 1，想放宽调大、没有关闭档
+    rate-limit-per-minute: ${BOOKSTORE_KB_RATE_LIMIT_PER_MINUTE:60}
+    rate-limit-global-per-minute: ${BOOKSTORE_KB_RATE_LIMIT_GLOBAL_PER_MINUTE:300}
