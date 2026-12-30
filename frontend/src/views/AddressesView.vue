@@ -250,7 +250,7 @@ watch(() => auth.token, (token) => {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto">
+  <div class="reading-container">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
       <div>
         <h1 class="text-xl font-semibold mt-1">收货地址</h1>

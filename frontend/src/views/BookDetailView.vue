@@ -210,7 +210,7 @@ function scrollToTab(key: typeof activeTab.value) {
 
     <template v-else>
       <!-- 桌面三栏：左封面画廊 / 中购买区 / 右同类推荐 -->
-      <div class="mt-3 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="mt-2 grid grid-cols-1 lg:grid-cols-12 gap-7 xl:gap-9 items-start">
         <!-- 左：封面画廊 + 缩略图 + 免费试读前10% 条 -->
         <div class="lg:col-span-3">
           <div class="lg:sticky lg:top-20">
@@ -368,11 +368,11 @@ function scrollToTab(key: typeof activeTab.value) {
             <ul v-else class="mt-3">
               <li v-for="item in related.slice(0, 4)" :key="item.id">
                 <RouterLink :to="`/books/${item.id}`" class="group py-2.5 first:pt-1 flex items-start gap-2.5">
-                  <div class="w-11 shrink-0">
+                  <div class="w-14 shrink-0">
                     <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
                   </div>
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs font-medium text-ink line-clamp-2 leading-snug group-hover:text-brand-text transition">{{ item.name }}</p>
+                    <p class="text-[13px] font-medium text-ink line-clamp-2 leading-snug group-hover:text-brand-text transition">{{ item.name }}</p>
                     <p class="text-[11px] text-muted mt-1 truncate">{{ reasonText(item.reason) }} · {{ item.author }}</p>
                     <p class="text-sm font-bold text-brand-text tabular-nums mt-0.5">¥{{ formatPrice(item.price) }}</p>
                   </div>
@@ -384,7 +384,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </div>
 
       <!-- 吸顶 Tab 栏 -->
-      <div class="sticky top-[64px] z-30 mt-10 flex items-center gap-1 sm:gap-6 overflow-x-auto bg-canvas/95 backdrop-blur border-b border-line">
+      <div class="sticky top-[64px] z-30 mt-7 flex items-center gap-1 sm:gap-6 overflow-x-auto bg-canvas/95 backdrop-blur border-b border-line">
         <button
           v-for="t in detailTabs"
           :key="t.key"
@@ -400,7 +400,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </div>
 
       <!-- 商品详情 -->
-      <section id="section-detail" class="mt-10 scroll-mt-32">
+      <section id="section-detail" class="mt-7 scroll-mt-32">
         <h2 class="text-base font-bold text-ink">
           商品详情
         </h2>
@@ -411,7 +411,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </section>
 
       <!-- 入口 3：目录与试读区（每章标「试读/购买后解锁」） -->
-      <section id="section-preview" class="mt-10 scroll-mt-32">
+      <section id="section-preview" class="mt-7 scroll-mt-32">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             
@@ -465,7 +465,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </section>
 
       <!-- 规格参数：只用真实字段，无 ISBN 不编造 -->
-      <section id="section-specs" class="mt-10 scroll-mt-32">
+      <section id="section-specs" class="mt-7 scroll-mt-32">
         <h2 class="text-base font-bold text-ink">
           规格参数
         </h2>

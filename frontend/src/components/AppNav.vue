@@ -147,13 +147,13 @@ async function handleLogout() {
 <template>
   <!-- 液态玻璃顶栏：磨砂透光 + 搜索胶囊 + 圆形玻璃图标按钮（无红色） -->
   <header class="fixed top-0 inset-x-0 z-50 glass-nav">
-    <div class="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8">
+    <div class="site-container">
       <div class="h-16 flex items-center gap-2.5 sm:gap-5">
         <RouterLink to="/" class="flex items-center shrink-0 min-w-0" aria-label="纸间书店首页">
           <BrandLogo variant="glass" :size="32" show-text text-class="text-[16px] sm:text-[17px] text-ink font-semibold" />
         </RouterLink>
 
-        <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-xl relative" @submit.prevent="submitSearch">
+        <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-2xl relative" @submit.prevent="submitSearch">
           <div class="liquid-capsule flex w-full items-stretch overflow-hidden focus-within:ring-2 focus-within:ring-brand/20">
             <input
               v-model="search"

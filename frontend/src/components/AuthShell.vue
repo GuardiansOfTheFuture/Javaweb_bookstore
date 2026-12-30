@@ -23,12 +23,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="auth-split mx-auto grid w-full max-w-6xl overflow-hidden md:grid-cols-[1.08fr_1fr]">
+  <div class="auth-split mx-auto grid w-full max-w-[1240px] overflow-hidden md:grid-cols-[1.12fr_1fr]">
     <!-- 左：艺术面板，流动+书封，戏剧在此 -->
-    <section class="auth-art relative hidden min-h-[640px] md:block" aria-hidden="true">
+    <section class="auth-art relative hidden min-h-[520px] md:block" aria-hidden="true">
       <FlowGradient :variant="variant" />
       <div class="auth-art-shade" />
-      <div class="relative z-10 flex h-full flex-col justify-between p-10 text-white lg:p-12">
+      <div class="relative z-10 flex h-full flex-col justify-between p-10 text-white lg:p-11">
         <div class="flex items-center gap-3">
           <BrandLogo variant="glass" :size="44" />
           <span class="text-[15px] font-semibold tracking-wide">纸间书店</span>
@@ -36,9 +36,9 @@ onMounted(async () => {
         <div>
           <p class="auth-statement">先翻开，<br />再决定带不带走。</p>
           <p class="mt-4 max-w-xs text-sm leading-relaxed text-white/75">每本书可试读前 10%。AI 荐书只查店内书目与 FAQ，查不到的，不瞎编。</p>
-          <div v-if="covers.length" class="mt-9 flex items-end">
+          <div v-if="covers.length" class="mt-8 flex items-end">
             <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy"
-              class="auth-cover" :style="{ height: `${118 + (i % 2) * 22}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
+              class="auth-cover" :style="{ height: `${138 + (i % 2) * 26}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
           </div>
         </div>
         <p class="text-xs text-white/55">店内在售书目 · 登录后可试读、下单与收藏</p>
@@ -47,13 +47,13 @@ onMounted(async () => {
 
     <!-- 右：安静表单列 -->
     <section class="auth-glass auth-panel">
-      <div class="mx-auto w-full max-w-[400px]" :class="{ '!max-w-[540px]': variant === 2 }">
-        <div class="mb-8 flex items-center gap-3 md:hidden">
+      <div class="mx-auto w-full max-w-[440px]" :class="{ '!max-w-[560px]': variant === 2 }">
+        <div class="mb-6 flex items-center gap-3 md:hidden">
           <BrandLogo :size="40" /><span class="font-semibold">纸间书店</span>
         </div>
         <h1 class="text-[26px] font-semibold leading-tight tracking-tight text-ink">{{ heading }}</h1>
         <p class="mt-2 text-sm leading-relaxed text-muted">{{ subheading }}</p>
-        <div class="mt-8"><slot /></div>
+        <div class="mt-7"><slot /></div>
       </div>
     </section>
   </div>
@@ -65,6 +65,6 @@ onMounted(async () => {
 .auth-art-shade { position:absolute; inset:0; background:linear-gradient(200deg, rgba(2,12,24,.08), rgba(2,12,24,.42) 78%); }
 .auth-statement { font-family: Georgia, "Songti SC", "STSong", serif; font-size: clamp(34px, 3.4vw, 46px); line-height:1.18; font-weight:600; letter-spacing:.01em; text-shadow:0 2px 24px rgba(2,12,24,.35); }
 .auth-cover { width:auto; aspect-ratio:3/4; object-fit:cover; border-radius:5px; box-shadow:0 24px 40px -16px rgba(2,6,23,.75), 0 0 0 1px rgba(255,255,255,.18); }
-.auth-panel { display:flex; align-items:center; padding: 44px 28px; background: linear-gradient(180deg,#ffffff, #f7f9fa); }
-@media (min-width:640px){ .auth-panel{ padding:52px 44px; } }
+.auth-panel { display:flex; align-items:center; padding: 36px 24px; background: linear-gradient(180deg,#ffffff, #f7f9fa); }
+@media (min-width:640px){ .auth-panel{ padding:40px 48px; } }
 </style>

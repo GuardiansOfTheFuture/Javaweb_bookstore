@@ -53,7 +53,7 @@ watch(
 <template>
   <div class="min-h-screen flex flex-col">
     <AppNav />
-    <main class="flex-1 w-full max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-20 pb-24 lg:pb-20">
+    <main class="site-container flex-1 pt-[76px] pb-24 lg:pb-14">
       <RouterView v-slot="{ Component }">
         <Transition name="fade" mode="out-in">
           <component :is="Component" />

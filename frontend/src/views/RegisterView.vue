@@ -167,7 +167,7 @@ async function submit() {
       </fieldset>
 
       <!-- 第二组：联系与收货（留白分区，不套卡不加分割线） -->
-      <fieldset class="mt-8">
+      <fieldset class="mt-6">
         <legend class="text-[13px] font-semibold text-ink">联系与收货</legend>
         <div class="mt-3.5 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div class="auth-field">

@@ -21,7 +21,7 @@ const hasRating = computed(() =>
 
 <template>
   <!-- 京东/淘宝式白卡：封面、两行截断标题、大号红价格、真实评分/评价数、真实库存与分类标签、可试读标签 -->
-  <article class="group bg-surface rounded-xl p-3 flex flex-col">
+  <article class="group bg-surface rounded-xl p-3.5 flex flex-col">
     <div class="relative">
       <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)]">
         <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
@@ -29,11 +29,11 @@ const hasRating = computed(() =>
       <FavoriteButton :book-id="book.id" class="absolute top-2 right-2" />
     </div>
 
-    <div class="flex-1 flex flex-col pt-2.5">
+    <div class="flex-1 flex flex-col pt-3">
       <RouterLink
         :to="`/books/${book.id}`"
         :title="book.name"
-        class="text-xs sm:text-sm font-medium leading-snug text-ink group-hover:text-brand-text transition-colors line-clamp-2 min-h-[2.4em]"
+        class="text-[13px] sm:text-[15px] font-medium leading-snug text-ink group-hover:text-brand-text transition-colors line-clamp-2 min-h-[2.4em]"
       >
         {{ book.name }}
       </RouterLink>
@@ -55,7 +55,7 @@ const hasRating = computed(() =>
       <div class="mt-auto pt-2.5 space-y-2">
         <div class="flex items-baseline justify-between gap-1 flex-wrap">
           <div class="text-brand-text font-bold tabular-nums leading-none">
-            <span class="text-xs sm:text-sm mr-0.5">¥</span><span class="text-[22px]">{{ formatPrice(book.price) }}</span>
+            <span class="text-xs sm:text-sm mr-0.5">¥</span><span class="text-2xl">{{ formatPrice(book.price) }}</span>
           </div>
           <StockBadge :stock="book.stock" />
         </div>
@@ -63,7 +63,7 @@ const hasRating = computed(() =>
           type="button"
           @click="cart.add(book.id)"
           :disabled="book.stock === 0"
-          class="btn-primary w-full !px-2 !py-1.5 !text-xs !rounded-md"
+          class="btn-primary w-full !px-2 !py-2 !text-[13px] !rounded-md"
         >
           {{ book.stock === 0 ? '暂时缺货' : '加入购物车' }}
         </button>

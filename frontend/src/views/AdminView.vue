@@ -1753,14 +1753,14 @@ async function confirmOrdersBatch() {
     <p class="text-sm text-muted mt-2">管理书目、分类、订单发货状态与 AI 知识库 FAQ（仅管理员可访问）</p>
 
     <div v-if="!auth.sessionReady" class="mt-8" aria-busy="true" aria-live="polite">
-      <div class="card-surface px-6 py-14 text-center">
+      <div class="card-surface px-6 py-9 text-center">
         <h2 class="font-display text-lg font-semibold">正在恢复登录状态…</h2>
         <p class="text-xs text-muted mt-2">正在校验登录会话并准备后台数据，请稍候。</p>
       </div>
     </div>
 
     <div v-else-if="!auth.isAdmin" class="mt-8">
-      <div class="card-surface px-6 py-14 text-center">
+      <div class="card-surface px-6 py-9 text-center">
         <p class="text-3xl mb-3">🔐</p>
         <h2 class="font-display text-lg font-semibold">需要管理员权限</h2>
         <p class="text-xs text-muted mt-2">请使用配置在 BOOKSTORE_ADMIN_USERS 中的管理员账号登录。</p>
@@ -1790,7 +1790,7 @@ async function confirmOrdersBatch() {
             :disabled="overviewLoading" @click="loadOverview">重试</button>
         </div>
 
-        <div v-if="overviewLoading && !overview" class="card-surface px-6 py-10 text-center text-sm text-muted" aria-busy="true">
+        <div v-if="overviewLoading && !overview" class="card-surface px-6 py-7 text-center text-sm text-muted" aria-busy="true">
           正在汇总真实订单与库存数据…
         </div>
 
@@ -1948,7 +1948,7 @@ async function confirmOrdersBatch() {
         </div>
 
         <div class="card-surface min-w-0 overflow-hidden">
-          <div v-if="zeroResultLoading" class="px-6 py-10 text-center text-sm text-muted" aria-busy="true">
+          <div v-if="zeroResultLoading" class="px-6 py-7 text-center text-sm text-muted" aria-busy="true">
             正在汇总真实零结果搜索日志…
           </div>
           <div v-else-if="zeroResultError" class="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-l-2 border-l-accent-muted">
@@ -1974,11 +1974,11 @@ async function confirmOrdersBatch() {
               </tbody>
             </table>
           </div>
-          <p v-else class="px-6 py-10 text-center text-sm text-muted">这段时间没有零结果搜索</p>
+          <p v-else class="px-6 py-7 text-center text-sm text-muted">这段时间没有零结果搜索</p>
         </div>
       </section>
 
-      <div class="mt-10 lg:flex lg:gap-10 lg:items-start">
+      <div class="mt-7 lg:flex lg:gap-8 lg:items-start">
       <aside id="admin-tabs-bar" class="lg:sticky lg:top-20 shrink-0 transition-all" :class="sidebarCollapsed ? 'lg:w-14' : 'lg:w-52'" aria-label="后台导航">
         <div class="liquid-glass flex lg:flex-col gap-4 lg:gap-6 overflow-x-auto lg:overflow-visible p-3 lg:p-4">
           <div v-for="group in tabGroups" :key="group.label" class="shrink-0">
@@ -2192,10 +2192,10 @@ async function confirmOrdersBatch() {
               </div>
             </div>
           </div>
-          <div v-else-if="booksLoading" class="card-surface px-6 py-12 text-center text-sm text-muted" aria-busy="true">
+          <div v-else-if="booksLoading" class="card-surface px-6 py-8 text-center text-sm text-muted" aria-busy="true">
             正在加载图书列表…
           </div>
-          <div v-else class="card-surface px-6 py-12 text-center" aria-live="polite">
+          <div v-else class="card-surface px-6 py-8 text-center" aria-live="polite">
             <h3 class="font-display text-base font-semibold text-ink">{{ bookEmptyState.title }}</h3>
             <p class="text-xs text-muted mt-2 break-words">{{ bookEmptyState.hint }}</p>
           </div>
@@ -2395,12 +2395,12 @@ async function confirmOrdersBatch() {
           </div>
 
           <p v-if="stockLoading && !stockAlerts" class="text-sm text-muted text-center py-10">正在加载库存预警…</p>
-          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length) && stockAppliedQ" class="card-surface px-6 py-12 text-center">
+          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length) && stockAppliedQ" class="card-surface px-6 py-8 text-center">
             <h3 class="font-display text-lg font-semibold">没有匹配的低库存图书</h3>
             <p class="text-xs text-muted mt-2">换个关键词试试，或清除搜索查看全部预警图书（统计数字仍为全量口径）。</p>
             <button type="button" class="btn-primary !px-5 !py-2 text-xs mt-4" :disabled="stockLoading" @click="clearStockSearch">清除搜索</button>
           </div>
-          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length)" class="card-surface px-6 py-12 text-center">
+          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length)" class="card-surface px-6 py-8 text-center">
             <p class="text-3xl mb-3">✅</p>
             <h3 class="font-display text-lg font-semibold">暂无低库存图书</h3>
             <p class="text-xs text-muted mt-2">
@@ -3013,12 +3013,12 @@ async function confirmOrdersBatch() {
               </tr>
             </tbody>
           </table>
-          <div v-else-if="!auditLoading && auditLoadedOnce && hasAuditFilter" class="px-6 py-14 text-center">
+          <div v-else-if="!auditLoading && auditLoadedOnce && hasAuditFilter" class="px-6 py-9 text-center">
             <h3 class="font-display text-lg font-semibold">没有匹配的审计记录</h3>
             <p class="text-xs text-muted mt-2">换个关键词或动作再试，或清除筛选看全部记录。</p>
             <button type="button" class="btn-primary !px-5 !py-2 text-xs mt-4" @click="clearAuditFilters">清除筛选</button>
           </div>
-          <div v-else-if="!auditLoading" class="px-6 py-14 text-center">
+          <div v-else-if="!auditLoading" class="px-6 py-9 text-center">
             <h3 class="font-display text-lg font-semibold">还没有后台操作记录</h3>
             <p class="text-xs text-muted mt-2">完成一次后台操作（如新增图书、确认发货）后，记录会自动出现在这里。</p>
           </div>

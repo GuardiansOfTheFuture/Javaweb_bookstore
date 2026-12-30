@@ -389,7 +389,7 @@ watch(
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto">
+  <div class="reading-container">
     <div class="mb-8">
       <h1 class="text-xl font-semibold mt-1">个人中心</h1>
       <p class="text-sm text-muted mt-2">查看并修改本人资料，或在登录后自助修改密码。</p>
@@ -518,13 +518,13 @@ watch(
         <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadStockAlerts">重新加载</button>
       </div>
 
-      <div v-else-if="showAlertsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+      <div v-else-if="showAlertsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
         <p class="text-sm font-medium text-ink">没有匹配的到货提醒</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">订阅里没有书名或作者包含「{{ alertsAppliedQ }}」的书，换个关键词试试。</p>
         <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearAlertsSearch">清除搜索</button>
       </div>
 
-      <div v-else-if="showAlertsEmptyNoSubscriptions" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+      <div v-else-if="showAlertsEmptyNoSubscriptions" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
         <p class="text-sm font-medium text-ink">还没有订阅任何到货提醒</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">遇到暂时缺货的书，在图书详情页购买区点「到货提醒我」，补货后就能在这里和消息通知里看到。</p>
         <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>
@@ -616,13 +616,13 @@ watch(
         <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadMyReviews">重新加载</button>
       </div>
 
-      <div v-else-if="showReviewsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+      <div v-else-if="showReviewsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
         <p class="text-sm font-medium text-ink">没有匹配的评价</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">你的评价里没有书名、作者或内容包含「{{ reviewsAppliedQ }}」的，换个关键词试试。</p>
         <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearReviewsSearch">清除搜索</button>
       </div>
 
-      <div v-else-if="showReviewsEmptyNone" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-10 text-center">
+      <div v-else-if="showReviewsEmptyNone" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
         <p class="text-sm font-medium text-ink">还没有写过评价</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">读完一本书后，在图书详情页的「读者评价」里写下你的看法，就会收在这里。</p>
         <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>

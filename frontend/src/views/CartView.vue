@@ -96,15 +96,15 @@ async function checkout() {
   <div>
     <h1 class="text-xl font-semibold mt-1">购物车</h1>
 
-    <div v-if="cart.loading" class="mt-8 space-y-3">
+    <div v-if="cart.loading" class="mt-5 space-y-3">
       <div v-for="n in 3" :key="n" class="skeleton h-28 rounded-2xl"></div>
     </div>
 
-    <EmptyState v-else-if="!cart.cart?.items.length" title="购物车还是空的" description="去挑一本喜欢的书，开启一段安静的阅读。" class="mt-8">
+    <EmptyState v-else-if="!cart.cart?.items.length" title="购物车还是空的" description="去挑一本喜欢的书，开启一段安静的阅读。" class="mt-5">
       <RouterLink to="/" class="btn-primary">去选书</RouterLink>
     </EmptyState>
 
-    <div v-else class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div v-else class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div class="lg:col-span-8 space-y-3">
         <div
           v-if="cart.cart.warnings?.length"
@@ -117,7 +117,7 @@ async function checkout() {
           :key="item.bookId"
           class="card-surface p-4 sm:p-5 flex gap-4 items-center"
         >
-          <div class="w-16 sm:w-20 shrink-0 aspect-[3/4] rounded-md overflow-hidden bg-canvas">
+          <div class="w-20 sm:w-24 shrink-0 aspect-[3/4] rounded-md overflow-hidden bg-canvas">
             <img v-if="coverUrl(item.image)" :src="coverUrl(item.image)" :alt="item.name" class="w-full h-full object-cover" />
             <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted">书</div>
           </div>
@@ -151,7 +151,7 @@ async function checkout() {
         </div>
       </div>
 
-      <aside class="lg:col-span-4 card-surface p-6 sm:p-7 lg:sticky lg:top-32">
+      <aside class="lg:col-span-4 card-surface p-6 lg:sticky lg:top-24">
         <h2 class="font-display text-lg font-semibold">订单摘要</h2>
 
         <!-- 结算区收货地址选择：登录后加载本人地址，默认选中默认地址，可切换 -->

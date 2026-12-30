@@ -141,16 +141,16 @@ watch(() => route.params.id, load)
   <div>
     <RouterLink to="/orders" class="print:hidden text-xs text-muted hover:text-accent-muted transition">← 返回我的订单</RouterLink>
 
-    <div v-if="loading" class="print:hidden mt-8 space-y-4">
+    <div v-if="loading" class="print:hidden mt-5 space-y-4">
       <div class="skeleton h-24 rounded-2xl"></div>
       <div class="skeleton h-64 rounded-2xl"></div>
     </div>
 
-    <EmptyState v-else-if="!order" title="无法查看该订单" description="订单不存在，或你不是该订单的持有人。" class="mt-8 print:hidden">
+    <EmptyState v-else-if="!order" title="无法查看该订单" description="订单不存在，或你不是该订单的持有人。" class="mt-5 print:hidden">
       <RouterLink to="/orders" class="btn-primary">返回订单列表</RouterLink>
     </EmptyState>
 
-    <div v-else class="print:hidden mt-8 space-y-6">
+    <div v-else class="print:hidden mt-5 space-y-6">
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
           <h1 class="font-display text-2xl font-semibold mt-2">订单明细</h1>

@@ -352,7 +352,7 @@ function changePage(p: number) {
     </section>
 
     <!-- 核心商品流：桌面 5~6 列白卡，移动双列，紧跟轮播/搜索区 -->
-    <section id="catalog" class="mt-10 scroll-mt-20">
+    <section id="catalog" class="mt-7 scroll-mt-20">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
           <h2 class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
@@ -366,7 +366,7 @@ function changePage(p: number) {
         >{{ filters.sort === 'ratingDesc' ? '返回综合排序' : '按评分排序 →' }}</button>
       </div>
 
-      <div class="section-surface mb-4">
+      <div class="section-surface mb-3">
         <CatalogToolbar :filters="filters" @change="changeFilters" />
       </div>
 
@@ -409,7 +409,7 @@ function changePage(p: number) {
     <!-- 首页补充楼层（墨黑点缀，不大面积铺色） -->
     <template v-if="!isFiltering">
       <!-- 高评分榜（全无真实评价时自动改为「编辑推荐」口径，不编造分数） -->
-      <section v-if="rankBooks.length" class="mt-12 section-surface">
+      <section v-if="rankBooks.length" class="mt-9 section-surface">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex items-center gap-2.5">
               <h2 class="text-lg sm:text-xl font-bold text-ink">{{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}</h2>
@@ -429,7 +429,7 @@ function changePage(p: number) {
               <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-brand-text' : 'text-muted'">
                 {{ i + 1 }}
               </span>
-              <div class="w-12 shrink-0">
+              <div class="w-14 shrink-0">
                 <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
               </div>
               <div class="flex-1 min-w-0">
@@ -446,7 +446,7 @@ function changePage(p: number) {
       </section>
 
       <!-- 编辑推荐 / 热门书单：横向滚动书卡行，复用 BookCard -->
-      <section v-if="editorBooks.length" class="mt-12">
+      <section v-if="editorBooks.length" class="mt-9">
         <div class="flex items-center justify-between gap-4 mb-3">
           <div class="flex items-center gap-2.5">
               <h2 class="text-lg sm:text-xl font-bold text-ink">热门书单</h2>
@@ -454,14 +454,14 @@ function changePage(p: number) {
           <span class="text-xs text-muted shrink-0">左右滑动浏览 →</span>
         </div>
         <div class="home-hscroll flex gap-3 sm:gap-4 overflow-x-auto pb-3 -mx-1 px-1 snap-x snap-mandatory">
-          <div v-for="book in editorBooks" :key="book.id" class="w-[180px] sm:w-[210px] shrink-0 snap-start">
+          <div v-for="book in editorBooks" :key="book.id" class="w-[190px] sm:w-[228px] shrink-0 snap-start">
             <BookCard :book="book" />
           </div>
         </div>
       </section>
 
       <!-- 专题书单：按真实分类取书 -->
-      <section v-if="topics.length" class="mt-12">
+      <section v-if="topics.length" class="mt-9">
         <div class="flex items-center gap-2.5 mb-3">
           <h2 class="text-lg sm:text-xl font-bold text-ink">分类精选</h2>
         </div>
@@ -475,7 +475,7 @@ function changePage(p: number) {
               {{ topic.category.description || '本店在架分类图书。' }}
             </p>
 
-            <div class="mt-4 grid grid-cols-3 gap-3">
+            <div class="mt-3 grid grid-cols-3 gap-3">
               <RouterLink
                 v-for="book in topic.books.slice(0, 3)"
                 :key="book.id"
@@ -501,7 +501,7 @@ function changePage(p: number) {
       </section>
 
       <!-- 服务说明条：只陈述当前已上线的真实功能，不写运费/包邮/退换承诺 -->
-      <section class="mt-14 grid grid-cols-2 lg:grid-cols-5 gap-x-8 gap-y-6" aria-label="服务说明">
+      <section class="mt-10 grid grid-cols-2 lg:grid-cols-5 gap-x-8 gap-y-5 border-t border-line pt-6" aria-label="服务说明">
         <div v-for="item in serviceItems" :key="item.tag">
           <h3 class="text-sm font-semibold text-ink">{{ item.title }}</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-muted">{{ item.desc }}</p>

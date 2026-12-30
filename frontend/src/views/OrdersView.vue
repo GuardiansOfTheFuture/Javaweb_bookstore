@@ -208,13 +208,13 @@ watch(
   <div>
     <h1 class="text-xl font-semibold mt-1">我的订单</h1>
 
-    <EmptyState v-if="!auth.isAuthenticated" title="登录后查看订单" description="订单与个人信息仅对本人可见，请先登录。" class="mt-8">
+    <EmptyState v-if="!auth.isAuthenticated" title="登录后查看订单" description="订单与个人信息仅对本人可见，请先登录。" class="mt-5">
       <RouterLink to="/login?redirect=/orders" class="btn-primary">去登录</RouterLink>
     </EmptyState>
 
     <template v-else>
       <!-- 状态筛选胶囊 + 关键词搜索：切换/搜索均回第 1 页，状态同步 URL query -->
-      <div class="mt-8 flex flex-col gap-4">
+      <div class="mt-5 flex flex-col gap-4">
         <div class="flex flex-wrap items-center gap-2">
           <button
             v-for="tab in STATUS_TABS"
@@ -247,7 +247,7 @@ watch(
         </form>
       </div>
 
-      <div v-if="loading && !loadedOnce" class="mt-8 space-y-4">
+      <div v-if="loading && !loadedOnce" class="mt-5 space-y-4">
         <div v-for="n in 3" :key="n" class="skeleton h-28 rounded-2xl"></div>
       </div>
 
@@ -255,7 +255,7 @@ watch(
         v-else-if="loadFailed && !loadedOnce"
         title="订单加载失败"
         description="网络或服务暂时不可用，请稍后重试。"
-        class="mt-8"
+        class="mt-5"
       >
         <button type="button" class="btn-primary" @click="load">重新加载</button>
       </EmptyState>
@@ -264,17 +264,17 @@ watch(
         v-else-if="loadedOnce && totalElements === 0 && hasFilter"
         title="没有符合条件的订单"
         description="换个状态或关键词试试，或清除筛选查看全部订单。"
-        class="mt-8"
+        class="mt-5"
       >
         <button type="button" class="btn-primary" @click="clearFilters">清除筛选</button>
       </EmptyState>
 
-      <EmptyState v-else-if="loadedOnce && totalElements === 0" title="还没有订单" description="挑几本好书，下单后会在这里看到进度。" class="mt-8">
+      <EmptyState v-else-if="loadedOnce && totalElements === 0" title="还没有订单" description="挑几本好书，下单后会在这里看到进度。" class="mt-5">
         <RouterLink to="/" class="btn-primary">去逛逛</RouterLink>
       </EmptyState>
 
       <template v-else-if="orders.length">
-        <div class="mt-8 space-y-4">
+        <div class="mt-5 space-y-4">
           <!-- 卡片外层改为 div 避免按钮嵌套在 RouterLink 内触发跳转；订单信息与金额仍可点进详情 -->
           <div
             v-for="order in orders"

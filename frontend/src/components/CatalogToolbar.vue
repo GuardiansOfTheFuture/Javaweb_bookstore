@@ -52,9 +52,9 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
 </script>
 
 <template>
-  <div class="mt-5 flex flex-col gap-3">
+  <div class="mt-3 flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
     <!-- 排序胶囊 + 仅看有货开关：与分类胶囊同一套 pill 风格，移动端横向滚动不溢出 -->
-    <div class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
+    <div class="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
       <button
         v-for="o in SORT_OPTIONS"
         :key="o.value"

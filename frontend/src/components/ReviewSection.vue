@@ -175,7 +175,7 @@ async function removeMine() {
 </script>
 
 <template>
-  <section class="mt-14 sm:mt-16" aria-labelledby="reviews-heading">
+  <section class="mt-9 sm:mt-10" aria-labelledby="reviews-heading">
     <h2 id="reviews-heading" class="text-xl font-semibold">读者评价</h2>
 
     <!-- 汇总：平均分大字 + 星级 + 真实条数（全量口径，不随星级筛选/分页变小）；无评价时不编造 0 分 -->
@@ -268,13 +268,13 @@ async function removeMine() {
 
       <!-- 评价列表 / 真实空状态（区分无评价与该星级无评价） -->
       <div v-if="reviews.length === 0 && ratingFilter !== null && summary.reviewCount > 0"
-        class="card-surface mt-6 px-6 py-12 text-center">
+        class="card-surface mt-5 px-6 py-9 text-center">
         <p class="font-display text-base font-medium">没有 {{ ratingFilter }} 星的评价</p>
         <p class="text-xs text-muted mt-2">换个星级看看，或清除筛选查看全部 {{ summary.reviewCount }} 条评价。</p>
         <button type="button" class="btn-ghost mt-4" :disabled="refreshing" @click="selectRatingFilter(null)">清除筛选</button>
       </div>
 
-      <div v-else-if="reviews.length === 0" class="card-surface mt-6 px-6 py-12 text-center">
+      <div v-else-if="reviews.length === 0" class="card-surface mt-5 px-6 py-9 text-center">
         <div class="inline-flex text-muted/45" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4"
             stroke-linejoin="round" fill="none">

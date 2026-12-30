@@ -469,7 +469,7 @@ onBeforeUnmount(() => {
 <style scoped>
 /* 容器：高度收紧消灭虚空带，圆角 16 与商品网格对齐 */
 .hero-section {
-  height: 612px;
+  height: 560px;
   border-radius: 28px;
   background: #141A22;
 }
@@ -527,7 +527,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   height: 100%;
-  padding: 14px 0 158px;
+  padding: 14px 0 142px;
 }
 .hero-copy-card {
   align-self: center;
@@ -850,26 +850,26 @@ onBeforeUnmount(() => {
 /* 桌面 / 平板横屏（≥768px）：左右双栏，文案卡左边缘 ≥96px 避开左箭头，书封区右留白避开右箭头 */
 @media (min-width: 768px) {
   .hero-section {
-    height: clamp(480px, 56vh, 540px);
+    height: clamp(448px, 54vh, 500px);
   }
   .hero-slide-body {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    gap: 24px;
-    padding: 28px 0 104px;
+    gap: 32px;
+    padding: 24px 0 92px;
   }
   .hero-copy-card {
     flex: 1 1 0;
     min-width: 0;
     width: auto;
-    max-width: 452px;
-    margin: 0 0 0 clamp(96px, 8vw, 128px);
+    max-width: 500px;
+    margin: 0 0 0 clamp(72px, 6vw, 96px);
     padding: clamp(20px, 2vw, 24px) clamp(22px, 2.6vw, 32px);
   }
   .hero-visual {
     flex: 0 0 auto;
-    margin-right: clamp(88px, 8vw, 120px);
+    margin-right: clamp(72px, 6vw, 96px);
     margin-left: 0;
     max-width: none;
   }
@@ -879,7 +879,7 @@ onBeforeUnmount(() => {
   }
   .hero-title {
     margin-top: 10px;
-    font-size: clamp(24px, 2.4vw, 34px);
+    font-size: clamp(28px, 2.6vw, 38px);
     line-height: 1.2;
   }
   .hero-author {
@@ -936,7 +936,7 @@ onBeforeUnmount(() => {
     color: rgba(203, 213, 225, 0.88);
   }
   .book-cover-card {
-    width: clamp(160px, 17vw, 220px);
+    width: clamp(190px, 18vw, 248px);
     padding: 10px;
     border-radius: 12px;
   }
@@ -969,7 +969,7 @@ onBeforeUnmount(() => {
     right: 20px;
   }
   .hero-dots {
-    bottom: 92px;
+    bottom: 82px;
     right: 28px;
   }
 }
@@ -1057,9 +1057,9 @@ onBeforeUnmount(() => {
 }
 .hero-entry:hover { text-decoration: underline; text-underline-offset: 4px; }
 @media (min-width: 768px) {
-  .hero-strip { padding: 16px 36px 18px; flex-wrap: nowrap; }
+  .hero-strip { padding: 14px 32px 16px; flex-wrap: nowrap; }
   .hero-shelf { right: 82%; bottom: -16px; }
-  .hero-shelf-book { width: 76px; margin-left: -22px; }
+  .hero-shelf-book { width: 88px; margin-left: -22px; }
   .hero-desc { font-size: 14px; }
 }
 @media (max-width: 767px) {

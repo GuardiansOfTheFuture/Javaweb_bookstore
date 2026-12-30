@@ -183,7 +183,7 @@ watch(
       >清除</button>
     </form>
 
-    <div v-if="loading && !loadedOnce" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-8">
+    <div v-if="loading && !loadedOnce" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
       <SkeletonCard v-for="n in 3" :key="n" />
     </div>
 
@@ -191,7 +191,7 @@ watch(
       v-else-if="loadFailed && !loadedOnce"
       title="收藏加载失败"
       description="网络或服务暂时不可用，请稍后重试。"
-      class="mt-8"
+      class="mt-5"
     >
       <button type="button" class="btn-primary" @click="load">重新加载</button>
     </EmptyState>
@@ -200,7 +200,7 @@ watch(
       v-else-if="showEmptyNoMatch"
       title="没有匹配的收藏"
       :description="`收藏里没有书名或作者包含「${appliedQ}」的书，换个关键词试试。`"
-      class="mt-8"
+      class="mt-5"
     >
       <button type="button" class="btn-primary" @click="clearSearch">清除搜索</button>
     </EmptyState>
@@ -209,13 +209,13 @@ watch(
       v-else-if="showEmptyNoFavorites"
       title="还没有收藏任何书"
       description="看到喜欢的书，点一下封面右上角的心形就能存到这里；去逛逛书目吧。"
-      class="mt-8"
+      class="mt-5"
     >
       <RouterLink to="/" class="btn-primary">去逛逛书目</RouterLink>
     </EmptyState>
 
     <template v-else-if="items.length">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mt-8">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
         <div v-for="f in items" :key="f.book.id" class="space-y-2">
           <BookCard :book="f.book" />
           <div class="flex items-center justify-between gap-2 px-1">
