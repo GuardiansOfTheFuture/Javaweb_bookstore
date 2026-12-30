@@ -19,7 +19,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -303,15 +302,57 @@ public class AdminService {
         if (!ALLOWED_UPLOAD_EXT.contains(ext)) {
             throw BusinessException.badRequest("仅支持 png/jpg/jpeg/webp/gif 格式的封面图片");
         }
+        // 文件头校验：扩展名可改名伪造，必须核对真实魔数与扩展名一致才落盘，
+        // 否则 HTML/脚本改名 .jpg 也能进 imagesDir 对外提供。字节只读一次，
+        // 校验与落盘共用同一份（已有 5MB 上限，一次读入内存可接受）。
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw BusinessException.badRequest("封面上传失败，请稍后重试");
+        }
+        if (!matchesMagicBytes(ext, bytes)) {
+            throw BusinessException.badRequest(
+                    "封面文件内容与扩展名不符，请上传真实的 png/jpg/jpeg/webp/gif 图片");
+        }
         String filename = UUID.randomUUID() + "." + ext;
         try {
             Files.createDirectories(imagesDir);
-            Files.copy(file.getInputStream(), imagesDir.resolve(filename),
-                    StandardCopyOption.REPLACE_EXISTING);
+            Files.write(imagesDir.resolve(filename), bytes);
         } catch (IOException e) {
             throw BusinessException.badRequest("封面上传失败，请稍后重试");
         }
         return filename;
+    }
+
+    /** 按扩展名核对文件头魔数；文件过短不足以判定同样按不符处理。 */
+    private static boolean matchesMagicBytes(String ext, byte[] bytes) {
+        return switch (ext) {
+            case "png" -> startsWith(bytes,
+                    new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+            case "jpg", "jpeg" -> startsWith(bytes, new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
+            case "gif" -> startsWithAscii(bytes, "GIF87a") || startsWithAscii(bytes, "GIF89a");
+            // WebP 是 RIFF 容器：前 4 字节 RIFF、第 8-11 字节 WEBP（RIFF 也可能是 WAV 等）
+            case "webp" -> bytes.length >= 12 && startsWithAscii(bytes, "RIFF")
+                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+            default -> false;
+        };
+    }
+
+    private static boolean startsWith(byte[] bytes, byte[] prefix) {
+        if (bytes.length < prefix.length) return false;
+        for (int i = 0; i < prefix.length; i++) {
+            if (bytes[i] != prefix[i]) return false;
+        }
+        return true;
+    }
+
+    private static boolean startsWithAscii(byte[] bytes, String prefix) {
+        if (bytes.length < prefix.length()) return false;
+        for (int i = 0; i < prefix.length(); i++) {
+            if (bytes[i] != (byte) prefix.charAt(i)) return false;
+        }
+        return true;
     }
 
     /**
