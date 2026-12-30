@@ -384,6 +384,15 @@ export const api = {
     const query = sp.toString()
     return request<PageResponse<Order>>(`/orders${query ? `?${query}` : ''}`)
   },
+  /** 导出本人订单 CSV：筛选语义与 myOrders 一致（status/q，不分页、最多 5000 单）；带 Bearer 拉 Blob。 */
+  exportMyOrders: (params: { status?: OrderStatus | ''; q?: string } = {}) => {
+    const sp = new URLSearchParams()
+    if (params.status) sp.set('status', params.status)
+    const keyword = params.q?.trim()
+    if (keyword) sp.set('q', keyword)
+    const query = sp.toString()
+    return downloadCsv(`/orders/export${query ? `?${query}` : ''}`)
+  },
   order: (id: string) => request<Order>(`/orders/${encodeURIComponent(id)}`),
   /** 取消本人订单：PENDING 取消并回补库存；已取消幂等返回；已发货/已完成 409 由后端人话报错。 */
   cancelOrder: (id: string) =>

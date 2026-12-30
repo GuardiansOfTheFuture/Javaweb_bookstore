@@ -9,7 +9,17 @@ import com.bookstore.dto.CartRequests.CreateOrderRequest;
 import com.bookstore.dto.OrderDto;
 import com.bookstore.dto.ShippingSnapshot;
 import com.bookstore.service.AddressService;
+import com.bookstore.service.OrderCsvExporter;
 import com.bookstore.service.OrderService;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,6 +74,34 @@ public class OrderController {
             @RequestParam(required = false) String q) {
         return ApiResponse.ok(orderService.listMyOrders(
                 AuthContext.require().userId(), page, size, status, q));
+    }
+
+    /**
+     * 导出本人订单 CSV：与「我的订单」列表同一 status/q 筛选口径（非法 status 400 人话），
+     * 只导出登录用户自己的订单、不接受前端传 userId；不分页，最多 5000 单，
+     * X-Export-Truncated 始终返回 true/false。固定路径 /export 由 Spring 字面量优先匹配，
+     * 不会被 /{id} 当订单号吞掉。买家导出本人数据不记后台审计（审计只记管理员行为）。
+     */
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exportMine(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q) {
+        List<OrderDto> orders = orderService.listMyOrdersForExport(
+                AuthContext.require().userId(), status, q);
+        boolean truncated = orders.size() > OrderCsvExporter.EXPORT_MAX_ROWS;
+        List<OrderDto> limited = truncated
+                ? orders.stream().limit(OrderCsvExporter.EXPORT_MAX_ROWS).toList()
+                : orders;
+        byte[] body = OrderCsvExporter.toCsvBytes(limited);
+
+        String timestamp = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+                .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"my-orders-" + timestamp + ".csv\"");
+        headers.set("X-Export-Truncated", String.valueOf(truncated));
+        return new ResponseEntity<>(body, headers, HttpStatus.OK);
     }
 
     @GetMapping("/{id}")

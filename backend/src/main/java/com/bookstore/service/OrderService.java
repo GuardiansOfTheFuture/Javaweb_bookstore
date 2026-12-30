@@ -382,6 +382,24 @@ public class OrderService {
         return PageResponse.of(toDtos(result.getContent()), safePage, safeSize, result.getTotalElements());
     }
 
+    /**
+     * 买家导出本人订单（GET /api/orders/export）：筛选口径与 listMyOrders 完全一致
+     * （status 非法 400 人话、q 转义、历史行推导归类、ordertime 倒序），只查本人订单；
+     * 不分页，最多取 EXPORT_MAX_ROWS + 1 行供控制器判定截断（仿后台导出）。
+     */
+    @Transactional(readOnly = true)
+    public List<OrderDto> listMyOrdersForExport(String userId, String status, String q) {
+        OrderStatus requested = OrderStatus.parseFilter(status);
+        String keyword = q == null ? "" : q.trim();
+        String pattern = keyword.isEmpty() ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        Page<OrderEntity> result = orderRepository.findMyOrders(userId,
+                requested != null, requested == null ? null : requested.name(),
+                pattern != null, pattern,
+                PageRequest.of(0, OrderCsvExporter.EXPORT_MAX_ROWS + 1));
+        return toDtos(result.getContent());
+    }
+
     /** LIKE 通配符字面转义（转义符 '!'），与 BookSearchCustomImpl.escapeLike 同一口径，防止 %/_/! 通配注入。 */
     private static String escapeLike(String value) {
         return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");

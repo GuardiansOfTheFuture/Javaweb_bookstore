@@ -44,6 +44,7 @@ const totalPages = ref(0)
 const statusFilter = ref<OrderStatus | ''>('')
 const keywordInput = ref('')
 const appliedQ = ref('')
+const exporting = ref(false)
 const buyingAgainOrderId = ref<string | null>(null)
 const buyAgainResult = ref<BuyAgainResult | null>(null)
 const buyAgainSourceId = ref('')
@@ -165,6 +166,31 @@ function goPage(target: number) {
   void load()
 }
 
+/** 导出本人订单 CSV：按当前已应用的 status 筛选与搜索关键词，导出中禁用防重复点击。 */
+async function exportOrders() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const res = await api.exportMyOrders({
+      ...(statusFilter.value ? { status: statusFilter.value } : {}),
+      ...(appliedQ.value ? { q: appliedQ.value } : {}),
+    })
+    const url = URL.createObjectURL(res.blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = res.filename || 'my-orders.csv'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    toast.show(res.truncated ? '订单较多，仅导出前 5000 单，请缩小筛选范围' : '订单 CSV 导出完成')
+  } catch (e) {
+    toast.show(e instanceof Error ? e.message : '订单导出失败，请稍后重试', 'error')
+  } finally {
+    exporting.value = false
+  }
+}
+
 /** 一键复购：所有状态订单均可点；请求期间全部再次购买按钮禁用防连点，合并结果刷新 cart store 徽标。 */
 async function buyAgain(order: Order) {
   if (buyingAgainOrderId.value !== null) return
@@ -226,6 +252,12 @@ watch(
             @click="selectStatus(tab.key)"
           >{{ tab.label }}</button>
           <span v-if="loadedOnce" class="text-xs text-muted ml-1">共 {{ totalElements }} 笔</span>
+          <button
+            type="button"
+            :disabled="exporting"
+            class="btn-ghost shrink-0 ml-auto disabled:opacity-50 disabled:cursor-not-allowed"
+            @click="exportOrders"
+          >{{ exporting ? '导出中…' : '导出 CSV' }}</button>
         </div>
         <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg" @submit.prevent="submitSearch">
           <label for="order-search-input" class="sr-only">搜索订单号或书名</label>
