@@ -25,10 +25,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Bearer-token authentication backed by the auth_session table (shared across restarts
@@ -43,9 +48,16 @@ import org.springframework.transaction.annotation.Transactional;
  * 为 1，没有「无限」档）：发新会话后若该用户会话总数超限，按创建时间淘汰最旧的超额
  * 行，刚发出的新会话永不被淘汰。否则多次登录/多设备会无限累积有效令牌，旧令牌
  * 泄露的有效窗口也被拉满。
+ *
+ * 过期会话全局机会式清理：登录/注册发新会话时顺带批量删全部 expiresAt <= now
+ * 的行（与 authenticate 的过期拒绝口径一致），不再只清登录者自己的——用户登录
+ * 一次后永不回来，过期行也不会永远留表。清理走独立 REQUIRES_NEW 事务且失败
+ * 只 warn，绝不拖垮登录/注册主流程；authenticate 热路径不触发全局删。
  */
 @Service
 public class AuthService {
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
     /** Returned on successful login/register; user never contains a password hash. */
     public record AuthResult(String token, UserDto user) {}
 
@@ -55,6 +67,8 @@ public class AuthService {
     private final Duration ttl;
     private final int maxSessionsPerUser;
     private final Clock clock;
+    /** 过期会话全局清理的独立事务（REQUIRES_NEW）；纯单元测试构造传 null 时跳过清理。 */
+    private final TransactionTemplate cleanupTransactionTemplate;
 
     /** 兼容既有纯 Mockito 单测；Spring 注入走下方带 Clock 的构造器。 */
     public AuthService(
@@ -76,6 +90,17 @@ public class AuthService {
         this(userRepository, sessionRepository, adminUsernames, ttlHours, 10, clock);
     }
 
+    /** 带会话上限的构造器；无事务管理器时跳过过期会话全局清理（纯单元测试）。 */
+    public AuthService(
+            UserRepository userRepository,
+            AuthSessionRepository sessionRepository,
+            String adminUsernames,
+            long ttlHours,
+            int maxSessionsPerUser,
+            Clock clock) {
+        this(userRepository, sessionRepository, adminUsernames, ttlHours, maxSessionsPerUser, clock, null);
+    }
+
     @Autowired
     public AuthService(
             UserRepository userRepository,
@@ -83,7 +108,8 @@ public class AuthService {
             @Value("${bookstore.admin-usernames:}") String adminUsernames,
             @Value("${bookstore.auth.token-ttl-hours:12}") long ttlHours,
             @Value("${bookstore.auth.max-sessions-per-user:10}") int maxSessionsPerUser,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.clock = clock;
@@ -91,6 +117,13 @@ public class AuthService {
                 .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
         this.ttl = Duration.ofHours(Math.max(1, ttlHours));
         this.maxSessionsPerUser = Math.max(1, maxSessionsPerUser);
+        if (transactionManager == null) {
+            this.cleanupTransactionTemplate = null;
+        } else {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.cleanupTransactionTemplate = template;
+        }
     }
 
     @Transactional
@@ -108,7 +141,6 @@ public class AuthService {
                 // Upgrade is best-effort; never fail a valid login because of an old narrow column.
             }
         }
-        cleanupExpiredSessions(user.getId());
         return issueSession(user);
     }
 
@@ -212,6 +244,7 @@ public class AuthService {
     }
 
     private AuthResult issueSession(UserEntity user) {
+        purgeExpiredSessionsGlobally();
         boolean admin = adminUsernames.contains(user.getUsername());
         String token = randomToken();
         LocalDateTime now = LocalDateTime.now(clock);
@@ -253,11 +286,26 @@ public class AuthService {
         }
     }
 
-    /** 顺带清理：登录时删除该用户已过期的会话行，无需定时任务框架。 */
-    private void cleanupExpiredSessions(String userId) {
-        var expired = sessionRepository.findByUserIdAndExpiresAtBefore(userId, LocalDateTime.now(clock));
-        if (!expired.isEmpty()) {
-            sessionRepository.deleteAll(expired);
+    /**
+     * 过期会话机会式全局清理：发新会话（登录/注册公共路径）时顺带批量删全部
+     * expiresAt <= now 的行——含永不回来用户的过期行，不再只清登录者自己的。
+     * 单独 REQUIRES_NEW 事务 + 单独 try/catch：清理失败只 warn，绝不回滚
+     * 登录/注册。只记删除行数，不记 token/用户名。authenticate 热路径不触发，
+     * 它已有「过期行见一行删一行」的行为。无事务管理器（纯单元测试）时跳过。
+     */
+    private void purgeExpiredSessionsGlobally() {
+        if (cleanupTransactionTemplate == null) {
+            return;
+        }
+        try {
+            LocalDateTime now = LocalDateTime.now(clock);
+            Integer purged = cleanupTransactionTemplate.execute(
+                    status -> sessionRepository.deleteExpiredSessions(now));
+            if (purged != null && purged > 0) {
+                log.info("过期会话清理：删除 {} 行已过期登录会话", purged);
+            }
+        } catch (Exception e) {
+            log.warn("过期会话清理失败（不影响本次登录）：error={}", e.toString());
         }
     }
 

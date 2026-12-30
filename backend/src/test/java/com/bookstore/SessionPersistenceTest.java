@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** Real H2 persistence checks for Bearer sessions: restart/new-instance safe, hash-only storage. */
 @SpringBootTest
@@ -36,6 +37,7 @@ class SessionPersistenceTest {
     @Autowired private UserRepository userRepository;
     @Autowired private AuthSessionRepository sessionRepository;
     @Autowired private Clock clock;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     private Set<String> initialSessionIds;
     private final List<String> createdUserIds = new ArrayList<>();
@@ -60,7 +62,7 @@ class SessionPersistenceTest {
     }
 
     private AuthService newService() {
-        return new AuthService(userRepository, sessionRepository, "demo", 12, clock);
+        return new AuthService(userRepository, sessionRepository, "demo", 12, 10, clock, transactionManager);
     }
 
     private LoginRequest demoLogin() {
@@ -164,7 +166,7 @@ class SessionPersistenceTest {
                 "sliding renewal extends expires_at by a full TTL");
         assertTrue(row.getLastSeenAt().isAfter(initialSeen));
 
-        // Login cleans up expired sessions belonging to the same user (no scheduler needed).
+        // Login opportunistically purges ALL expired sessions globally (no scheduler needed).
         String staleHash = AuthService.hashToken("stale-token-for-cleanup");
         AuthSessionEntity stale = new AuthSessionEntity();
         stale.setId(UUID.randomUUID().toString());

@@ -46,8 +46,6 @@ class AuthServiceTest {
         authService = new AuthService(userRepository, sessionRepository, "admin-user", 12);
         lenient().when(sessionRepository.findByTokenHash(anyString()))
                 .thenAnswer(inv -> Optional.ofNullable(storedSessions.get(inv.getArgument(0))));
-        lenient().when(sessionRepository.findByUserIdAndExpiresAtBefore(anyString(), any()))
-                .thenReturn(List.of());
         lenient().doAnswer(inv -> {
             AuthSessionEntity entity = inv.getArgument(0);
             storedSessions.put(entity.getTokenHash(), entity);
