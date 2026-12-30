@@ -262,7 +262,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
 | GET / PUT | `/api/profile` | 登录（`@RequireAuth`） | 查看/修改**本人**资料：仅 `phone` / `cellphone` / `email` / `address`（沿用 `user` 表已有字段），用户名不可改（已写入订单与 `auth_session` 快照）；目标用户只从登录会话取，请求体里伪造 `userId` / `username` / `admin` 一律忽略；Bean Validation 人话报错 |
 | POST | `/api/profile/password` `{currentPassword,newPassword}` | 登录（`@RequireAuth`） | 修改密码：校验当前密码（错则 400「当前密码不正确，请重新输入」）、新密码 6-100 字符人话报错、沿用 PBKDF2-HmacSHA256 哈希；成功后删除该用户**除当前会话外**的全部 `auth_session` 行，响应与日志均不含口令/令牌 |
-| GET/POST/PUT/DELETE | `/api/cart` `/api/cart/items` `/api/cart/items/{bookId}` | 匿名可用 | 购物车增删改查（`X-Cart-Token`，落库 `cart_item`；返回 `warnings` 提示失效书/库存不足，条目含真实 `stock`） |
+| GET/POST/PUT/DELETE | `/api/cart` `/api/cart/items` `/api/cart/items/{bookId}` | 匿名可用 | 购物车增删改查（`X-Cart-Token`，落库 `cart_item`；返回 `warnings` 提示失效书/库存不足，条目含真实 `stock`；购物车 7 天未更新整车过期，查看/加购/改量/删除/复购合并/下单任一路径先清过期车，旧书不复活进新订单） |
 | GET | `/api/favorites?page=&size=&q=` | 登录（`@RequireAuth`） | 本人收藏**服务端分页**（`page` 默认 1、`size` 默认 12，钳制 page≥1、size 1~50，非数字 400 人话）+ 可选 `q` 书名/作者关键词（trim 后不区分大小写模糊匹配，`%`/`_` 转义按字面）；响应 `PageResponse<FavoriteDto>`（`items/page/size/totalElements/totalPages`，`totalElements` 为筛选后条数），按收藏时间倒序（`created_at desc, id desc`，DB 层 JOIN 图书表筛选分页）；每项 `FavoriteDto { book: BookDto, favoritedAt }`，`book` 含完整图书信息与真实 `stock` 及 `averageRating` / `reviewCount`（本页一次批量汇总）；图书已删除的失效行读取时过滤并顺带清理残留，不 500、不返回幽灵书 |
 | GET | `/api/favorites/ids` | 登录（`@RequireAuth`） | 本人全部已收藏 `bookId` 字符串数组（轻量接口，供前端 store 判断全站收藏按钮状态，不含书目详情）；失效行不返回并顺带清理；未登录 401 |
 | POST | `/api/favorites/{bookId}` | 登录（`@RequireAuth`） | 收藏一本书，幂等（重复收藏同一本不报错、不产生重复行），返回该收藏项 `FavoriteDto`；bookId 不存在返回 404「图书不存在或已下架，无法收藏」 |
@@ -338,7 +338,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] 书目列表（分页 / 分类 / 关键词）、书目详情、分类列表
 - [x] 注册、登录、退出（PBKDF2 兼容 + 旧明文登录自动升级）
 - [x] **会话持久化**：Bearer 随机令牌落库 `auth_session`（仅存 SHA-256 哈希，重启/多实例共享、多端互不影响、过期删行、节流滑动续期、登录顺带清理过期行）
-- [x] 购物车增删改查（匿名 `X-Cart-Token`，价格实时查库，**落库 `cart_item` 持久化**，失效书过滤并人话提示）
+- [x] 购物车增删改查（匿名 `X-Cart-Token`，价格实时查库，**落库 `cart_item` 持久化**，失效书过滤并人话提示；7 天未更新整车过期且所有读写路径统一清理，加购/改量不复活旧书）
 - [x] 下单（`state=false` 待发货，金额按订单项小计重算，已知库存原子扣减防超卖）、我的订单、订单明细（本人/管理员边界；订单详情页提供「打印清单」按钮，可打印或另存为 PDF 留底，纯前端打印样式实现）
 - [x] 后台图书/分类管理（含封面上传、库存 `stock` 维护）与订单按状态查询、确认发货
 - [x] **库存字段全链路**（`book.stock`：NULL 未知 / 0 缺货 / >0 在售，实体/DTO/KB/AI/前端/下单扣减一致）

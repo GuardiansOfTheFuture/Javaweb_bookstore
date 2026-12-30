@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
  * survive backend restarts. All prices are always read live from the book table;
  * known stock (book.stock != null) is enforced on add/update and reported to the UI.
  * Stale rows whose book was deleted/unlisted are filtered out with a human-readable warning.
+ * 购物车整体 7 天未更新即过期（以最近一行 updatedAt 为准）：查看/加购/改量/删除/复购合并/
+ * 下单快照任一路径都会先清掉过期整车，旧书绝不被新操作「复活」带进新订单。
  */
 @Service
 @Transactional
@@ -54,12 +56,11 @@ public class CartService {
 
     public CartDto getCart(String token) {
         String effective = ensureToken(token);
-        List<CartItemEntity> rows = rowsOf(effective);
-        if (rows.isEmpty()) {
+        if (purgeIfExpired(effective)) {
             return CartDto.empty(effective);
         }
-        if (isExpired(rows)) {
-            cartItemRepository.deleteByCartToken(effective);
+        List<CartItemEntity> rows = rowsOf(effective);
+        if (rows.isEmpty()) {
             return CartDto.empty(effective);
         }
         return buildCart(effective, rows);
@@ -82,6 +83,8 @@ public class CartService {
             }
         }
         String effective = ensureToken(token);
+        // 校验已通过才清过期车：失败的加购不顺手删车；过期旧行先清掉再合并，旧书不复活。
+        purgeIfExpired(effective);
         CartItemEntity row = cartItemRepository
                 .findByCartTokenAndBookId(effective, book.getId()).orElse(null);
         int current = row == null ? 0 : row.getQuantity();
@@ -109,6 +112,8 @@ public class CartService {
             throw BusinessException.badRequest("数量需在 0 到 99 之间");
         }
         String effective = ensureToken(token);
+        // 过期车先整车作废：改量不能让 7 天前的旧行复活，过期后按「行不存在」返回空车。
+        purgeIfExpired(effective);
         CartItemEntity row = cartItemRepository
                 .findByCartTokenAndBookId(effective, bookId).orElse(null);
         if (row == null) {
@@ -136,6 +141,7 @@ public class CartService {
 
     public CartDto removeItem(String token, String bookId) {
         String effective = ensureToken(token);
+        purgeIfExpired(effective);
         cartItemRepository.findByCartTokenAndBookId(effective, bookId)
                 .ifPresent(cartItemRepository::delete);
         return buildCart(effective, rowsOf(effective));
@@ -151,11 +157,13 @@ public class CartService {
      * 一键复购内部合并写入口（仅供 OrderService.buyAgain 在同一事务内调用，不改变 addItem 抛异常口径）：
      * 把调用方已按库存算好的各书增量累加进指定购物车（同书累加而非覆盖），单书总量防御性封顶 99 且绝不削减已有数量；
      * increments 中 null/<=0 的项直接忽略。token 为空时生成新 token 并随返回的 CartDto 带回；全跳过（increments 全空）时
-     * 不新增/修改任何购物车行，只回传合并后的当前购物车快照。
+     * 不新增/修改任何购物车行（过期整车清理除外，与其他路径统一口径），只回传合并后的当前购物车快照。
      */
     @Transactional
     public CartDto addManyCapped(String token, Map<String, Integer> increments) {
         String effective = ensureToken(token);
+        // 防御性统一口径：buyAgain 已先 snapshot 清过期，这里再清一次保证任何调用方都不合并进过期车。
+        purgeIfExpired(effective);
         Map<String, Integer> clean = increments == null ? Map.of() : increments;
         LocalDateTime now = LocalDateTime.now(clock);
         for (Map.Entry<String, Integer> entry : clean.entrySet()) {
@@ -192,12 +200,11 @@ public class CartService {
             return Map.of();
         }
         String effective = token.trim();
-        List<CartItemEntity> rows = rowsOf(effective);
-        if (rows.isEmpty()) {
+        if (purgeIfExpired(effective)) {
             return Map.of();
         }
-        if (isExpired(rows)) {
-            cartItemRepository.deleteByCartToken(effective);
+        List<CartItemEntity> rows = rowsOf(effective);
+        if (rows.isEmpty()) {
             return Map.of();
         }
         Map<String, Integer> quantities = new LinkedHashMap<>();
@@ -205,6 +212,20 @@ public class CartService {
             quantities.put(row.getBookId(), row.getQuantity());
         }
         return quantities;
+    }
+
+    /**
+     * 购物车 7 天过期统一收口：以整车最近一次 updatedAt 为准，超过 TTL 整车作废（不部分保留），
+     * 返回是否已清理。所有读写路径（查看/加购/改量/删除/复购合并/下单快照）都先过这里，
+     * 避免旧口径下只有查看与下单查过期、加购却把 7 天前的旧书复活进新订单。
+     */
+    private boolean purgeIfExpired(String token) {
+        List<CartItemEntity> rows = rowsOf(token);
+        if (rows.isEmpty() || !isExpired(rows)) {
+            return false;
+        }
+        cartItemRepository.deleteByCartToken(token);
+        return true;
     }
 
     private List<CartItemEntity> rowsOf(String token) {

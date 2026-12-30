@@ -8,9 +8,13 @@ import static org.mockito.Mockito.when;
 
 import com.bookstore.common.BusinessException;
 import com.bookstore.domain.BookEntity;
+import com.bookstore.domain.CartItemEntity;
 import com.bookstore.dto.CartDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.service.CartService;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -119,5 +123,60 @@ class CartServiceTest {
                 () -> cartService.addItem(null, "b0", 1));
         assertEquals(400, ex.getStatus());
         assertTrue(ex.getMessage().contains("缺货"));
+    }
+
+    /** 固定时钟下预置一行购物车（updatedAt 距今 daysAgo 天），返回带该时钟的 CartService。 */
+    private CartService serviceWithSeededRow(String token, String bookId, int quantity, long daysAgo) {
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        LocalDateTime now = LocalDateTime.of(2026, 12, 30, 11, 17);
+        CartItemEntity row = new CartItemEntity();
+        row.setId("seed-" + token + "-" + bookId);
+        row.setCartToken(token);
+        row.setBookId(bookId);
+        row.setQuantity(quantity);
+        row.setCreatedAt(now.minusDays(daysAgo));
+        row.setUpdatedAt(now.minusDays(daysAgo));
+        cartRepoStub.repository().save(row);
+        Clock fixed = Clock.fixed(now.atZone(zone).toInstant(), zone);
+        return new CartService(bookRepository, cartRepoStub.repository(), fixed);
+    }
+
+    @Test
+    void addItemDoesNotReviveExpiredCart() {
+        when(bookRepository.findById(anyString())).thenAnswer(inv -> {
+            String id = inv.getArgument(0);
+            return Optional.of(book(id, "书" + id, 10.0, null));
+        });
+        // 8 天前更新的旧车已过期：先加购新书也不能把旧书带回来
+        CartService service = serviceWithSeededRow("tok-expired", "b-old", 2, 8);
+        CartDto cart = service.addItem("tok-expired", "b-new", 1);
+        assertEquals(1, cart.items().size());
+        assertEquals("b-new", cart.items().get(0).bookId());
+        assertEquals(1, cart.totalQuantity());
+        // 旧行已真删，再查看仍只有新书
+        assertEquals(1, service.getCart("tok-expired").items().size());
+    }
+
+    @Test
+    void addItemMergesIntoUnexpiredCart() {
+        when(bookRepository.findById(anyString())).thenAnswer(inv -> {
+            String id = inv.getArgument(0);
+            return Optional.of(book(id, "书" + id, 10.0, null));
+        });
+        // 6 天前更新仍在 7 天窗口内：旧书保留并与新书合并
+        CartService service = serviceWithSeededRow("tok-fresh", "b-old", 2, 6);
+        CartDto cart = service.addItem("tok-fresh", "b-new", 1);
+        assertEquals(2, cart.items().size());
+        assertEquals(3, cart.totalQuantity());
+    }
+
+    @Test
+    void updateItemOnExpiredCartReturnsEmptyAndPurges() {
+        // 过期车在查书之前就整车作废，这里刻意不桩 bookRepository：改量不应再触碰旧行
+        CartService service = serviceWithSeededRow("tok-stale", "b-old", 2, 8);
+        CartDto cart = service.updateItem("tok-stale", "b-old", 5);
+        assertTrue(cart.items().isEmpty());
+        assertEquals(0, cart.totalQuantity());
+        assertTrue(service.getCart("tok-stale").items().isEmpty());
     }
 }
