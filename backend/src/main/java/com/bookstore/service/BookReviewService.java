@@ -11,14 +11,17 @@ import com.bookstore.dto.MyReviewDto;
 import com.bookstore.dto.ReviewRequests.ReviewRequest;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.BookReviewRepository;
+import com.bookstore.repository.OrderItemRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -34,19 +37,24 @@ import org.springframework.transaction.annotation.Transactional;
  * 汇总口径：averageRating / reviewCount / ratingDistribution 全部按 book_review 真实行全量计算
  * （数据库聚合，不受星级筛选与分页影响），无评价时 averageRating=null、reviewCount=0；
  * 图书被后台删除后软引用失效，公开接口查书目不存在返回 404，残留评价行不阻塞删书（无外键）。
+ * 每条评价带 verifiedPurchase「已购评价」标识（作者有该书未取消订单，含 status=null 老行）；
+ * 未购买不禁止发表，只是无此标。
  */
 @Service
 @Transactional
 public class BookReviewService {
     private final BookReviewRepository reviewRepository;
     private final BookRepository bookRepository;
+    private final OrderItemRepository orderItemRepository;
     private final CatalogService catalogService;
     private final Clock clock;
 
     public BookReviewService(BookReviewRepository reviewRepository, BookRepository bookRepository,
+                             OrderItemRepository orderItemRepository,
                              CatalogService catalogService, Clock clock) {
         this.reviewRepository = reviewRepository;
         this.bookRepository = bookRepository;
+        this.orderItemRepository = orderItemRepository;
         this.catalogService = catalogService;
         this.clock = clock;
     }
@@ -73,7 +81,19 @@ public class BookReviewService {
         Page<BookReviewEntity> result = reviewRepository.findPageByBookId(bookId,
                 ratingFilter != null, ratingFilter == null ? 0 : ratingFilter,
                 PageRequest.of(safePage - 1, safeSize));
-        List<BookReviewDto> reviews = result.getContent().stream().map(BookReviewDto::from).toList();
+        // 「已购评价」判定：本页作者 + mine 作者去重后一次批量查（禁止逐条 N+1），
+        // 口径见 OrderItemRepository.findVerifiedBuyerIds（已取消排除、老行计入）。
+        BookReviewEntity mineRow = currentUserId == null ? null
+                : reviewRepository.findByUserIdAndBookId(currentUserId, bookId).orElse(null);
+        Set<String> authorIds = new HashSet<>();
+        result.getContent().forEach(row -> authorIds.add(row.getUserId()));
+        if (mineRow != null) {
+            authorIds.add(mineRow.getUserId());
+        }
+        Set<String> verifiedBuyers = verifiedBuyerIds(bookId, authorIds);
+        List<BookReviewDto> reviews = result.getContent().stream()
+                .map(row -> BookReviewDto.from(row, verifiedBuyers.contains(row.getUserId())))
+                .toList();
 
         Object[] aggregate = reviewRepository.aggregateByBookId(bookId).get(0);
         long reviewCount = ((Number) aggregate[0]).longValue();
@@ -89,9 +109,8 @@ public class BookReviewService {
                     ((Number) row[1]).longValue());
         }
 
-        BookReviewDto mine = currentUserId == null ? null
-                : reviewRepository.findByUserIdAndBookId(currentUserId, bookId)
-                        .map(BookReviewDto::from).orElse(null);
+        BookReviewDto mine = mineRow == null ? null
+                : BookReviewDto.from(mineRow, verifiedBuyers.contains(mineRow.getUserId()));
 
         return new BookReviewSummaryDto(averageRating, (int) reviewCount, reviews,
                 safePage, safeSize, result.getTotalElements(), result.getTotalPages(),
@@ -185,7 +204,16 @@ public class BookReviewService {
         row.setContent(content);
         row.setUpdatedAt(now);
         reviewRepository.save(row);
-        return BookReviewDto.from(row);
+        // 发表/修改后立刻带真实已购判定，作者能马上看到自己的「已购评价」标。
+        return BookReviewDto.from(row, verifiedBuyerIds(bookId, Set.of(userId)).contains(userId));
+    }
+
+    /** 批量已购判定：作者集合为空短路不查库（IN 空集合在部分数据库报错）。 */
+    private Set<String> verifiedBuyerIds(String bookId, Set<String> userIds) {
+        if (userIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(orderItemRepository.findVerifiedBuyerIds(bookId, userIds));
     }
 
     /** 删除本人对该书的评价：幂等，没评价过也成功，绝不触碰他人行。 */

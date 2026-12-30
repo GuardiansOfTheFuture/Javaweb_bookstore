@@ -212,7 +212,11 @@ async function removeMine() {
         <template v-if="auth.isAuthenticated">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="text-sm font-medium">{{ myReview ? '我的评价' : '写下你的评价' }}</h3>
-            <span v-if="myReview" class="text-[11px] text-muted">已评价，可修改或删除</span>
+            <span v-if="myReview" class="flex items-center gap-2">
+              <span v-if="myReview.verifiedPurchase"
+                class="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand-text">已购评价</span>
+              <span class="text-[11px] text-muted">已评价，可修改或删除</span>
+            </span>
           </div>
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <span class="text-xs text-muted">我的评分</span>
@@ -294,6 +298,8 @@ async function removeMine() {
                   {{ r.username.slice(0, 1).toUpperCase() }}
                 </span>
                 <span class="text-sm font-medium">{{ r.username }}</span>
+                <span v-if="r.verifiedPurchase"
+                  class="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand-text">已购评价</span>
                 <StarRating :value="r.rating" size="sm" />
               </div>
               <span class="text-[11px] text-muted">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>

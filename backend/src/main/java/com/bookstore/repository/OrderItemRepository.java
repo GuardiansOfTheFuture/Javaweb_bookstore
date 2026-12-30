@@ -45,4 +45,16 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Stri
             + "where oi.quantity > 0 and (o.status is null or o.status <> 'CANCELLED') "
             + "group by b.id, b.name order by sum(oi.quantity) desc, b.id asc")
     List<Object[]> findTopBooksByQuantity(org.springframework.data.domain.Pageable pageable);
+
+    /**
+     * 「已购评价」批量判定：给定图书与一批评价作者 userId，返回其中在本店买过该书的
+     * userId（distinct，一人多单只回一行）。口径与热销聚合一致：订单
+     * status='CANCELLED' 排除、status=null 老行计入。只按本页作者批量查一次，
+     * 禁止逐条 N+1；userIds 为空时调用方短路（IN 空集合在部分数据库报错）。
+     */
+    @Query("select distinct o.user.id from OrderItemEntity oi join oi.order o "
+            + "where oi.book.id = :bookId and o.user.id in :userIds "
+            + "and (o.status is null or o.status <> 'CANCELLED')")
+    List<String> findVerifiedBuyerIds(@Param("bookId") String bookId,
+                                      @Param("userIds") Collection<String> userIds);
 }

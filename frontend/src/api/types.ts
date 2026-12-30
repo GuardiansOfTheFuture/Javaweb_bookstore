@@ -458,6 +458,8 @@ export interface BookReview {
   username: string
   rating: number
   content: string
+  /** 已购评价：作者在本店有该书未取消订单时为 true；未购不禁止发表、只是无此标。旧接口无此字段时按未购处理。 */
+  verifiedPurchase?: boolean
   createdAt: string
   updatedAt: string
 }
