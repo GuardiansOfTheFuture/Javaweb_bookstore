@@ -8,7 +8,12 @@ import com.bookstore.dto.BookDto;
 import com.bookstore.dto.CoverCheckDto;
 import com.bookstore.dto.StockAlertDto;
 import com.bookstore.repository.BookRepository;
+import com.bookstore.repository.BookReviewRepository;
+import com.bookstore.repository.CartItemRepository;
 import com.bookstore.repository.CategoryRepository;
+import com.bookstore.repository.OrderItemRepository;
+import com.bookstore.repository.StockAlertSubscriptionRepository;
+import com.bookstore.repository.UserFavoriteRepository;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -55,12 +60,32 @@ public class AdminService {
     private final int defaultLowStockThreshold;
     /** 到货提醒触发器（可选：旧 5 参构造传 null 时静默跳过，兼容纯 Mockito 直接 new 的旧单测）。 */
     private final StockAlertSubscriptionService stockAlertSubscriptionService;
+    /**
+     * 删书依赖清理用的四个软引用仓库 + 订单明细检查仓库（可选注入：旧构造传 null 时
+     * 跳过清理/前置检查、退回旧行为，兼容纯 Mockito 直接 new 的旧单测；Spring 容器
+     * 走 @Autowired 主构造器真注入）。
+     */
+    private final CartItemRepository cartItemRepository;
+    private final UserFavoriteRepository favoriteRepository;
+    private final BookReviewRepository reviewRepository;
+    private final StockAlertSubscriptionRepository stockAlertSubscriptionRepository;
+    private final OrderItemRepository orderItemRepository;
 
-    /** 保留 5 参构造兼容既有直接 new 的单元测试；Spring 容器走下方 6 参 @Autowired 构造器。 */
+    /** 保留 5 参构造兼容既有直接 new 的单元测试；Spring 容器走下方 @Autowired 主构造器。 */
     public AdminService(BookRepository bookRepository, CategoryRepository categoryRepository,
                         CatalogService catalogService,
                         String imagesDir, int lowStockThreshold) {
-        this(bookRepository, categoryRepository, catalogService, imagesDir, lowStockThreshold, null);
+        this(bookRepository, categoryRepository, catalogService, imagesDir, lowStockThreshold,
+                null, null, null, null, null, null);
+    }
+
+    /** 保留 6 参构造兼容既有直接 new 的单元测试；Spring 容器走下方 @Autowired 主构造器。 */
+    public AdminService(BookRepository bookRepository, CategoryRepository categoryRepository,
+                        CatalogService catalogService,
+                        String imagesDir, int lowStockThreshold,
+                        StockAlertSubscriptionService stockAlertSubscriptionService) {
+        this(bookRepository, categoryRepository, catalogService, imagesDir, lowStockThreshold,
+                stockAlertSubscriptionService, null, null, null, null, null);
     }
 
     @Autowired
@@ -68,13 +93,23 @@ public class AdminService {
                         CatalogService catalogService,
                         @Value("${bookstore.images-dir:../BookStore/WebRoot/images}") String imagesDir,
                         @Value("${bookstore.low-stock-threshold:5}") int lowStockThreshold,
-                        StockAlertSubscriptionService stockAlertSubscriptionService) {
+                        StockAlertSubscriptionService stockAlertSubscriptionService,
+                        CartItemRepository cartItemRepository,
+                        UserFavoriteRepository favoriteRepository,
+                        BookReviewRepository reviewRepository,
+                        StockAlertSubscriptionRepository stockAlertSubscriptionRepository,
+                        OrderItemRepository orderItemRepository) {
         this.bookRepository = bookRepository;
         this.categoryRepository = categoryRepository;
         this.catalogService = catalogService;
         this.imagesDir = Paths.get(imagesDir).toAbsolutePath().normalize();
         this.defaultLowStockThreshold = Math.max(0, lowStockThreshold);
         this.stockAlertSubscriptionService = stockAlertSubscriptionService;
+        this.cartItemRepository = cartItemRepository;
+        this.favoriteRepository = favoriteRepository;
+        this.reviewRepository = reviewRepository;
+        this.stockAlertSubscriptionRepository = stockAlertSubscriptionRepository;
+        this.orderItemRepository = orderItemRepository;
     }
 
     @Transactional
@@ -104,10 +139,37 @@ public class AdminService {
         return catalogService.toDto(saved);
     }
 
+    /**
+     * 后台删书（同事务，要么全清要么回滚）：
+     * - 图书不存在 → 404「图书不存在」（口径不变）；
+     * - 已有订单明细 → 409 人话拒绝：orderitem.book_id 是真实外键（无级联），订单历史
+     *   必须保留，有订单的书本来就删不掉，提前说清原因，不等 FK 违规抛通用冲突文案；
+     *   检查与删除之间并发下单的极小窗口仍由 FK 兜底（409 通用文案），不会删出脏数据；
+     * - 无订单 → 先清四张软引用表的依赖行（购物车 cart_item / 收藏 user_favorite /
+     *   评价 book_review / 到货提醒 stock_alert_subscription，均为软引用无外键，不清
+     *   会留孤儿行靠各列表 not-exists 过滤），再删图书行；试读章节 book_preview_chapter
+     *   有真实外键 ON DELETE CASCADE 自动清理，不在此重复处理。
+     * 旧构造（依赖仓库为 null）退回只删图书行的旧行为，仅兼容直接 new 的旧单测。
+     */
     @Transactional
     public void deleteBook(String id) {
         if (!bookRepository.existsById(id)) {
             throw BusinessException.notFound("图书不存在");
+        }
+        if (orderItemRepository != null && orderItemRepository.existsByBook_Id(id)) {
+            throw BusinessException.conflict("这本书已有订单记录，不能删除");
+        }
+        if (cartItemRepository != null) {
+            cartItemRepository.deleteByBookId(id);
+        }
+        if (favoriteRepository != null) {
+            favoriteRepository.deleteByBookId(id);
+        }
+        if (reviewRepository != null) {
+            reviewRepository.deleteByBookId(id);
+        }
+        if (stockAlertSubscriptionRepository != null) {
+            stockAlertSubscriptionRepository.deleteByBookId(id);
         }
         bookRepository.deleteById(id);
     }

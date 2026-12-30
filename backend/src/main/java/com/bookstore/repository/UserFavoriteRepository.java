@@ -59,4 +59,7 @@ public interface UserFavoriteRepository extends JpaRepository<UserFavoriteEntity
             + " and exists (select b.id from BookEntity b where b.id = f.bookId)"
             + " order by f.createdAt desc, f.id desc")
     List<String> findBookIdsByUserId(@Param("userId") String userId);
+
+    /** 后台删书同事务清理：删除所有用户对该书的收藏行（软引用无外键，不清会留孤儿行）。 */
+    long deleteByBookId(String bookId);
 }

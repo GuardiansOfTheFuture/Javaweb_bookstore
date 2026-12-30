@@ -27,6 +27,12 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Stri
             + "where oi.order.id in :orderIds order by oi.order.id asc, oi.id asc")
     List<OrderItemEntity> findByOrderIdsWithBook(@Param("orderIds") Collection<String> orderIds);
 
+    /**
+     * 后台删书前置检查：该书是否已有订单明细。orderitem.book_id 是真实外键（无级联），
+     * 有订单的书删不掉，服务层据此提前抛 409 人话，而不是等 FK 违规抛通用冲突。
+     */
+    boolean existsByBook_Id(String bookId);
+
     /** 热销聚合一次性取出明细并 fetch join 关联图书/订单，避免逐单查明细 N+1；内连接自动跳过图书为空的行。 */
     @Query("select oi from OrderItemEntity oi join fetch oi.order join fetch oi.book")
     List<OrderItemEntity> findAllWithOrderAndBook();

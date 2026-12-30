@@ -13,4 +13,8 @@ public interface CartItemRepository extends JpaRepository<CartItemEntity, String
 
     @Transactional
     void deleteByCartToken(String cartToken);
+
+    /** 后台删书同事务清理：删除所有购物车中该书的行（软引用无外键，不清会留孤儿行）。 */
+    @Transactional
+    long deleteByBookId(String bookId);
 }

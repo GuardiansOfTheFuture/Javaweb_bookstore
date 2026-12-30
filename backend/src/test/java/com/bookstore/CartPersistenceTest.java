@@ -98,15 +98,32 @@ class CartPersistenceTest {
         String token = newService().addItem(null, createdBookId, 1).cartToken();
         assertEquals(1, newService().getCart(token).items().size());
 
+        // 后台删书同事务清理购物车依赖行：读购物车时已无残留行，不再产生失效 warning。
         adminService.deleteBook(createdBookId);
         createdBookId = null;
 
         CartDto afterDelete = newService().getCart(token);
         assertTrue(afterDelete.items().isEmpty());
-        assertEquals(1, afterDelete.warnings().size());
-        assertTrue(afterDelete.warnings().get(0).contains("已下架或被删除"));
+        assertTrue(afterDelete.warnings().isEmpty(),
+                "删书时已清理购物车行，不应再报失效 warning");
         assertTrue(cartItemRepository.findByCartTokenOrderByCreatedAtAscIdAsc(token).isEmpty(),
-                "stale cart rows are cleaned up");
+                "cart rows are cleaned up at book deletion");
+
+        // 历史孤儿行兜底：绕过后台删书直接删图书行（模拟存量残留），
+        // 读购物车仍过滤失效行、清理残留并给出人话 warning。
+        createdBookId = adminService.createBook(new BookRequest(
+                "购物车孤儿行测试书-" + UUID.randomUUID(), "演示作者", 30.0,
+                null, "仅用于验证历史孤儿行处理", "demo-cat-tech", 4)).id();
+        String orphanToken = newService().addItem(null, createdBookId, 1).cartToken();
+        bookRepository.deleteById(createdBookId);
+        createdBookId = null;
+
+        CartDto afterOrphan = newService().getCart(orphanToken);
+        assertTrue(afterOrphan.items().isEmpty());
+        assertEquals(1, afterOrphan.warnings().size());
+        assertTrue(afterOrphan.warnings().get(0).contains("已下架或被删除"));
+        assertTrue(cartItemRepository.findByCartTokenOrderByCreatedAtAscIdAsc(orphanToken).isEmpty(),
+                "stale cart rows are cleaned up on read");
     }
 
     @Test

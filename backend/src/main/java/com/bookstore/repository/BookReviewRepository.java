@@ -107,4 +107,7 @@ public interface BookReviewRepository extends JpaRepository<BookReviewEntity, St
                                             @Param("hasPattern") boolean hasPattern,
                                             @Param("pattern") String pattern,
                                             Pageable pageable);
+
+    /** 后台删书同事务清理：删除该书的全部评价行（软引用无外键，不清会留孤儿行）。 */
+    long deleteByBookId(String bookId);
 }
