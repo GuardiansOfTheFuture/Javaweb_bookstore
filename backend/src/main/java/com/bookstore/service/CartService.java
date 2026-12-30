@@ -9,6 +9,7 @@ import com.bookstore.dto.CartDto.CartItemDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CartItemRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -18,9 +19,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Server-side anonymous cart keyed by an opaque X-Cart-Token kept in localStorage.
@@ -30,10 +36,13 @@ import org.springframework.transaction.annotation.Transactional;
  * Stale rows whose book was deleted/unlisted are filtered out with a human-readable warning.
  * 购物车整体 7 天未更新即过期（以最近一行 updatedAt 为准）：查看/加购/改量/删除/复购合并/
  * 下单快照任一路径都会先清掉过期整车，旧书绝不被新操作「复活」带进新订单。
+ * 访客加购后永不回来的废弃车由加购成功后机会式全局清理（整车 max(updatedAt)
+ * 超过 7 天才删，活跃车旧行保留），防 cart_item 只增不减。
  */
 @Service
 @Transactional
 public class CartService {
+    private static final Logger log = LoggerFactory.getLogger(CartService.class);
     private static final long TTL_MS = 7L * 24 * 3600 * 1000;
     /** 购物车单书数量上限 99（包内共享给 OrderService.buyAgain 计算封顶余量）。 */
     static final int MAX_QUANTITY_PER_BOOK = 99;
@@ -41,17 +50,31 @@ public class CartService {
     private final BookRepository bookRepository;
     private final CartItemRepository cartItemRepository;
     private final Clock clock;
+    /** 废弃车全局清理的独立事务（REQUIRES_NEW）；纯单元测试构造传 null 时跳过清理。 */
+    private final TransactionTemplate cleanupTransactionTemplate;
 
-    /** 兼容既有纯单元测试；Spring 注入走下方带 Clock 的构造器。 */
+    /** 兼容既有纯单元测试；Spring 注入走下方带事务管理器的构造器。 */
     public CartService(BookRepository bookRepository, CartItemRepository cartItemRepository) {
-        this(bookRepository, cartItemRepository, Clock.system(ZoneId.of("Asia/Shanghai")));
+        this(bookRepository, cartItemRepository, Clock.system(ZoneId.of("Asia/Shanghai")), null);
+    }
+
+    public CartService(BookRepository bookRepository, CartItemRepository cartItemRepository, Clock clock) {
+        this(bookRepository, cartItemRepository, clock, null);
     }
 
     @Autowired
-    public CartService(BookRepository bookRepository, CartItemRepository cartItemRepository, Clock clock) {
+    public CartService(BookRepository bookRepository, CartItemRepository cartItemRepository, Clock clock,
+                       PlatformTransactionManager transactionManager) {
         this.bookRepository = bookRepository;
         this.cartItemRepository = cartItemRepository;
         this.clock = clock;
+        if (transactionManager == null) {
+            this.cleanupTransactionTemplate = null;
+        } else {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.cleanupTransactionTemplate = template;
+        }
     }
 
     public CartDto getCart(String token) {
@@ -104,7 +127,31 @@ public class CartService {
         row.setQuantity(next);
         row.setUpdatedAt(now);
         cartItemRepository.save(row);
-        return buildCart(effective, rowsOf(effective));
+        CartDto cart = buildCart(effective, rowsOf(effective));
+        cleanupAbandonedCarts(effective, now);
+        return cart;
+    }
+
+    /**
+     * 废弃购物车机会式全局清理：加购成功后顺带删除整车 max(updatedAt) 严格早于
+     * now-7 天（与 TTL_MS 同源）的废弃车，当前车无条件排除。单独 REQUIRES_NEW
+     * 事务 + 单独 try/catch：清理失败只 warn，绝不回滚刚完成的加购。
+     * 只记删除行数，不记 token。只读路径不触发，避免读操作带全局写。
+     */
+    private void cleanupAbandonedCarts(String currentToken, LocalDateTime now) {
+        if (cleanupTransactionTemplate == null) {
+            return;
+        }
+        try {
+            LocalDateTime cutoff = now.minus(Duration.ofMillis(TTL_MS));
+            Integer purged = cleanupTransactionTemplate.execute(
+                    status -> cartItemRepository.deleteAbandonedCarts(currentToken, cutoff));
+            if (purged != null && purged > 0) {
+                log.info("废弃购物车清理：删除 {} 行整车超过 7 天未更新的购物车行", purged);
+            }
+        } catch (Exception e) {
+            log.warn("废弃购物车清理失败（不影响本次加购）：error={}", e.toString());
+        }
     }
 
     public CartDto updateItem(String token, String bookId, int quantity) {
