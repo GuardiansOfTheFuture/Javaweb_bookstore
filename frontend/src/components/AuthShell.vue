@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 认证面外壳（登录/注册共用，2026-12-30 高级质感改造）：
- * 冷蓝青流动底 + 左品牌故事（真实功能点 + 真实书封小条填充）+ 右液态玻璃表单。
- * 流动渐变例外边界：首页轮播 + 认证面（登录/注册同属一面），不扩散交易/后台页。
- * 书封取店内真实书目接口，无数据整条隐藏，不编造填充。
+ * 认证面 v2（2026-12-30 浩哥「还是不行」后重做）：
+ * 调研结论（Dribbble 分屏 / Stripe 白卡于色带 / Linear 克制）：高级感来自
+ * 「戏剧全在艺术面板、表单列保持安静」——左流动艺术面（深邃冷蓝青+真实书封编辑式排布），
+ * 右近白实底表单列（窄栈、标题在表单内、hairline 输入、黑胶囊），不再蓝玻璃卡套流动底。
+ * 流动例外仍只轮播+认证面；书封真实接口、无数据隐藏。
  */
 import { onMounted, ref } from 'vue'
 import { api, coverUrl } from '@/api/client'
@@ -11,92 +12,59 @@ import type { Book } from '@/api/types'
 import BrandLogo from '@/components/BrandLogo.vue'
 import FlowGradient from '@/components/FlowGradient.vue'
 
-withDefaults(defineProps<{
-  heading: string
-  subheading: string
-  variant?: number
-}>(), { variant: 1 })
-
+withDefaults(defineProps<{ heading: string; subheading: string; variant?: number }>(), { variant: 1 })
 const covers = ref<Book[]>([])
-
 onMounted(async () => {
   try {
     const page = await api.books({ page: 0, size: 12 })
-    covers.value = (page.items ?? []).filter((b) => coverUrl(b.image)).slice(0, 5)
-  } catch {
-    covers.value = [] // 接口不可用时整条隐藏，品牌区靠功能点撑住，不留假封面
-  }
+    covers.value = (page.items ?? []).filter((b) => coverUrl(b.image)).slice(0, 4)
+  } catch { covers.value = [] }
 })
-
-const features = [
-  '先试读前 10%，看好再买',
-  'AI 荐书只查店内书目与 FAQ，不瞎编',
-  '缺货订阅到货提醒，补货站内通知',
-]
 </script>
 
 <template>
-  <div class="auth-flow mx-auto w-full max-w-5xl">
-    <FlowGradient :variant="variant" />
-    <div class="relative z-10 grid items-center gap-8 px-5 py-8 sm:px-10 sm:py-12 md:grid-cols-[1fr_1.05fr] md:gap-12">
-      <!-- 左：品牌故事（移动端收紧为标题+一句，功能点与书封条桌面才展开，避免表单被推太远） -->
-      <div class="text-white">
-        <BrandLogo variant="glass" :size="56" />
-        <h1 class="mt-5 text-[28px] font-semibold leading-tight tracking-tight">{{ heading }}</h1>
-        <p class="mt-2.5 max-w-sm text-sm leading-relaxed text-white/80">{{ subheading }}</p>
-        <ul class="mt-8 hidden space-y-3.5 text-sm text-white/85 md:block">
-          <li v-for="f in features" :key="f" class="flex gap-2.5">
-            <span aria-hidden="true" class="text-white/50">—</span>{{ f }}
-          </li>
-        </ul>
-        <div v-if="covers.length" class="mt-10 hidden md:block" aria-hidden="true">
-          <div class="flex items-end gap-2.5">
-            <img
-              v-for="(b, i) in covers"
-              :key="b.id"
-              :src="coverUrl(b.image)"
-              alt=""
-              loading="lazy"
-              class="auth-cover"
-              :style="{ height: `${88 + (i % 3) * 14}px` }"
-            />
-          </div>
-          <p class="mt-3 text-xs text-white/60">店内在售书目，登录后可试读、下单与收藏</p>
+  <div class="auth-split mx-auto grid w-full max-w-6xl overflow-hidden md:grid-cols-[1.08fr_1fr]">
+    <!-- 左：艺术面板，流动+书封，戏剧在此 -->
+    <section class="auth-art relative hidden min-h-[640px] md:block" aria-hidden="true">
+      <FlowGradient :variant="variant" />
+      <div class="auth-art-shade" />
+      <div class="relative z-10 flex h-full flex-col justify-between p-10 text-white lg:p-12">
+        <div class="flex items-center gap-3">
+          <BrandLogo variant="glass" :size="44" />
+          <span class="text-[15px] font-semibold tracking-wide">纸间书店</span>
         </div>
+        <div>
+          <p class="auth-statement">先翻开，<br />再决定带不带走。</p>
+          <p class="mt-4 max-w-xs text-sm leading-relaxed text-white/75">每本书可试读前 10%。AI 荐书只查店内书目与 FAQ，查不到的，不瞎编。</p>
+          <div v-if="covers.length" class="mt-9 flex items-end">
+            <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy"
+              class="auth-cover" :style="{ height: `${118 + (i % 2) * 22}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
+          </div>
+        </div>
+        <p class="text-xs text-white/55">店内在售书目 · 登录后可试读、下单与收藏</p>
       </div>
+    </section>
 
-      <!-- 右：玻璃表单（插槽） -->
-      <div class="auth-glass p-6 sm:p-8">
-        <slot />
+    <!-- 右：安静表单列 -->
+    <section class="auth-glass auth-panel">
+      <div class="mx-auto w-full max-w-[400px]" :class="{ '!max-w-[540px]': variant === 2 }">
+        <div class="mb-8 flex items-center gap-3 md:hidden">
+          <BrandLogo :size="40" /><span class="font-semibold">纸间书店</span>
+        </div>
+        <h1 class="text-[26px] font-semibold leading-tight tracking-tight text-ink">{{ heading }}</h1>
+        <p class="mt-2 text-sm leading-relaxed text-muted">{{ subheading }}</p>
+        <div class="mt-8"><slot /></div>
       </div>
-    </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.auth-flow {
-  position: relative;
-  overflow: hidden;
-  border-radius: 28px;
-  box-shadow: 0 30px 60px -30px rgba(8, 47, 73, 0.55);
-}
-.auth-glass {
-  border-radius: 28px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(224, 242, 254, 0.6) 58%, rgba(255, 255, 255, 0.68));
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 1px 0 0 rgba(255, 255, 255, 0.45),
-    inset 0 -22px 36px -28px rgba(56, 150, 248, 0.5), 0 28px 56px -24px rgba(2, 6, 23, 0.55);
-}
-.auth-cover {
-  width: auto;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  border-radius: 6px;
-  box-shadow: 0 14px 28px -12px rgba(2, 6, 23, 0.65);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .auth-glass { background: rgba(248, 250, 252, 0.96); }
-}
+.auth-split { border-radius: 32px; box-shadow: 0 40px 80px -40px rgba(8,47,73,.5), 0 0 0 1px rgba(21,22,24,.06); background:#fff; }
+.auth-art { overflow:hidden; }
+.auth-art-shade { position:absolute; inset:0; background:linear-gradient(200deg, rgba(2,12,24,.08), rgba(2,12,24,.42) 78%); }
+.auth-statement { font-family: Georgia, "Songti SC", "STSong", serif; font-size: clamp(34px, 3.4vw, 46px); line-height:1.18; font-weight:600; letter-spacing:.01em; text-shadow:0 2px 24px rgba(2,12,24,.35); }
+.auth-cover { width:auto; aspect-ratio:3/4; object-fit:cover; border-radius:5px; box-shadow:0 24px 40px -16px rgba(2,6,23,.75), 0 0 0 1px rgba(255,255,255,.18); }
+.auth-panel { display:flex; align-items:center; padding: 44px 28px; background: linear-gradient(180deg,#ffffff, #f7f9fa); }
+@media (min-width:640px){ .auth-panel{ padding:52px 44px; } }
 </style>

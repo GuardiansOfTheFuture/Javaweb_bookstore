@@ -139,3 +139,7 @@ Don't：紫色/紫蓝渐变、超大标题、悬浮发光球、玻璃套娃、�
 - [ ] **紫渐变/发光球/emoji 图标**：零容忍；流动渐变锁冷蓝青。图标一律 inline SVG。
 - [ ] **居中千篇一律**：登录左品牌右表单、注册/空状态左对齐、空状态不套全宽卡不重复 Logo；整页 fade-up 已删（`animate-in` 只留 toast/菜单/聊天）。
 - [ ] **截图验收**：桌面+移动逐页截图冷眼看密度/空/套娃/裁切，附修改前后对比；未验证项如实写。
+
+## 设计资源仓借鉴（2026-12-30 浩哥转发 20 仓，核实后只借原则）
+
+核实（GitHub API，未盲装未执行陌生代码）：Canvas UI/Motion Skills/scroll-craft/animate/Maple Mono(OFL)/Mona Sans(OFL)/Departure Mono/Pattern Craft/3dviz-pro-max 等真实存在；部分仓 API 限流未核 license、Figma-to-Code 路径 404，如实标注不引用。借：Dribbble 分屏「戏剧在艺术面板、表单列安静」+ Stripe 白卡于色带 + Mona Sans 字阶原则（中文仍系统黑体，不硬塞西文字体）+ Pattern Craft 纹理克制 + Morphicons 弹簧微交互原则（CSS transform 实现）+ Canvas UI 流动面原则（现有 CSS 流动，不引 WebGL 库）。不碰：React 组件硬塞 Vue、3D/CozyClay/ThreeUI 进交易页、Fluent Emoji 当图标、像素字体、App Store 截图/Figma 转码工具链。认证面 v2 据此重做：左流动艺术面+真实书封、右近白实底窄栈表单。

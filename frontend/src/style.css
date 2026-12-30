@@ -228,8 +228,8 @@
     color: rgb(var(--brand-hover));
   }
   .auth-input {
-    @apply h-12 w-full rounded-xl border border-line px-4 text-[15px] text-ink outline-none transition placeholder:text-muted/70;
-    background: rgba(255, 255, 255, 0.88);
+    @apply h-12 w-full rounded-[14px] border border-line px-4 text-[15px] text-ink outline-none transition placeholder:text-muted/70;
+    background: #fbfcfd; box-shadow: inset 0 1px 2px rgba(21,22,24,.04);
   }
   .auth-input:hover:not(:focus) {
     border-color: rgb(148 168 184);
