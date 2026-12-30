@@ -37,6 +37,8 @@
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-book-preview.sql。
 -- 2026-12-29 新增第 17 张表 stock_alert_subscription（缺货到货提醒订阅，唯一约束 (user_id, book_id)）；
 -- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-29-stock-alert.sql。
+-- 2026-12-31 orders 新增可空 buyer_remark varchar(200)（买家下单备注，选填 trim 后存，历史订单为 null）；
+-- 已有旧库请执行幂等迁移脚本 sql/migration-2026-12-31-order-remark.sql。
 
 CREATE DATABASE IF NOT EXISTS bookstore;
 USE bookstore;
@@ -105,6 +107,7 @@ create table orders
     receiver_phone varchar(20) null,
     shipping_address varchar(500) null,
     idempotency_key varchar(64) null comment '下单幂等键（可空，同用户内唯一；NULL=不带键旧流程，多行 NULL 不冲突）',
+    buyer_remark varchar(200) null comment '买家下单备注（选填，最多200字；NULL=未填/历史订单）',
     constraint user_id_FK foreign key(user_id) references user(id),
     constraint orders_user_idempotency_UQ unique(user_id, idempotency_key),
     -- 我的订单分页（user_id 过滤 + ordertime 倒序）；幂等唯一约束只覆盖 user_id 前缀、帮不了排序。

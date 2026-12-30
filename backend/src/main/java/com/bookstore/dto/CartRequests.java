@@ -21,7 +21,10 @@ public final class CartRequests {
             int quantity
     ) {}
 
-    /** 下单可选 addressId：不传则后端用默认地址 / 回退注册地址；不接受 userId 等字段。 */
+    /**
+     * 下单可选 addressId：不传则后端用默认地址 / 回退注册地址；不接受 userId 等字段。
+     * buyerRemark 为买家备注（选填，最多 200 字，归一化见 OrderService.normalizeBuyerRemark）。
+     */
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
-    public record CreateOrderRequest(String cartToken, String addressId) {}
+    public record CreateOrderRequest(String cartToken, String addressId, String buyerRemark) {}
 }

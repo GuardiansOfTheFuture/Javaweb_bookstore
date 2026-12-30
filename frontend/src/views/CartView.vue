@@ -30,6 +30,7 @@ function newIdempotencyKey(): string {
 // 进入结算页生成一个键；下单失败保留同键供重试（服务端失败不占键），成功后立即换新键供下一次结算。
 const idempotencyKey = ref<string>(newIdempotencyKey())
 
+const buyerRemark = ref('')
 const addresses = ref<Address[]>([])
 const selectedAddressId = ref<string | null>(null)
 const addressesLoading = ref(false)
@@ -78,8 +79,9 @@ async function checkout() {
   }
   submitting.value = true
   try {
-    const order = await api.createOrder(cart.cart?.cartToken, selectedAddressId.value, idempotencyKey.value)
+    const order = await api.createOrder(cart.cart?.cartToken, selectedAddressId.value, idempotencyKey.value, buyerRemark.value)
     idempotencyKey.value = newIdempotencyKey()
+    buyerRemark.value = ''
     await cart.refresh()
     toast.show('下单成功')
     router.push(`/orders/${order.id}`)
@@ -182,6 +184,20 @@ async function checkout() {
             <p class="mt-1.5">不选地址也可以按旧流程下单：后端会用账号资料里注册时的地址作为收货信息（收货人用用户名，不记录电话）。</p>
           </div>
           <p v-if="addressError" class="text-[11px] text-accent-muted mt-2">{{ addressError }}</p>
+        </div>
+
+        <!-- 买家备注：选填、最多 200 字，随订单给商家看；不承诺商家一定照办 -->
+        <div class="mt-5">
+          <label for="buyer-remark" class="text-xs font-medium">订单备注（选填）</label>
+          <textarea
+            id="buyer-remark"
+            v-model="buyerRemark"
+            maxlength="200"
+            rows="3"
+            class="input-field mt-2 resize-none text-sm"
+            placeholder="如包装或送达方面的说明，商家会随订单看到"
+          ></textarea>
+          <p class="text-[11px] text-muted mt-1 text-right tabular-nums">{{ buyerRemark.length }}/200</p>
         </div>
 
         <div class="mt-6 space-y-3 text-sm">

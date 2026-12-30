@@ -290,10 +290,10 @@ export const api = {
    * 下单可选 addressId：不传时后端用默认地址 / 回退注册地址，旧流程不断。
    * 传 idempotencyKey 时带 Idempotency-Key 请求头：同用户同键重放返回首单，失败不占键可原键重试。
    */
-  createOrder: (cartToken?: string, addressId?: string | null, idempotencyKey?: string) =>
+  createOrder: (cartToken?: string, addressId?: string | null, idempotencyKey?: string, buyerRemark?: string) =>
     request<Order>('/orders', {
       method: 'POST',
-      ...jsonBody({ cartToken, addressId: addressId || undefined }),
+      ...jsonBody({ cartToken, addressId: addressId || undefined, buyerRemark: buyerRemark?.trim() || undefined }),
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
   /** 我的订单：服务端分页 + status 筛选 + q 关键词（订单号/书名）；空参数不拼，返回 PageResponse<Order>。 */

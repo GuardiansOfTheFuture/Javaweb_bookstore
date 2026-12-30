@@ -2611,6 +2611,9 @@ async function confirmOrdersBatch() {
               </div>
               <p class="text-xs text-muted mt-2">{{ order.username }} · {{ formatDateTime(order.ordertime) }} · {{ order.items.length }} 种图书</p>
               <p class="text-xs text-muted mt-1 truncate">{{ order.items.map(i => `《${i.bookName}》×${i.quantity}`).join('、') }}</p>
+              <p v-if="order.buyerRemark" class="text-xs text-ink mt-1.5 whitespace-pre-line break-words">
+                <span class="text-muted">备注：</span>{{ order.buyerRemark }}
+              </p>
               <p v-if="orderEffectiveStatus(order) === 'CANCELLED'" class="text-[11px] text-accent-muted mt-1.5">
                 已取消订单（库存已回补），不能再发货<template v-if="order.cancelledAt"> · 取消时间 {{ formatDateTime(order.cancelledAt) }}</template>
               </p>

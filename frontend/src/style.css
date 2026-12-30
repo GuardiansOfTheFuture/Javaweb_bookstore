@@ -530,6 +530,11 @@
     margin: 0;
   }
 
+  .print-remark {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
   .print-table {
     width: 100%;
     border-collapse: collapse;

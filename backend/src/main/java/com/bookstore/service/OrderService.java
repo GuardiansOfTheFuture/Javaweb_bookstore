@@ -132,6 +132,27 @@ public class OrderService {
         return key;
     }
 
+    /** 买家备注最长字数（与 orders.buyer_remark varchar(200) 及前端 maxlength 同源）。 */
+    public static final int BUYER_REMARK_MAX_LENGTH = 200;
+
+    /**
+     * 归一化买家下单备注：null/纯空白→null（未填）；trim 后存、内部换行保留；
+     * trim 后超过 200 字抛人话 400，绝不静默截断（截断会让买家以为整段都传到了商家）。
+     */
+    public static String normalizeBuyerRemark(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String remark = raw.trim();
+        if (remark.isEmpty()) {
+            return null;
+        }
+        if (remark.length() > BUYER_REMARK_MAX_LENGTH) {
+            throw BusinessException.badRequest("订单备注最多 " + BUYER_REMARK_MAX_LENGTH + " 字，请删减后再提交");
+        }
+        return remark;
+    }
+
     /** 旧下单入口（不指定收货地址）：保持原有调用方与测试不变，snapshot 为 null。 */
     @Transactional
     public OrderDto createOrder(String userId, String cartToken) {
@@ -143,7 +164,7 @@ public class OrderService {
      */
     @Transactional
     public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot) {
-        return doCreateOrder(userId, cartToken, snapshot, null, true);
+        return doCreateOrder(userId, cartToken, snapshot, null, null, true);
     }
 
     /**
@@ -156,16 +177,26 @@ public class OrderService {
      *    此时先到者必已提交（InnoDB 唯一索引插入冲突在持锁方提交后才报错），重查首单并返回；查不到才给 409 可重试人话，绝不 500。
      */
     public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot, String idempotencyKey) {
+        return createOrder(userId, cartToken, snapshot, idempotencyKey, null);
+    }
+
+    /**
+     * 带买家备注的下单入口：备注先归一化校验（超长 400，整单不创建、购物车与库存不受影响），
+     * 其余幂等/事务口径与 4 参入口完全一致；同键重放返回首单原备注，新请求备注不改写首单。
+     */
+    public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot,
+                                String idempotencyKey, String buyerRemark) {
+        String remark = normalizeBuyerRemark(buyerRemark);
         String key = normalizeIdempotencyKey(idempotencyKey);
         if (key == null) {
-            return runNewOrderInTx(userId, cartToken, snapshot, null);
+            return runNewOrderInTx(userId, cartToken, snapshot, null, remark);
         }
         Optional<OrderEntity> existing = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
         if (existing.isPresent()) {
             return replayExisting(userId, existing.get().getId(), cartToken, snapshot);
         }
         try {
-            return runNewOrderInTx(userId, cartToken, snapshot, key);
+            return runNewOrderInTx(userId, cartToken, snapshot, key, remark);
         } catch (DataIntegrityViolationException e) {
             Optional<OrderEntity> winner = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
             if (winner.isPresent()) {
@@ -183,8 +214,9 @@ public class OrderService {
         return createTxTemplate.execute(status -> supplier.get());
     }
 
-    private OrderDto runNewOrderInTx(String userId, String cartToken, ShippingSnapshot snapshot, String key) {
-        OrderDto created = inTx(() -> doCreateOrder(userId, cartToken, snapshot, key, false));
+    private OrderDto runNewOrderInTx(String userId, String cartToken, ShippingSnapshot snapshot, String key,
+                                     String buyerRemark) {
+        OrderDto created = inTx(() -> doCreateOrder(userId, cartToken, snapshot, key, buyerRemark, false));
         // 数据库事务已提交成功才发 ORDER_CREATED：下单回滚不会残留通知；重放路径根本不进这里
         notifyOrderEvent(userId, NotificationType.ORDER_CREATED, created.id());
         return created;
@@ -229,7 +261,7 @@ public class OrderService {
     }
 
     private OrderDto doCreateOrder(String userId, String cartToken, ShippingSnapshot snapshot,
-                                   String idempotencyKey, boolean notifyInsideTx) {
+                                   String idempotencyKey, String buyerRemark, boolean notifyInsideTx) {
         Map<String, Integer> quantities = cartToken == null ? Map.of() : cartService.snapshot(cartToken);
         if (quantities.isEmpty()) {
             throw BusinessException.badRequest("购物车是空的，请先挑选图书");
@@ -243,6 +275,7 @@ public class OrderService {
         order.applyStatus(OrderStatus.PENDING);
         order.setUser(user);
         order.setIdempotencyKey(idempotencyKey);
+        order.setBuyerRemark(buyerRemark);
         if (snapshot != null) {
             order.setReceiverName(snapshot.receiverName());
             order.setReceiverPhone(snapshot.receiverPhone());
@@ -780,6 +813,7 @@ public class OrderService {
                 order.getUserId(), order.getUser() == null ? "" : order.getUser().getUsername(),
                 itemDtos, order.getReceiverName(), order.getReceiverPhone(), order.getShippingAddress(),
                 status.name(), status.label(),
-                order.getShippedAt(), order.getCompletedAt(), order.getCancelledAt());
+                order.getShippedAt(), order.getCompletedAt(), order.getCancelledAt(),
+                order.getBuyerRemark());
     }
 }

@@ -37,19 +37,17 @@ public class OrderController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody(required = false) CreateOrderRequest request) {
         var session = AuthContext.require();
-        // 先校验 Idempotency-Key 格式（超长/非法字符直接 400），再解析地址与创建订单；不带该头走原 3 参入口完全不变。
+        // 先校验 Idempotency-Key 格式与买家备注（超长直接 400、整单不创建），再解析地址与创建订单。
         String normalizedKey = OrderService.normalizeIdempotencyKey(idempotencyKey);
+        String buyerRemark = OrderService.normalizeBuyerRemark(request == null ? null : request.buyerRemark());
         String token = request != null && request.cartToken() != null && !request.cartToken().isBlank()
                 ? request.cartToken() : cartToken;
         // 收货快照在订单创建之前只读解析：addressId 不是本人地址时直接 400，整单不创建，
         // 购物车与库存都不受影响；不传 addressId 时用默认地址 / 回退注册地址，旧流程不断。
         ShippingSnapshot snapshot = addressService.snapshotForOrder(session.userId(),
                 request == null ? null : request.addressId());
-        if (normalizedKey == null) {
-            return ApiResponse.ok("下单成功", orderService.createOrder(session.userId(), token, snapshot));
-        }
         return ApiResponse.ok("下单成功",
-                orderService.createOrder(session.userId(), token, snapshot, normalizedKey));
+                orderService.createOrder(session.userId(), token, snapshot, normalizedKey, buyerRemark));
     }
 
     /**

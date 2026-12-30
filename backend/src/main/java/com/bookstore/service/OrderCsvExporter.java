@@ -17,7 +17,7 @@ public final class OrderCsvExporter {
     public static final int EXPORT_MAX_ROWS = 5000;
     private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
     private static final String HEADER =
-            "订单号,下单时间,用户名,状态,总价,商品件数,商品明细,收货人,收货电话,收货地址,发货时间,完成时间,取消时间";
+            "订单号,下单时间,用户名,状态,总价,商品件数,商品明细,收货人,收货电话,收货地址,发货时间,完成时间,取消时间,订单备注";
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private OrderCsvExporter() {}
@@ -64,7 +64,9 @@ public final class OrderCsvExporter {
                     .append(escapeCell(order.shippingAddress())).append(',')
                     .append(escapeCell(formatTime(order.shippedAt()))).append(',')
                     .append(escapeCell(formatTime(order.completedAt()))).append(',')
-                    .append(escapeCell(formatTime(order.cancelledAt())))
+                    .append(escapeCell(formatTime(order.cancelledAt()))).append(',')
+                    // 备注为买家自由文本：含逗号/换行/等号开头时 escapeCell 已做引号转义与公式注入中和
+                    .append(escapeCell(order.buyerRemark()))
                     .append("\r\n");
         }
         return sb.toString();

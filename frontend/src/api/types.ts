@@ -166,6 +166,8 @@ export interface Order {
   shippedAt: string | null
   completedAt: string | null
   cancelledAt: string | null
+  /** 买家下单备注（选填，最多 200 字）；未填与历史订单为 null */
+  buyerRemark: string | null
 }
 
 /** GET /api/orders（我的订单）可选参数：page 默认 1、size 默认 10（后端钳制 page≥1、size 1~50）；status 空=全部；q 为订单号/书名关键词。 */

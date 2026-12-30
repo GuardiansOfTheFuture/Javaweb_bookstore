@@ -272,6 +272,12 @@ watch(() => route.params.id, load)
         </p>
       </div>
 
+      <!-- 买家备注：有备注才展示，无备注不占位 -->
+      <div v-if="order.buyerRemark" class="card-surface p-6 sm:p-8">
+        <h2 class="font-display text-lg font-semibold">订单备注</h2>
+        <p class="text-sm mt-3 whitespace-pre-line break-words leading-relaxed">{{ order.buyerRemark }}</p>
+      </div>
+
       <div class="card-surface divide-y divide-line">
         <div v-for="item in order.items" :key="item.id" class="p-5 flex gap-4 items-center">
           <div class="w-14 h-[4.6rem] rounded-md overflow-hidden bg-canvas shrink-0">
@@ -328,6 +334,11 @@ watch(() => route.params.id, load)
           </div>
         </dl>
         <p v-else>历史订单未记录收货信息</p>
+      </div>
+
+      <div v-if="order.buyerRemark" class="print-section">
+        <h2 class="print-section-title">订单备注</h2>
+        <p class="print-remark">{{ order.buyerRemark }}</p>
       </div>
 
       <table class="print-table">

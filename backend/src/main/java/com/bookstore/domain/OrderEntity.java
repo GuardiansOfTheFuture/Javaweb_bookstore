@@ -67,6 +67,10 @@ public class OrderEntity {
     @Column(name = "idempotency_key", length = 64, nullable = true)
     private String idempotencyKey;
 
+    /** 买家下单备注（选填，最长 200，trim 后存；未填/历史订单为 null）。只给商家看，不进通知与搜索。 */
+    @Column(name = "buyer_remark", length = 200)
+    private String buyerRemark;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public LocalDateTime getOrdertime() { return ordertime; }
@@ -101,5 +105,7 @@ public class OrderEntity {
     public void setShippingAddress(String shippingAddress) { this.shippingAddress = shippingAddress; }
     public String getIdempotencyKey() { return idempotencyKey; }
     public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
+    public String getBuyerRemark() { return buyerRemark; }
+    public void setBuyerRemark(String buyerRemark) { this.buyerRemark = buyerRemark; }
     public String getUserId() { return user == null ? null : user.getId(); }
 }

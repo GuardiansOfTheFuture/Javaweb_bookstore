@@ -57,7 +57,7 @@ class AdminOrderExportApiTest {
     private static final String BOOK_ID = "demo-book-01";
     private static final List<String> EXPECTED_HEADER = List.of(
             "订单号", "下单时间", "用户名", "状态", "总价", "商品件数", "商品明细",
-            "收货人", "收货电话", "收货地址", "发货时间", "完成时间", "取消时间");
+            "收货人", "收货电话", "收货地址", "发货时间", "完成时间", "取消时间", "订单备注");
 
     private final List<String> createdOrderIds = new ArrayList<>();
     private final List<String> createdUserIds = new ArrayList<>();
@@ -232,7 +232,7 @@ class AdminOrderExportApiTest {
         int listCount = data(listRes).path("totalElements").asInt();
         assertEquals(listCount + 1, rows.size(), "未筛选导出单数应与列表接口一致");
         for (List<String> row : rows) {
-            assertEquals(13, row.size(), "每行必须恰好 13 列");
+            assertEquals(14, row.size(), "每行必须恰好 14 列（含末列订单备注）");
         }
         if (!rows.isEmpty() && listCount > 0) {
             assertEquals(data(listRes).path("items").get(0).path("id").asText(), rows.get(1).get(0), "默认按下单时间倒序首单一致");

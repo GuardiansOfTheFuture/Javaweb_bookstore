@@ -21,7 +21,9 @@ public record OrderDto(
         String statusLabel,
         LocalDateTime shippedAt,
         LocalDateTime completedAt,
-        LocalDateTime cancelledAt
+        LocalDateTime cancelledAt,
+        // 买家下单备注（选填）；未填与历史订单为 null，前端无备注不占位。
+        String buyerRemark
 ) {
     /** 兼容旧 12 参构造：按 state 推导 status。 */
     public OrderDto(String id, LocalDateTime ordertime, double price, boolean state, String stateLabel,
@@ -29,7 +31,7 @@ public record OrderDto(
                     String receiverName, String receiverPhone, String shippingAddress) {
         this(id, ordertime, price, state, stateLabel, userId, username, items,
                 receiverName, receiverPhone, shippingAddress,
-                state ? "SHIPPED" : "PENDING", stateLabel, null, null, null);
+                state ? "SHIPPED" : "PENDING", stateLabel, null, null, null, null);
     }
 
     public record OrderItemDto(
