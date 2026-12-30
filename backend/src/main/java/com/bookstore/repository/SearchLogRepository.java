@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,6 +33,15 @@ public interface SearchLogRepository extends JpaRepository<SearchLogEntity, Stri
             + "where s.resultCount = 0 and s.createdAt >= :since group by s.keyword "
             + "order by count(s) desc, max(s.createdAt) desc, s.keyword asc")
     List<Object[]> findZeroResultKeywords(@Param("since") LocalDateTime since, Pageable pageable);
+
+    /**
+     * 保留期清理：批量删除严格早于 cutoff 的日志行，返回删除行数。
+     * 调用方传 cutoff = now - 90 天（与零结果报表最长窗口一致），窗口内
+     * （created_at &gt;= now-90天）的行绝不误删；须在事务内执行。
+     */
+    @Modifying
+    @Query("delete from SearchLogEntity s where s.createdAt < :cutoff")
+    int deleteByCreatedAtBefore(@Param("cutoff") LocalDateTime cutoff);
 
     /** 知识库维护概览：窗口内零结果搜索的去重关键词个数（单条 count distinct 查询，无 N+1）。 */
     @Query("select count(distinct s.keyword) from SearchLogEntity s "

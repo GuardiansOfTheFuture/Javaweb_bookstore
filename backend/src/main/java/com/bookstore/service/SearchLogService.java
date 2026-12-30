@@ -24,7 +24,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 1) 只存规范化关键词 / 总结果数 / created_at，绝不存任何个人信息；
  * 2) 写入走 REQUIRES_NEW 独立事务（独立 TransactionTemplate，在搜索只读事务结束后才调用），
  *    任何异常只打 warn 日志，绝不影响搜索接口结果；
- * 3) 聚合只取近 7 天真实数据，无数据返回空列表，绝不塞默认词/演示词。
+ * 3) 聚合只取近 7 天真实数据，无数据返回空列表，绝不塞默认词/演示词；
+ * 4) 保留期 90 天（与零结果报表最长窗口同源）：记录搜索时在同一独立事务内
+ *    机会式清理更早的行，参照登录时顺带清理过期会话的模式，不上定时任务；
+ *    90 天以前的行任何查询都用不到，留着只会让表无限增长。
  */
 @Service
 public class SearchLogService {
@@ -38,6 +41,8 @@ public class SearchLogService {
     public static final int MAX_ZERO_RESULT_DAYS = 90;
     public static final int DEFAULT_ZERO_RESULT_LIMIT = 20;
     public static final int MAX_ZERO_RESULT_LIMIT = 50;
+    /** 保留期（天）：与零结果报表最长窗口同源，改窗口自动跟随，窗口内行绝不误删。 */
+    public static final int RETENTION_DAYS = MAX_ZERO_RESULT_DAYS;
     private static final long DEDUP_WINDOW_SECONDS = 60;
     private static final long HOT_WINDOW_DAYS = 7;
 
@@ -78,6 +83,13 @@ public class SearchLogService {
             LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
             LocalDateTime dedupAfter = now.minusSeconds(DEDUP_WINDOW_SECONDS);
             logTransactionTemplate.executeWithoutResult(status -> {
+                // 保留期机会式清理（在去重 return 之前，去重命中也照常清理）：
+                // 与写入同事务，清理失败会连带本次日志不落库——日志本就是
+                // best-effort 且外层 try/catch 隔离，可接受；只记行数不记关键词。
+                int purged = repository.deleteByCreatedAtBefore(now.minusDays(RETENTION_DAYS));
+                if (purged > 0) {
+                    log.info("搜索日志保留期清理：删除 {} 行超过 {} 天的旧日志", purged, RETENTION_DAYS);
+                }
                 if (repository.existsByKeywordAndCreatedAtAfter(keyword, dedupAfter)) {
                     return;
                 }
