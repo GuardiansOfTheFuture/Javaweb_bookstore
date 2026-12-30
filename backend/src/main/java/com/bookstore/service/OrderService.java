@@ -345,7 +345,7 @@ public class OrderService {
      *   一单多行只出现一次）或下单用户名子串，大小写不敏感；已删书不参与书名匹配、订单号/用户名仍可搜；
      * - 筛选/排序（ordertime 倒序 + id 倒序）/分页全在数据库层，count 与数据同 WHERE，本页明细批量组装无 N+1；
      * - 响应复用 PageResponse<OrderDto>，items 字段一个不少。管理员鉴权由控制器类级 @RequireAdmin 保证。
-     * 注意统计口径：运营台数据概览（今日/累计订单、状态分布等）走独立的 AdminOverviewService 全量聚合，
+     * 注意统计口径：运营台数据概览（今日/累计订单、状态分布等）走独立的 AdminOverviewService 数据库层聚合，
      * 不依赖本分页列表，分页不会把概览数字算小（README 已写清）。
      */
     @Transactional(readOnly = true)

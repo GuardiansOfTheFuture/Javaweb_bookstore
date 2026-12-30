@@ -143,4 +143,55 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
             + "where o.id = :id and (o.status = 'PENDING' "
             + "or (o.status is null and (o.state is null or o.state = false)))")
     int shipIfPending(@Param("id") String id, @Param("now") LocalDateTime now);
+
+    /**
+     * 后台数据概览累计聚合（数据库层一次算完，不再 findAll 全表拉进内存）：
+     * 返回单行 [累计订单数, PENDING, SHIPPED, COMPLETED, CANCELLED, 累计未取消营收]。
+     * 状态口径与 OrderStatus.fromStored 一致：status 为四态之一按落库值，status 为 null
+     * 或非四态的历史行按旧 state 推导（true→SHIPPED，其余→PENDING），不漏行；
+     * 营收只排除 status='CANCELLED'（老行推导永不为已取消）；空表各列 coalesce 为 0。
+     */
+    @Query("select count(o), "
+            + "coalesce(sum(case when o.status = 'PENDING' or ((o.status is null "
+            + "or o.status not in ('PENDING', 'SHIPPED', 'COMPLETED', 'CANCELLED')) "
+            + "and (o.state is null or o.state = false)) then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.status = 'SHIPPED' or ((o.status is null "
+            + "or o.status not in ('PENDING', 'SHIPPED', 'COMPLETED', 'CANCELLED')) "
+            + "and o.state = true) then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.status = 'COMPLETED' then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.status = 'CANCELLED' then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.status = 'CANCELLED' then 0.0 else o.price end), 0.0) "
+            + "from OrderEntity o")
+    List<Object[]> aggregateOverviewTotals();
+
+    /**
+     * 后台数据概览近 7 日逐日聚合（数据库层）：d0..d7 为服务层按 Asia/Shanghai 墙钟算好的
+     * 8 个日界 [当日 00:00, 次日 00:00)，不在 JPQL 里写日期函数（H2/MySQL 通用）。
+     * 返回单行 14 列：第 i 天 [订单数（全部状态）, 未取消营收]，无订单日为 0；
+     * WHERE 先收窄到 7 日窗口，窗口外订单不参与扫描聚合。
+     */
+    @Query("select "
+            + "coalesce(sum(case when o.ordertime >= :d0 and o.ordertime < :d1 then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.ordertime >= :d0 and o.ordertime < :d1 and (o.status is null or o.status <> 'CANCELLED') then o.price else 0.0 end), 0.0), "
+            + "coalesce(sum(case when o.ordertime >= :d1 and o.ordertime < :d2 then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.ordertime >= :d1 and o.ordertime < :d2 and (o.status is null or o.status <> 'CANCELLED') then o.price else 0.0 end), 0.0), "
+            + "coalesce(sum(case when o.ordertime >= :d2 and o.ordertime < :d3 then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.ordertime >= :d2 and o.ordertime < :d3 and (o.status is null or o.status <> 'CANCELLED') then o.price else 0.0 end), 0.0), "
+            + "coalesce(sum(case when o.ordertime >= :d3 and o.ordertime < :d4 then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.ordertime >= :d3 and o.ordertime < :d4 and (o.status is null or o.status <> 'CANCELLED') then o.price else 0.0 end), 0.0), "
+            + "coalesce(sum(case when o.ordertime >= :d4 and o.ordertime < :d5 then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.ordertime >= :d4 and o.ordertime < :d5 and (o.status is null or o.status <> 'CANCELLED') then o.price else 0.0 end), 0.0), "
+            + "coalesce(sum(case when o.ordertime >= :d5 and o.ordertime < :d6 then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.ordertime >= :d5 and o.ordertime < :d6 and (o.status is null or o.status <> 'CANCELLED') then o.price else 0.0 end), 0.0), "
+            + "coalesce(sum(case when o.ordertime >= :d6 and o.ordertime < :d7 then 1 else 0 end), 0), "
+            + "coalesce(sum(case when o.ordertime >= :d6 and o.ordertime < :d7 and (o.status is null or o.status <> 'CANCELLED') then o.price else 0.0 end), 0.0) "
+            + "from OrderEntity o where o.ordertime >= :d0 and o.ordertime < :d7")
+    List<Object[]> aggregateOverviewDaily(@Param("d0") LocalDateTime d0,
+                                   @Param("d1") LocalDateTime d1,
+                                   @Param("d2") LocalDateTime d2,
+                                   @Param("d3") LocalDateTime d3,
+                                   @Param("d4") LocalDateTime d4,
+                                   @Param("d5") LocalDateTime d5,
+                                   @Param("d6") LocalDateTime d6,
+                                   @Param("d7") LocalDateTime d7);
 }

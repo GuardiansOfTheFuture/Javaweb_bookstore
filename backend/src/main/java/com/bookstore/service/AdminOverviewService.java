@@ -1,8 +1,5 @@
 package com.bookstore.service;
 
-import com.bookstore.domain.BookEntity;
-import com.bookstore.domain.OrderEntity;
-import com.bookstore.domain.OrderItemEntity;
 import com.bookstore.domain.OrderStatus;
 import com.bookstore.dto.AdminOverviewDto;
 import com.bookstore.repository.BookRepository;
@@ -17,11 +14,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,9 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>订单数（今日 / 累计 / 近 7 日 orderCount / 状态分布）含全部状态（含已取消）。</li>
  *   <li>营收（今日 / 累计 / 近 7 日 revenue）与热销 Top5 只算未取消订单（resolvedStatus != CANCELLED）。</li>
- *   <li>状态一律走 OrderEntity.resolvedStatus()，status=null 的老行按 state 推导，绝不漏行。</li>
+ *   <li>状态一律走 OrderStatus.fromStored 口径，status=null 的老行按 state 推导，绝不漏行
+ *       （推导条件写在仓储聚合 JPQL 里，与订单列表筛选同口径）。</li>
  *   <li>「今天」取注入 Clock 在 Asia/Shanghai 下的墙钟日期（不用 LocalDate.now() 无参）。</li>
- *   <li>聚合方式：1 次 findAll 订单 + 1 次 join fetch 明细（含订单与图书）+ count 查询，内存聚合，无逐单 N+1。</li>
+ *   <li>聚合方式：累计/四态/近 7 日/热销 Top5 全部在数据库层聚合（仓储 JPQL），
+ *       服务层只组装结果，不再 findAll 把全部订单与明细拉进内存——订单只增不减，
+ *       概览耗时不再随历史行数线性膨胀。金额先数据库求和、再 BigDecimal 两位 HALF_UP
+ *       取整到分（正常两位小数价格下与旧逐单取整结果一致，无浮点尾巴）。</li>
  * </ul>
  */
 @Service
@@ -70,54 +70,32 @@ public class AdminOverviewService {
         LocalDate today = LocalDate.now(clock.withZone(SHANGHAI_ZONE));
         LocalDate windowStart = today.minusDays(RECENT_DAYS - 1L);
 
-        // 预建四态 0 计数与近 7 日 7 天 0 桶（LinkedHashMap 保证日期升序），空数据天然为 0。
+        // 累计行：[累计订单数, PENDING, SHIPPED, COMPLETED, CANCELLED, 累计未取消营收]
+        Object[] totals = firstRow(orderRepository.aggregateOverviewTotals(), 6);
+        long totalOrderCount = toLong(totals[0]);
         Map<String, Long> statusCounts = new LinkedHashMap<>();
-        for (OrderStatus s : OrderStatus.values()) {
-            statusCounts.put(s.name(), 0L);
+        OrderStatus[] statuses = OrderStatus.values();
+        for (int i = 0; i < statuses.length; i++) {
+            statusCounts.put(statuses[i].name(), toLong(totals[1 + i]));
         }
-        Map<LocalDate, DayAccumulator> days = new LinkedHashMap<>();
-        for (int i = 0; i < RECENT_DAYS; i++) {
-            LocalDate date = windowStart.plusDays(i);
-            days.put(date, new DayAccumulator());
+        BigDecimal totalRevenue = toMoney(totals[5]);
+
+        // 近 7 日行：每天 [订单数, 未取消营收] 共 14 列；日界由上海墙钟日期算好传参。
+        LocalDateTime[] bounds = new LocalDateTime[RECENT_DAYS + 1];
+        for (int i = 0; i <= RECENT_DAYS; i++) {
+            bounds[i] = windowStart.plusDays(i).atStartOfDay();
         }
-
-        long totalOrderCount = 0L;
-        long todayOrderCount = 0L;
-        BigDecimal totalRevenue = ZERO_MONEY;
-        BigDecimal todayRevenue = ZERO_MONEY;
-
-        for (OrderEntity order : orderRepository.findAll()) {
-            if (order == null) continue;
-            OrderStatus status = order.resolvedStatus();
-            statusCounts.merge(status.name(), 1L, Long::sum);
-            totalOrderCount++;
-
-            BigDecimal amount = money(order.getPrice());
-            boolean active = status != OrderStatus.CANCELLED;
-            if (active) {
-                totalRevenue = totalRevenue.add(amount);
-            }
-
-            LocalDateTime ordertime = order.getOrdertime();
-            if (ordertime == null) continue;
-            LocalDate date = ordertime.toLocalDate();
-            if (date.equals(today)) {
-                todayOrderCount++;
-                if (active) todayRevenue = todayRevenue.add(amount);
-            }
-            DayAccumulator bucket = days.get(date);
-            if (bucket != null) {
-                bucket.orderCount++;
-                if (active) bucket.revenue = bucket.revenue.add(amount);
-            }
-        }
-
+        Object[] daily = firstRow(orderRepository.aggregateOverviewDaily(
+                bounds[0], bounds[1], bounds[2], bounds[3],
+                bounds[4], bounds[5], bounds[6], bounds[7]), RECENT_DAYS * 2);
         List<AdminOverviewDto.DailySummary> last7Days = new ArrayList<>(RECENT_DAYS);
-        for (Map.Entry<LocalDate, DayAccumulator> entry : days.entrySet()) {
-            DayAccumulator acc = entry.getValue();
+        for (int i = 0; i < RECENT_DAYS; i++) {
             last7Days.add(new AdminOverviewDto.DailySummary(
-                    entry.getKey().format(DATE_FORMAT), acc.orderCount, acc.revenue));
+                    windowStart.plusDays(i).format(DATE_FORMAT),
+                    toLong(daily[i * 2]), toMoney(daily[i * 2 + 1])));
         }
+        // 今日即近 7 日最后一桶，与逐日聚合同源，不另算一遍防口径漂移。
+        AdminOverviewDto.DailySummary todaySummary = last7Days.get(RECENT_DAYS - 1);
 
         List<AdminOverviewDto.TopBook> topBooks = aggregateTopBooks();
 
@@ -126,61 +104,54 @@ public class AdminOverviewService {
         long unknownStock = bookRepository.countByStockIsNull();
 
         return new AdminOverviewDto(
-                todayOrderCount, todayRevenue, totalOrderCount, totalRevenue,
+                todaySummary.orderCount(), todaySummary.revenue(), totalOrderCount, totalRevenue,
                 bookRepository.count(), userRepository.count(),
                 statusCounts, last7Days, topBooks,
                 new AdminOverviewDto.StockSummary(outOfStock, lowStock, unknownStock));
     }
 
+    /** 热销 Top5：数据库层 group by + LIMIT 5，服务层只做金额取整组装。 */
     private List<AdminOverviewDto.TopBook> aggregateTopBooks() {
-        Map<String, BookAccumulator> byBook = new HashMap<>();
-        for (OrderItemEntity item : orderItemRepository.findAllWithOrderAndBook()) {
-            if (item == null || item.getOrder() == null
-                    || item.getOrder().resolvedStatus() == OrderStatus.CANCELLED) {
+        List<Object[]> rows = orderItemRepository
+                .findTopBooksByQuantity(PageRequest.of(0, TOP_BOOK_LIMIT));
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<AdminOverviewDto.TopBook> top = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            if (row == null || row.length < 4 || row[0] == null) {
                 continue;
             }
-            BookEntity book = item.getBook();
-            if (book == null || book.getId() == null || book.getId().isBlank()) {
-                // 图书已删或关联为空的行直接跳过，不报错、不编造书名。
-                continue;
-            }
-            int qty = item.getQuantity() == null ? 0 : item.getQuantity();
-            if (qty <= 0) continue;
-            BookAccumulator acc = byBook.computeIfAbsent(book.getId(),
-                    id -> new BookAccumulator(id, book.getName()));
-            acc.quantitySold += qty;
-            if (item.getPrice() != null) {
-                acc.revenue = acc.revenue.add(money(item.getPrice()));
-            }
+            top.add(new AdminOverviewDto.TopBook(
+                    String.valueOf(row[0]),
+                    row[1] == null ? null : String.valueOf(row[1]),
+                    toLong(row[2]), toMoney(row[3])));
         }
-
-        return byBook.values().stream()
-                .sorted(Comparator.comparingLong((BookAccumulator b) -> b.quantitySold).reversed()
-                        .thenComparing(b -> b.bookId))
-                .limit(TOP_BOOK_LIMIT)
-                .map(b -> new AdminOverviewDto.TopBook(
-                        b.bookId, b.bookName, b.quantitySold, b.revenue))
-                .toList();
+        return top;
     }
 
-    private static BigDecimal money(double value) {
-        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP);
-    }
-
-    private static final class DayAccumulator {
-        private long orderCount;
-        private BigDecimal revenue = ZERO_MONEY;
-    }
-
-    private static final class BookAccumulator {
-        private final String bookId;
-        private final String bookName;
-        private long quantitySold;
-        private BigDecimal revenue = ZERO_MONEY;
-
-        private BookAccumulator(String bookId, String bookName) {
-            this.bookId = bookId;
-            this.bookName = bookName;
+    /** 聚合查询恒返回一行；防御性兜底空结果/短行，按全 0 处理不 500。 */
+    private static Object[] firstRow(List<Object[]> rows, int columns) {
+        if (rows == null || rows.isEmpty() || rows.get(0) == null) {
+            return new Object[columns];
         }
+        Object[] row = rows.get(0);
+        if (row.length >= columns) {
+            return row;
+        }
+        Object[] padded = new Object[columns];
+        System.arraycopy(row, 0, padded, 0, row.length);
+        return padded;
+    }
+
+    private static long toLong(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
+    }
+
+    private static BigDecimal toMoney(Object value) {
+        if (!(value instanceof Number number)) {
+            return ZERO_MONEY;
+        }
+        return BigDecimal.valueOf(number.doubleValue()).setScale(2, RoundingMode.HALF_UP);
     }
 }

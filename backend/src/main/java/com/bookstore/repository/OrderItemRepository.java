@@ -33,7 +33,16 @@ public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Stri
      */
     boolean existsByBook_Id(String bookId);
 
-    /** 热销聚合一次性取出明细并 fetch join 关联图书/订单，避免逐单查明细 N+1；内连接自动跳过图书为空的行。 */
-    @Query("select oi from OrderItemEntity oi join fetch oi.order join fetch oi.book")
-    List<OrderItemEntity> findAllWithOrderAndBook();
+    /**
+     * 后台数据概览热销 Top 聚合（数据库层 group by + LIMIT，不再全量拉明细进内存）：
+     * 只算未取消订单（status='CANCELLED' 排除，status=null 老行计入）、quantity>0 的行；
+     * price 为 null 的行只计件数不计金额（sum 忽略 null、coalesce 兜 0）；
+     * 内连接图书，图书已删/关联为空的行自然跳过。按件数合计降序、bookId 升序兜底，
+     * 取前几名由调用方 Pageable 决定。返回行 [bookId, bookName, 件数合计, 金额合计]。
+     */
+    @Query("select b.id, b.name, sum(oi.quantity), coalesce(sum(oi.price), 0.0) "
+            + "from OrderItemEntity oi join oi.book b join oi.order o "
+            + "where oi.quantity > 0 and (o.status is null or o.status <> 'CANCELLED') "
+            + "group by b.id, b.name order by sum(oi.quantity) desc, b.id asc")
+    List<Object[]> findTopBooksByQuantity(org.springframework.data.domain.Pageable pageable);
 }

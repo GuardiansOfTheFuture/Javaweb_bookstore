@@ -2,15 +2,12 @@ package com.bookstore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bookstore.domain.BookEntity;
-import com.bookstore.domain.OrderEntity;
-import com.bookstore.domain.OrderItemEntity;
 import com.bookstore.dto.AdminOverviewDto;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.OrderItemRepository;
@@ -20,17 +17,18 @@ import com.bookstore.service.AdminOverviewService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
 
-/** 后台数据概览内存聚合单测：跨日、已取消、status=null 老行、Top5、补零升序、库存三计数与空店真实 0。 */
+/** 后台数据概览数据库聚合组装单测：仓储聚合行桩验证跨日/已取消/status=null 老行口径数值、Top5、补零升序、库存三计数与空店真实 0；聚合 JPQL 本身由 AdminOverviewAggregationApiTest 真实 H2 验证。 */
 @ExtendWith(MockitoExtension.class)
 class AdminOverviewServiceTest {
     @Mock private OrderRepository orderRepository;
@@ -51,48 +49,33 @@ class AdminOverviewServiceTest {
         lenient().when(bookRepository.countByStock(0)).thenReturn(2L);
         lenient().when(bookRepository.countByStockGreaterThanAndStockLessThanEqual(0, 5)).thenReturn(3L);
         lenient().when(bookRepository.countByStockIsNull()).thenReturn(1L);
-        lenient().when(orderItemRepository.findAllWithOrderAndBook()).thenReturn(List.of());
+        lenient().when(orderRepository.aggregateOverviewTotals())
+                .thenReturn(List.<Object[]>of(new Object[]{0L, 0L, 0L, 0L, 0L, 0.0}));
+        lenient().when(orderRepository.aggregateOverviewDaily(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[14]));
+        lenient().when(orderItemRepository.findTopBooksByQuantity(any(Pageable.class)))
+                .thenReturn(List.of());
     }
 
-    private OrderEntity order(String id, String time, String status, Boolean state, double price) {
-        OrderEntity o = new OrderEntity();
-        o.setId(id);
-        o.setOrdertime(LocalDateTime.parse(time));
-        o.setStatus(status);
-        o.setState(state);
-        o.setPrice(price);
-        return o;
+    /** 累计聚合行桩：[累计订单数, PENDING, SHIPPED, COMPLETED, CANCELLED, 累计未取消营收]。 */
+    private void stubTotals(long total, long pending, long shipped, long completed, long cancelled, double revenue) {
+        when(orderRepository.aggregateOverviewTotals())
+                .thenReturn(List.<Object[]>of(new Object[]{total, pending, shipped, completed, cancelled, revenue}));
     }
 
-    private BookEntity book(String id) {
-        BookEntity b = new BookEntity();
-        b.setId(id);
-        b.setName("《图书" + id + "》");
-        b.setPrice(20.0);
-        return b;
-    }
-
-    private OrderItemEntity item(OrderEntity order, BookEntity book, int qty, Double subtotal) {
-        OrderItemEntity it = new OrderItemEntity();
-        it.setOrder(order);
-        it.setBook(book);
-        it.setQuantity(qty);
-        it.setPrice(subtotal);
-        return it;
+    /** 近 7 日聚合行桩：每天 [订单数, 未取消营收]，入参为 7 组数。 */
+    private void stubDaily(Object... fourteen) {
+        when(orderRepository.aggregateOverviewDaily(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.<Object[]>of(fourteen));
     }
 
     @Test
     void countsAllStatusesSeparatelyFromNonCancelledRevenueAndLegacyRows() {
-        List<OrderEntity> orders = List.of(
-                order("o1", "2026-12-28T09:00:00", "PENDING", false, 30.10),
-                order("o2", "2026-12-28T10:00:00", "CANCELLED", false, 99.99), // 今日已取消：计入单数、不计营收
-                order("o3", "2026-12-28T23:59:00", null, true, 20.20),        // 老行 status=null, state=true → SHIPPED
-                order("o4", "2026-12-27T18:00:00", null, false, 50.50),       // 老行 status=null, state=false → PENDING
-                order("o5", "2026-12-20T12:00:00", "COMPLETED", true, 10.00), // 窗口外（8 天前）
-                order("o6", "2026-12-22T00:00:00", "COMPLETED", true, 11.00), // 7 日窗口首日边界
-                order("o7", "2026-12-21T23:59:00", "COMPLETED", true, 12.00)  // 7 日窗口前一秒
-        );
-        when(orderRepository.findAll()).thenReturn(orders);
+        // 聚合行对应场景：今日 PENDING 30.10 + 今日 CANCELLED 99.99（计单数不计营收）
+        // + 今日老行 state=true→SHIPPED 20.20 + 昨日老行 state=false→PENDING 50.50
+        // + 8 天前 COMPLETED 10.00（窗口外）+ 窗口首日 COMPLETED 11.00 + 窗口前一秒 COMPLETED 12.00。
+        stubTotals(7, 2, 1, 3, 1, 133.80);
+        stubDaily(1L, 11.00, 0L, 0.0, 0L, 0.0, 0L, 0.0, 0L, 0.0, 1L, 50.50, 3L, 50.30);
 
         AdminOverviewDto d = service.getOverview();
 
@@ -131,40 +114,27 @@ class AdminOverviewServiceTest {
         assertEquals(3L, d.stock().lowStockCount());
         assertEquals(1L, d.stock().unknownStockCount());
 
-        verify(orderItemRepository, never()).findByOrderIdOrderById(anyString());
+        verify(orderRepository, never()).findAll();
+        verify(orderItemRepository, never()).findAll();
     }
 
     @Test
     void topBooksUsesOnlyNonCancelledQuantitiesTop5AndSkipsMissingBook() {
-        OrderEntity pending = order("p1", "2026-12-28T09:00:00", "PENDING", false, 1.0);
-        OrderEntity completed = order("c1", "2026-12-28T10:00:00", "COMPLETED", true, 1.0);
-        OrderEntity legacy = order("l1", "2026-12-27T10:00:00", null, false, 1.0);
-        OrderEntity cancelled = order("x1", "2026-12-28T11:00:00", "CANCELLED", false, 1.0);
-
-        BookEntity b1 = book("b1");
-        BookEntity b2 = book("b2");
-        BookEntity b3 = book("b3");
-        BookEntity b4 = book("b4");
-        BookEntity b5 = book("b5");
-        BookEntity b6 = book("b6");
-
-        when(orderRepository.findAll()).thenReturn(List.of(pending, completed, legacy, cancelled));
-        when(orderItemRepository.findAllWithOrderAndBook()).thenReturn(List.of(
-                item(pending, b1, 2, 20.00),
-                item(cancelled, b1, 100, 1000.00),       // 已取消不计入热销
-                item(pending, b2, 3, 10.10),
-                item(legacy, b2, 3, 20.20),               // 老行未取消计入：合计 qty=6, rev=30.30（非 30.30000004）
-                item(cancelled, b2, 99, 990.00),
-                item(legacy, b3, 4, 40.00),               // status=null 老行计入
-                item(completed, b4, 9, 90.00),
-                item(cancelled, b4, 50, 500.00),
-                item(pending, b5, 5, 55.55),
-                item(pending, b6, 1, 12.34),              // 第 6 名，不进 Top5
-                item(pending, null, 100, 999.00)          // 关联图书为空的行跳过不报错
-        ));
+        // 热销聚合行对应场景：已取消订单的大件数不计入（b1 只剩 2、b2 不含已取消 99）、
+        // 老行计入（b2 合计 6 件 30.30、b3 4 件）、第 6 名 b6 不进 Top5（数据库 LIMIT）。
+        stubTotals(4, 1, 0, 1, 2, 3.0);
+        when(orderItemRepository.findTopBooksByQuantity(any(Pageable.class))).thenReturn(List.of(
+                new Object[]{"b4", "《图书b4》", 9L, 90.00},
+                new Object[]{"b2", "《图书b2》", 6L, 30.30},
+                new Object[]{"b5", "《图书b5》", 5L, 55.55},
+                new Object[]{"b3", "《图书b3》", 4L, 40.00},
+                new Object[]{"b1", "《图书b1》", 2L, 20.00}));
 
         AdminOverviewDto d = service.getOverview();
         List<AdminOverviewDto.TopBook> top = d.topBooks();
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(orderItemRepository).findTopBooksByQuantity(pageable.capture());
+        assertEquals(5, pageable.getValue().getPageSize(), "Top5 必须数据库层 LIMIT 5，不全量拉明细");
 
         assertEquals(5, top.size());
         assertEquals(List.of("b4", "b2", "b5", "b3", "b1"),
@@ -184,10 +154,8 @@ class AdminOverviewServiceTest {
         Clock utcClock = Clock.fixed(Instant.parse("2026-12-27T16:30:00Z"), ZoneOffset.UTC); // 上海已是 12-28 00:30
         AdminOverviewService utcClockService = new AdminOverviewService(orderRepository, orderItemRepository,
                 bookRepository, userRepository, utcClock);
-        when(orderRepository.findAll()).thenReturn(List.of(
-                order("today-sh", "2026-12-28T00:10:00", "PENDING", false, 25.00),
-                order("yesterday-sh", "2026-12-27T23:50:00", "PENDING", false, 60.00)
-        ));
+        stubTotals(2, 2, 0, 0, 0, 85.00);
+        stubDaily(0L, 0.0, 0L, 0.0, 0L, 0.0, 0L, 0.0, 0L, 0.0, 1L, 60.00, 1L, 25.00);
 
         AdminOverviewDto d = utcClockService.getOverview();
         assertEquals(1, d.todayOrderCount(), "「今天」按注入 Clock 的 Asia/Shanghai 墙钟日期算");
@@ -198,7 +166,6 @@ class AdminOverviewServiceTest {
 
     @Test
     void emptyStoreReturnsRealZerosAndEmptyListsWithoutFabricating() {
-        when(orderRepository.findAll()).thenReturn(List.of());
         when(bookRepository.count()).thenReturn(0L);
         when(userRepository.count()).thenReturn(0L);
         when(bookRepository.countByStock(0)).thenReturn(0L);
