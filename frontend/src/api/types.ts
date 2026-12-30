@@ -508,15 +508,16 @@ export interface ReviewPayload {
   content: string
 }
 
-/** 站内通知类型：与后端 user_notification.type 一致；STOCK_ARRIVED 为缺货到货提醒。 */
+/** 站内通知类型：与后端 user_notification.type 一致；STOCK_ARRIVED 为缺货到货提醒，PRICE_DROP 为收藏降价提醒。 */
 export type NotificationType =
   | 'ORDER_CREATED'
   | 'ORDER_SHIPPED'
   | 'ORDER_COMPLETED'
   | 'ORDER_CANCELLED'
   | 'STOCK_ARRIVED'
+  | 'PRICE_DROP'
 
-/** 本人通知行：不含 userId（归属只由后端登录会话决定）；relatedOrderId 可空；link 为可空站内跳转路径（到货通知跳图书详情）。 */
+/** 本人通知行：不含 userId（归属只由后端登录会话决定）；relatedOrderId 可空；link 为可空站内跳转路径（到货/降价通知跳图书详情）。 */
 export interface Notification {
   id: string
   type: NotificationType | string

@@ -62,4 +62,11 @@ public interface UserFavoriteRepository extends JpaRepository<UserFavoriteEntity
 
     /** 后台删书同事务清理：删除所有用户对该书的收藏行（软引用无外键，不清会留孤儿行）。 */
     long deleteByBookId(String bookId);
+
+    /**
+     * 收藏了该书的全部用户 id（distinct 防历史重复收藏行导致重复通知，只查 user_id 一列）：
+     * 后台单本改价调低时给收藏者发降价通知用。
+     */
+    @Query("select distinct f.userId from UserFavoriteEntity f where f.bookId = :bookId")
+    List<String> findDistinctUserIdsByBookId(@Param("bookId") String bookId);
 }

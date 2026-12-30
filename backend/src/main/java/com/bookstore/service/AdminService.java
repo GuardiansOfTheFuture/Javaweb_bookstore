@@ -1,6 +1,7 @@
 package com.bookstore.service;
 
 import com.bookstore.common.BusinessException;
+import com.bookstore.common.Money;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.CategoryEntity;
 import com.bookstore.dto.AdminRequests.BookRequest;
@@ -69,13 +70,15 @@ public class AdminService {
     private final BookReviewRepository reviewRepository;
     private final StockAlertSubscriptionRepository stockAlertSubscriptionRepository;
     private final OrderItemRepository orderItemRepository;
+    /** 收藏降价通知发送器（可选：旧构造传 null 时静默跳过，兼容纯 Mockito 直接 new 的旧单测）。 */
+    private final NotificationService notificationService;
 
     /** 保留 5 参构造兼容既有直接 new 的单元测试；Spring 容器走下方 @Autowired 主构造器。 */
     public AdminService(BookRepository bookRepository, CategoryRepository categoryRepository,
                         CatalogService catalogService,
                         String imagesDir, int lowStockThreshold) {
         this(bookRepository, categoryRepository, catalogService, imagesDir, lowStockThreshold,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 
     /** 保留 6 参构造兼容既有直接 new 的单元测试；Spring 容器走下方 @Autowired 主构造器。 */
@@ -84,7 +87,7 @@ public class AdminService {
                         String imagesDir, int lowStockThreshold,
                         StockAlertSubscriptionService stockAlertSubscriptionService) {
         this(bookRepository, categoryRepository, catalogService, imagesDir, lowStockThreshold,
-                stockAlertSubscriptionService, null, null, null, null, null);
+                stockAlertSubscriptionService, null, null, null, null, null, null);
     }
 
     @Autowired
@@ -97,7 +100,8 @@ public class AdminService {
                         UserFavoriteRepository favoriteRepository,
                         BookReviewRepository reviewRepository,
                         StockAlertSubscriptionRepository stockAlertSubscriptionRepository,
-                        OrderItemRepository orderItemRepository) {
+                        OrderItemRepository orderItemRepository,
+                        NotificationService notificationService) {
         this.bookRepository = bookRepository;
         this.categoryRepository = categoryRepository;
         this.catalogService = catalogService;
@@ -109,6 +113,7 @@ public class AdminService {
         this.reviewRepository = reviewRepository;
         this.stockAlertSubscriptionRepository = stockAlertSubscriptionRepository;
         this.orderItemRepository = orderItemRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -127,6 +132,7 @@ public class AdminService {
         BookEntity book = bookRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("图书不存在"));
         Integer oldStock = book.getStock();
+        double oldPrice = book.getPrice();
         CategoryEntity category = requireCategory(request.categoryId());
         ensureUniqueName(request.name().trim(), id);
         apply(book, request, category);
@@ -134,6 +140,9 @@ public class AdminService {
         // 库存 0（<=0/未知）→ >0 到货触发：放在本事务所有图书字段写入之后、最终 DTO 组装之前，
         // 通知写入用 REQUIRES_NEW 独立事务隔离且失败只 warn，绝不回滚本次库存更新。
         notifyStockArrived(saved, oldStock);
+        // 价格调低 → 给收藏者发降价通知（同为独立事务隔离、失败只 warn 不回滚改价）。
+        // 只在后台单本编辑触发；批量导入改价不触发，防一次导入给大量收藏者轰炸通知。
+        notifyPriceDrop(saved, oldPrice);
         // 与书目列表/详情共用同一汇总口径（真实评价汇总，不编造）。
         return catalogService.toDto(saved);
     }
@@ -270,6 +279,26 @@ public class AdminService {
         } catch (Exception e) {
             log.warn("到货提醒触发异常（不影响库存更新）：bookId={}, error={}",
                     book != null ? book.getId() : null, e.toString());
+        }
+    }
+
+    /**
+     * 收藏降价提醒触发：新价按 Money.round2 两位小数口径严格低于旧价才发（防浮点尾差误报），
+     * 涨价/同价不发；收藏者 distinct 去重逐个发送，任一异常只打 warn，
+     * 绝不把后台改价事务标成回滚。旧构造 favoriteRepository/notificationService 为 null 时跳过。
+     */
+    private void notifyPriceDrop(BookEntity book, double oldPrice) {
+        if (favoriteRepository == null || notificationService == null || book == null) return;
+        try {
+            if (Money.round2(book.getPrice())
+                    >= Money.round2(oldPrice)) return;
+            for (String userId : favoriteRepository.findDistinctUserIdsByBookId(book.getId())) {
+                notificationService.sendPriceDropNotification(
+                        userId, book.getName(), oldPrice, book.getPrice());
+            }
+        } catch (Exception e) {
+            log.warn("降价提醒触发异常（不影响改价）：bookId={}, error={}",
+                    book.getId(), e.toString());
         }
     }
 

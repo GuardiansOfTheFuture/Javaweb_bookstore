@@ -164,6 +164,7 @@ function iconBadgeClass(type: string): string {
     case 'ORDER_SHIPPED': return 'bg-mist text-secondary'
     case 'ORDER_COMPLETED': return 'bg-primary text-on-primary'
     case 'ORDER_CANCELLED': return 'bg-transparent text-muted border border-line'
+    case 'PRICE_DROP': return 'bg-mist text-secondary'
     default: return 'bg-mist text-secondary'
   }
 }
@@ -192,7 +193,7 @@ onMounted(() => {
       <div class="min-w-0">
         <h1 class="text-xl font-semibold">消息通知</h1>
         <p class="text-sm text-muted mt-3 leading-relaxed">
-          订单提交、发货、确认收货或取消，以及订阅的缺货图书到货时都会在这里留下提醒；点击通知可查看对应订单或图书。
+          订单提交、发货、确认收货或取消，订阅的缺货图书到货、收藏图书降价时也会在这里留下提醒；点击通知可查看对应订单或图书。
         </p>
       </div>
       <span class="text-xs text-muted shrink-0">未读 {{ unreadStore.unreadCount }} 条</span>
@@ -302,6 +303,7 @@ onMounted(() => {
               <svg v-else-if="n.type === 'ORDER_SHIPPED'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>
               <svg v-else-if="n.type === 'ORDER_COMPLETED'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
               <svg v-else-if="n.type === 'ORDER_CANCELLED'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg>
+              <svg v-else-if="n.type === 'PRICE_DROP'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12.6 3.6 21 12a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1-2.8 0L3.6 12.6A2 2 0 0 1 3 11.2V5a2 2 0 0 1 2-2h6.2a2 2 0 0 1 1.4.6Z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg>
               <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
             </span>
 

@@ -1,6 +1,7 @@
 package com.bookstore.service;
 
 import com.bookstore.common.BusinessException;
+import com.bookstore.common.Money;
 import com.bookstore.common.PageResponse;
 import com.bookstore.domain.BookEntity;
 import com.bookstore.domain.NotificationType;
@@ -49,7 +50,7 @@ public class NotificationService {
     static final int DEFAULT_READ_RETENTION_DAYS = 180;
 
     private final UserNotificationRepository repository;
-    /** 可选：仅用于给到货通知解析跳转 link（/books/{bookId}），旧 2/3 参构造传 null 时 link 为 null。 */
+    /** 可选：仅用于给到货/降价通知解析跳转 link（/books/{bookId}），旧 2/3 参构造传 null 时 link 为 null。 */
     private final BookRepository bookRepository;
     /** 通知写入使用独立事务（同 AdminAuditService），失败只 warn 不拖垮订单/补货主流程。 */
     private final TransactionTemplate notifyTransactionTemplate;
@@ -180,6 +181,54 @@ public class NotificationService {
     }
 
     /**
+     * 收藏降价通知写入（复用 user_notification 表，type=PRICE_DROP，related_order_id=null）。
+     * 与到货通知同构：REQUIRES_NEW 独立事务 + 全程 try/catch 吞异常，失败返回 false 且
+     * 绝不影响后台改价事务。只在新价严格低于旧价时发送（调用方已判定，此处再兜底校验，
+     * 两价先按 Money.round2 两位小数口径比较，防浮点尾差误报降价）；正文只含真实书名与
+     * 真实旧价→新价，不编造折扣率、时效或促销话术。
+     */
+    public boolean sendPriceDropNotification(String userId, String bookName,
+                                             double oldPrice, double newPrice) {
+        if (userId == null || userId.isBlank() || bookName == null || bookName.isBlank()
+                || Money.round2(newPrice)
+                        >= Money.round2(oldPrice)) {
+            log.warn("降价通知跳过：接收人/书名为空或新价未低于旧价（bookName={}, old={}, new={}）",
+                    bookName, oldPrice, newPrice);
+            return false;
+        }
+        try {
+            UserNotificationEntity entity = new UserNotificationEntity();
+            entity.setId(UUID.randomUUID().toString());
+            entity.setUserId(userId);
+            entity.setType(NotificationType.PRICE_DROP.name());
+            entity.setTitle(NotificationType.PRICE_DROP.title());
+            entity.setContent(buildPriceDropContent(bookName, oldPrice, newPrice));
+            entity.setRelatedOrderId(null);
+            entity.setIsRead(false);
+            entity.setCreatedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
+            entity.setReadAt(null);
+            notifyTransactionTemplate.execute(status -> {
+                repository.save(entity);
+                return null;
+            });
+            cleanupExpiredRead(userId);
+            return true;
+        } catch (Exception e) {
+            log.warn("降价通知写入失败（不影响改价）：bookName={}, error={}", bookName, e.toString());
+            return false;
+        }
+    }
+
+    /** 降价通知正文：含真实书名（《》包裹供列表解析跳转 link）与旧价→新价（两位小数）。 */
+    public static String buildPriceDropContent(String bookName, double oldPrice, double newPrice) {
+        return "你收藏的《" + bookName + "》已降价：¥"
+                + String.format(Locale.ROOT, "%.2f", Money.round2(oldPrice))
+                + " → ¥"
+                + String.format(Locale.ROOT, "%.2f", Money.round2(newPrice))
+                + "，欢迎前往图书详情页查看。";
+    }
+
+    /**
      * 本人通知分页列表：created_at 倒序（同刻 id 倒序兜底），unreadOnly 只看未读，
      * q 关键词对标题/正文/类型/关联订单 id 不区分大小写模糊匹配（trim + 小写 + escapeLike 转义，
      * 空=不筛选，超过 100 字 400 人话），两者可叠加；筛选/排序/分页全在数据库层，
@@ -238,13 +287,14 @@ public class NotificationService {
             case ORDER_SHIPPED -> "订单号短码 #" + code + "：你的订单已由店主发货，当前状态为「已发货」，收到图书后可在订单详情确认收货。";
             case ORDER_COMPLETED -> "订单号短码 #" + code + "：你已确认收货，当前状态为「已完成」，感谢惠顾，欢迎再次光临。";
             case ORDER_CANCELLED -> "订单号短码 #" + code + "：订单已取消，库存已回补，当前状态为「已取消」。";
-            // 到货通知走 sendStockArrivedNotification（无订单号），此处仅为 switch 穷尽性兜底
+            // 到货/降价通知走各自的 send 方法（无订单号），此处仅为 switch 穷尽性兜底
             case STOCK_ARRIVED -> "订阅图书已到货，欢迎前往图书详情页查看。";
+            case PRICE_DROP -> "收藏图书已降价，欢迎前往图书详情页查看。";
         };
     }
 
     /**
-     * 不改 user_notification 表结构的前提下给到货通知补 link：
+     * 不改 user_notification 表结构的前提下给到货/降价通知补 link：
      * 从正文《书名》提取书名，一次 findByNameIn 批量查出真实 bookId（book.name 有唯一约束），
      * 图书已删除则查不到对应 id，link 返回 null（前端只标已读不跳转，不跳到错误页面）。
      */
@@ -252,7 +302,7 @@ public class NotificationService {
         if (bookRepository == null || rows == null || rows.isEmpty()) return Map.of();
         Set<String> names = new HashSet<>();
         for (UserNotificationEntity row : rows) {
-            if (row != null && NotificationType.STOCK_ARRIVED.name().equals(row.getType())) {
+            if (row != null && isBookLinkType(row.getType())) {
                 String name = extractBookName(row.getContent());
                 if (name != null) names.add(name);
             }
@@ -266,10 +316,16 @@ public class NotificationService {
     }
 
     private static String arrivalLink(UserNotificationEntity row, Map<String, String> bookIdByName) {
-        if (row == null || !NotificationType.STOCK_ARRIVED.name().equals(row.getType())) return null;
+        if (row == null || !isBookLinkType(row.getType())) return null;
         String bookName = extractBookName(row.getContent());
         String bookId = bookName == null ? null : bookIdByName.get(bookName);
         return bookId == null ? null : "/books/" + bookId;
+    }
+
+    /** 正文含《书名》、点击应跳图书详情的通知类型（到货提醒与收藏降价）。 */
+    private static boolean isBookLinkType(String type) {
+        return NotificationType.STOCK_ARRIVED.name().equals(type)
+                || NotificationType.PRICE_DROP.name().equals(type);
     }
 
     private static String extractBookName(String content) {
