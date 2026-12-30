@@ -53,6 +53,15 @@ class LoginThrottleServiceTest {
             rows.remove(row.getUsername());
             return null;
         }).when(repository).delete(any(LoginAttemptEntity.class));
+        // deleteStale 桩按真实 JPQL 语义删行：上次失败已出窗口且不在锁定期内才删
+        lenient().when(repository.deleteStale(any(), any())).thenAnswer(inv -> {
+            java.time.LocalDateTime cutoff = inv.getArgument(0);
+            java.time.LocalDateTime now = inv.getArgument(1);
+            int before = rows.size();
+            rows.values().removeIf(row -> row.getLastFailedAt().isBefore(cutoff)
+                    && (row.getLockedUntil() == null || !row.getLockedUntil().isAfter(now)));
+            return before - rows.size();
+        });
         throttle = new LoginThrottleService(repository, 5, 15, clock);
     }
 
@@ -121,6 +130,33 @@ class LoginThrottleServiceTest {
         clock.advance(Duration.ofMinutes(2));
         e = assertThrows(BusinessException.class, () -> throttle.checkAllowed("user-a"));
         assertTrue(e.getMessage().contains("1 分钟"), e.getMessage());
+    }
+
+    @Test
+    void failuresOutsideWindowAreDiscardedAndCountRestarts() {
+        for (int i = 0; i < 4; i++) {
+            throttle.onFailure("demo");
+        }
+        assertEquals(4, rows.get("demo").getFailureCount());
+
+        clock.advance(Duration.ofMinutes(31)); // 超过默认 30 分钟失败窗口
+        throttle.onFailure("demo");
+        assertEquals(1, rows.get("demo").getFailureCount(),
+                "窗口外旧失败作废，从 1 重新计数，不因陈年旧账被锁");
+        assertNull(rows.get("demo").getLockedUntil());
+        assertDoesNotThrow(() -> throttle.checkAllowed("demo"));
+    }
+
+    @Test
+    void failuresInsideWindowStillAccumulateToLock() {
+        for (int i = 0; i < 4; i++) {
+            throttle.onFailure("demo");
+        }
+        clock.advance(Duration.ofMinutes(29)); // 仍在 30 分钟窗口内
+        throttle.onFailure("demo");
+        assertEquals(5, rows.get("demo").getFailureCount());
+        assertNotNull(rows.get("demo").getLockedUntil(), "窗口内第 5 次失败照常锁定");
+        assertThrows(BusinessException.class, () -> throttle.checkAllowed("demo"));
     }
 
     @Test

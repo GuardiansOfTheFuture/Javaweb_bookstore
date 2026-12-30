@@ -146,6 +146,41 @@ class LoginThrottleIntegrationTest {
     }
 
     @Test
+    void staleAttemptRowsArePurgedOnNextFailureButLockedRowsSurvive() throws Exception {
+        String stale = "stale-" + UUID.randomUUID().toString().substring(0, 8);
+        String lockedStale = "locked-stale-" + UUID.randomUUID().toString().substring(0, 8);
+        LocalDateTime now = LocalDateTime.now(clock);
+        try {
+            // 随机用户名试错留下的陈年行：上次失败 2 小时前、未锁定
+            LoginAttemptEntity staleRow = new LoginAttemptEntity();
+            staleRow.setUsername(stale);
+            staleRow.setFailureCount(3);
+            staleRow.setLastFailedAt(now.minusHours(2));
+            staleRow.setCreatedAt(now.minusHours(2));
+            staleRow.setUpdatedAt(now.minusHours(2));
+            attempts.save(staleRow);
+            // 上次失败同样陈年、但仍在锁定期内：绝不被清理误删
+            LoginAttemptEntity lockedRow = new LoginAttemptEntity();
+            lockedRow.setUsername(lockedStale);
+            lockedRow.setFailureCount(5);
+            lockedRow.setLockedUntil(now.plusMinutes(10));
+            lockedRow.setLastFailedAt(now.minusHours(2));
+            lockedRow.setCreatedAt(now.minusHours(2));
+            lockedRow.setUpdatedAt(now.minusHours(2));
+            attempts.save(lockedRow);
+
+            fail(1); // 触发一次真实登录失败，机会式清理随之执行
+            assertTrue(attempts.findById(stale).isEmpty(),
+                    "出窗口且未锁定的陈年行被清理，随机用户名行不无限累积");
+            assertTrue(attempts.findById(lockedStale).isPresent(),
+                    "仍在锁定期内的行不被清理误删");
+        } finally {
+            attempts.deleteById(stale);
+            attempts.deleteById(lockedStale);
+        }
+    }
+
+    @Test
     void healthReturnsUpWithIsoTimeAndApplicationName() throws Exception {
         MvcResult result = mvc.perform(get("/api/health"))
                 .andExpect(status().isOk())

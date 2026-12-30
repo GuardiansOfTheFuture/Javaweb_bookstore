@@ -217,6 +217,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_AUTH_TTL_HOURS` | `12` | Bearer 会话令牌有效期（落库 `auth_session`，仅存 SHA-256 哈希；剩余有效期不足一半时滑动续期） |
 | `BOOKSTORE_LOGIN_MAX_FAILURES` | `5` | 登录失败限流阈值：同一用户名连续失败达此次数后锁定（落库 `login_attempt`，成功登录清零） |
 | `BOOKSTORE_LOGIN_LOCK_MINUTES` | `15` | 登录失败锁定时长（分钟）；锁定期内即使口令正确也拒绝并提示大约还需等待的分钟数 |
+| `BOOKSTORE_LOGIN_FAILURE_WINDOW_MINUTES` | `30` | 登录失败计数窗口（分钟）：计数只在窗口内累积，距上次失败超过窗口的旧计数作废、过期行机会式清理（锁定中的行不删）；≤0 钳制为 1 |
 | `BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW` / `BOOKSTORE_REGISTER_RATE_LIMIT_WINDOW_MINUTES` | `10` / `10`（H2 演示/测试 profile 默认放宽为 `100000`，可用同一环境变量收紧） | 注册限流（公开接口防批量刷号）：单 IP 滑动窗口默认 10 次/10 分钟，全部进入业务层的尝试都计数，超限 429「注册太频繁了，请约 N 分钟后再试」且不创建用户；≤0 钳制为 1，想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数 |
 | `BOOKSTORE_SECURITY_HSTS_ENABLED` | `false` | 是否发送 HSTS 头（`Strict-Transport-Security`）；默认关，演示/本地 HTTP 无条件发会锁死浏览器，确认全站 HTTPS 后再开启 |
 | `BOOKSTORE_HEALTH_CACHE_SECONDS` | `2` | 健康探针探库结果缓存秒数：公开 `GET /api/health` 防高频刷探活占满连接池，TTL 内只探库一次（并发单飞、成功/失败都缓存、恢复最多延迟一个 TTL）；钳制 0–60，`0`=不缓存每次真探（排障看实时状态） |
@@ -628,7 +629,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 
 登录限流表结构（`login_attempt`，第 10 张表）：`username varchar(40) PK`（**软引用、无外键**，与 `cart_item.book_id` / `auth_session.user_id` 一致：用户行不存在也能记失败，删用户不阻塞）、`failure_count int NOT NULL`、`locked_until datetime` 可空（NULL=未锁定，到期后重新计数）、`last_failed_at datetime NOT NULL`（最近失败时间）、`created_at / updated_at datetime NOT NULL`，附 `locked_until` 索引（`login_attempt_locked_until_idx`）。**只存用户名 / 次数 / 时间，绝不存口令明文或口令哈希尝试值**，也不记录 IP（避免代理后误伤）。
 
-**限流策略**：`LoginThrottleService` 在 `POST /api/auth/login` 前后包裹——校验前 `checkAllowed` 查锁定，登录成功 `onSuccess` 删行清零，401 失败 `onFailure` 累加。阈值默认 **5 次**、锁定默认 **15 分钟**，由 `BOOKSTORE_LOGIN_MAX_FAILURES` / `BOOKSTORE_LOGIN_LOCK_MINUTES` 配置（最小各 1）；达阈值写入 `locked_until`，锁定期内**即使口令正确**也返回 401「登录失败次数过多，账号已临时锁定，请约 N 分钟后再试」（N 为向上取整的大约等待分钟数）；锁定到期后首次请求丢弃旧行、从 1 重新计数。状态落库，**服务重启不丢、多实例共享**，不引入定时任务框架。时钟通过 `Clock` Bean 注入，测试可调时钟或直接改库中 `locked_until` 模拟到期，无需真等 15 分钟。
+**限流策略**：`LoginThrottleService` 在 `POST /api/auth/login` 前后包裹——校验前 `checkAllowed` 查锁定，登录成功 `onSuccess` 删行清零，401 失败 `onFailure` 累加。阈值默认 **5 次**、锁定默认 **15 分钟**，由 `BOOKSTORE_LOGIN_MAX_FAILURES` / `BOOKSTORE_LOGIN_LOCK_MINUTES` 配置（最小各 1）；达阈值写入 `locked_until`，锁定期内**即使口令正确**也返回 401「登录失败次数过多，账号已临时锁定，请约 N 分钟后再试」（N 为向上取整的大约等待分钟数）；锁定到期后首次请求丢弃旧行、从 1 重新计数。失败计数只在 **30 分钟窗口**内累积（`BOOKSTORE_LOGIN_FAILURE_WINDOW_MINUTES` 可调）：距上次失败超过窗口的旧计数作废，过期行在下一次失败时机会式清理（仍在锁定期内的行不删），随机用户名试错留下的行不会无限累积。状态落库，**服务重启不丢、多实例共享**，不引入定时任务框架。时钟通过 `Clock` Bean 注入，测试可调时钟或直接改库中 `locked_until` 模拟到期，无需真等 15 分钟。
 
 **全站安全响应头**：`SecurityHeadersFilter` 覆盖全部响应（SPA 静态与 `/api/**`）统一设置 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`（站内保留路径便于排查、跳外站只露 origin）、`Permissions-Policy`（关闭 camera/microphone/geolocation/payment 等本站用不到的能力）与 `Content-Security-Policy`（`default-src 'self'`、`script-src 'self'`、`style-src 'self' 'unsafe-inline'`——Vue 内联 `:style` 绑定需要、`img-src 'self' data: blob:`、`connect-src 'self'`、`font-src 'self' data:`、`object-src 'none'`、`base-uri 'self'`、`form-action 'self'`、`frame-ancestors 'none'`）。主题初始化脚本已外置为同源 `/theme-init.js` 以满足 `script-src 'self'`（首屏防闪烁行为不变）。HSTS 默认不发（`BOOKSTORE_SECURITY_HSTS_ENABLED=true` 才发），避免演示/本地 HTTP 被锁死。
 

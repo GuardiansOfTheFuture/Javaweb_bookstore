@@ -92,6 +92,9 @@ bookstore:
     # 登录失败限流：同一用户名连续失败达到阈值后锁定一段时间，状态落库 login_attempt
     login-max-failures: ${BOOKSTORE_LOGIN_MAX_FAILURES:5}
     login-lock-minutes: ${BOOKSTORE_LOGIN_LOCK_MINUTES:15}
+    # 失败计数窗口（分钟）：计数只在窗口内累积，距上次失败超过窗口的旧计数作废，
+    # 过期行在下一次失败时机会式清理（锁定中的行不删）；≤0 钳制为 1，没有关闭档
+    login-failure-window-minutes: ${BOOKSTORE_LOGIN_FAILURE_WINDOW_MINUTES:30}
     # 注册限流（公开接口防批量刷号）：单 IP 滑动窗口默认 10 次/10 分钟，全部
     # 进入业务层的尝试都计数；超限 429 人话提示且不创建用户。≤0 钳制为 1，
     # 想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数
