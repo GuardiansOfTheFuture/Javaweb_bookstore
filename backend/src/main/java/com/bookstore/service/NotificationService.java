@@ -22,6 +22,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -34,12 +35,18 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 站内通知中心：订单状态流转自动通知 + 本人分页/未读筛选/标记已读。
  * 通知接收人 userId 只由调用方从订单归属或登录会话传入；按 id 操作只用 findByIdAndUserId，
  * 他人通知与不存在统一 404「通知不存在或不属于你，请核对通知」，不泄露存在性。
+ *
+ * 已读通知有保留期（默认 180 天，BOOKSTORE_NOTIFICATION_READ_RETENTION_DAYS 可调、≤0 钳制为 1，
+ * 没有关闭档）：发新通知成功后机会式清理接收人自己超期的已读行，未读永不删，
+ * 防 user_notification 只增不减；清理与写入故障隔离，清理失败只 warn、绝不回滚已写入的通知。
  */
 @Service
 public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private static final int MAX_SIZE = 100;
     private static final String NOT_FOUND_MESSAGE = "通知不存在或不属于你，请核对通知";
+    /** 已读通知默认保留天数；与既有限流/会话上限同口径，≤0 钳制为 1。 */
+    static final int DEFAULT_READ_RETENTION_DAYS = 180;
 
     private final UserNotificationRepository repository;
     /** 可选：仅用于给到货通知解析跳转 link（/books/{bookId}），旧 2/3 参构造传 null 时 link 为 null。 */
@@ -47,28 +54,51 @@ public class NotificationService {
     /** 通知写入使用独立事务（同 AdminAuditService），失败只 warn 不拖垮订单/补货主流程。 */
     private final TransactionTemplate notifyTransactionTemplate;
     private final Clock clock;
+    private final int readRetentionDays;
 
     /** 兼容既有纯单元测试的 2 参构造；Spring 生产/集成环境走下方注入统一 Clock 与 BookRepository 的构造器。 */
     public NotificationService(UserNotificationRepository repository,
                                PlatformTransactionManager transactionManager) {
-        this(repository, transactionManager, Clock.system(ZoneId.of("Asia/Shanghai")), null);
+        this(repository, transactionManager, Clock.system(ZoneId.of("Asia/Shanghai")), null,
+                DEFAULT_READ_RETENTION_DAYS);
     }
 
     public NotificationService(UserNotificationRepository repository,
                                PlatformTransactionManager transactionManager, Clock clock) {
-        this(repository, transactionManager, clock, null);
+        this(repository, transactionManager, clock, null, DEFAULT_READ_RETENTION_DAYS);
     }
 
     @Autowired
     public NotificationService(UserNotificationRepository repository,
                                PlatformTransactionManager transactionManager, Clock clock,
-                               BookRepository bookRepository) {
+                               BookRepository bookRepository,
+                               @Value("${bookstore.notification.read-retention-days:180}")
+                               int readRetentionDays) {
         this.repository = repository;
         this.clock = clock;
         this.bookRepository = bookRepository;
+        this.readRetentionDays = Math.max(1, readRetentionDays);
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.notifyTransactionTemplate = template;
+    }
+
+    /**
+     * 已读保留期机会式清理：删接收人自己 coalesce(readAt, createdAt) 严格早于
+     * now-保留期 的已读行，未读绝不删、他人行不动。单独 REQUIRES_NEW 事务 + 单独
+     * try/catch：清理失败只 warn，绝不回滚刚写入的通知，也不改变到货通知的成功判定。
+     */
+    private void cleanupExpiredRead(String userId) {
+        try {
+            LocalDateTime cutoff = LocalDateTime.now(clock).minusDays(readRetentionDays);
+            notifyTransactionTemplate.execute(status -> {
+                repository.deleteExpiredReadByUserId(userId, cutoff);
+                return null;
+            });
+        } catch (Exception e) {
+            log.warn("已读通知保留期清理失败（不影响已写入的通知）：userId={}, error={}",
+                    userId, e.toString());
+        }
     }
 
     /**
@@ -103,6 +133,7 @@ public class NotificationService {
                 repository.save(entity);
                 return null;
             });
+            cleanupExpiredRead(userId);
         } catch (Exception e) {
             log.warn("站内通知写入失败（不影响已完成的订单操作）：type={}, orderId={}, error={}",
                     type, orderId, e.toString());
@@ -135,6 +166,7 @@ public class NotificationService {
                 repository.save(entity);
                 return null;
             });
+            cleanupExpiredRead(userId);
             return true;
         } catch (Exception e) {
             log.warn("到货通知写入失败（不影响库存更新）：bookName={}, error={}", bookName, e.toString());

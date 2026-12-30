@@ -53,4 +53,14 @@ public interface UserNotificationRepository extends JpaRepository<UserNotificati
     @Query("update UserNotificationEntity n set n.isRead = true, n.readAt = :now "
             + "where n.userId = :userId and (n.isRead is null or n.isRead = false)")
     int markAllUnreadAsRead(@Param("userId") String userId, @Param("now") LocalDateTime now);
+
+    /**
+     * 已读通知保留期清理：批量删除本人已读且 coalesce(readAt, createdAt) 严格早于 cutoff 的行，
+     * 返回删除行数。未读行（含 is_read 为 null 的历史行）绝不删；只删 userId 本人的行；
+     * read_at 为空的历史已读行退回按 created_at 判定。JPQL，H2 与 MySQL 8 通用。
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from UserNotificationEntity n where n.userId = :userId and n.isRead = true "
+            + "and coalesce(n.readAt, n.createdAt) < :cutoff")
+    int deleteExpiredReadByUserId(@Param("userId") String userId, @Param("cutoff") LocalDateTime cutoff);
 }
