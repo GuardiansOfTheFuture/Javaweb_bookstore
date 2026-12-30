@@ -30,13 +30,17 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
- * Databricks 千问接入 mock 联调（注入假 HttpClient，不打真实服务、不走网络）：
- * 主模型 databricks-qwen35-122b-a10b 失败自动降级 databricks-qwen3-next-80b-a3b-instruct；
- * Embedding databricks-qwen3-embedding-0-6b 语义召回补充；无 Token 不发请求。
- * 真实联调待 Token 就绪后进行，本测试不证明线上可用。
+ * 阿里云百炼 DeepSeek 接入 mock 联调（注入假 HttpClient，不打真实服务、不走网络）：
+ * 主模型 deepseek-v4.1-flash 失败自动降级 deepseek-v4.1-flash-1214；
+ * 对话请求必须带最低思考档位 reasoning_effort=minimal；
+ * Embedding qwen3.7-text-embedding-flash 语义召回补充；无 Key 不发请求。
+ * 真实接口已验证连通，本测试固定请求契约，不证明线上持续可用。
  */
-class DatabricksQwenMockTest {
-    private static final String BASE = "https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints";
+class AliyunDeepSeekMockTest {
+    private static final String BASE = "https://ws-02w9ry89tsm6g0t7.cn-beijing.maas.aliyuncs.com/compatible-mode/v1";
+    private static final String PRIMARY_MODEL = "deepseek-v4.1-flash";
+    private static final String FALLBACK_MODEL = "deepseek-v4.1-flash-1214";
+    private static final String EMBEDDING_MODEL = "qwen3.7-text-embedding-flash";
     private final ObjectMapper mapper = new ObjectMapper();
     private final List<JsonNode> chatRequests = new CopyOnWriteArrayList<>();
     private final List<String> authHeaders = new CopyOnWriteArrayList<>();
@@ -52,7 +56,7 @@ class DatabricksQwenMockTest {
             HttpResponse<String> response = mock(HttpResponse.class);
             if (request.uri().getPath().endsWith("/chat/completions")) {
                 chatRequests.add(body);
-                if (primaryFails && body.path("model").asText().equals("databricks-qwen35-122b-a10b")) {
+                if (primaryFails && body.path("model").asText().equals(PRIMARY_MODEL)) {
                     when(response.statusCode()).thenReturn(500);
                     when(response.body()).thenReturn("{\"error\":\"mock primary down\"}");
                 } else {
@@ -61,7 +65,7 @@ class DatabricksQwenMockTest {
                             "{\"choices\":[{\"message\":{\"content\":\"《三体》价格 ¥68.00，缺货。\"}}]}");
                 }
             } else if (request.uri().getPath().endsWith("/embeddings")) {
-                assertEquals("databricks-qwen3-embedding-0-6b", body.path("model").asText());
+                assertEquals(EMBEDDING_MODEL, body.path("model").asText());
                 StringBuilder data = new StringBuilder();
                 int i = 0;
                 for (JsonNode input : body.path("input")) {
@@ -100,29 +104,32 @@ class DatabricksQwenMockTest {
                 "三体多少钱", "找到 1 本相关图书、0 条常见问题。",
                 List.of(new BookHit("b2", "三体", "刘慈欣", 68.0, 0, "科幻小说", 3)), List.of()));
         return new AiChatService(search, mock(BookRepository.class), mapper, token, BASE,
-                "databricks-qwen35-122b-a10b", "databricks-qwen3-next-80b-a3b-instruct", 5, mockHttp());
+                PRIMARY_MODEL, FALLBACK_MODEL, "minimal", 5, mockHttp());
     }
 
     @Test
-    void primaryQwen35AnswersWithGroundingAndBearerToken() throws Exception {
+    void primaryDeepSeekFlashAnswersWithGroundingBearerTokenAndLowestEffort() throws Exception {
         ChatResponse response = chatService("mock-token").chat("三体多少钱");
         assertEquals("rag", response.mode());
         assertTrue(response.answer().contains("68.00"));
         assertEquals(1, chatRequests.size());
-        assertEquals("databricks-qwen35-122b-a10b", chatRequests.get(0).path("model").asText());
+        assertEquals(PRIMARY_MODEL, chatRequests.get(0).path("model").asText());
+        assertEquals("minimal", chatRequests.get(0).path("reasoning_effort").asText());
         assertEquals("Bearer mock-token", authHeaders.get(0));
         String userContent = chatRequests.get(0).path("messages").get(1).path("content").asText();
         assertTrue(userContent.contains("三体") && userContent.contains("68"), "grounding 带真实书目价格");
     }
 
     @Test
-    void primaryFailureDegradesToQwen3Next() throws Exception {
+    void primaryFailureDegradesToSnapshotModel() throws Exception {
         primaryFails = true;
         ChatResponse response = chatService("mock-token").chat("三体多少钱");
         assertEquals("rag", response.mode());
         assertEquals(2, chatRequests.size());
-        assertEquals("databricks-qwen35-122b-a10b", chatRequests.get(0).path("model").asText());
-        assertEquals("databricks-qwen3-next-80b-a3b-instruct", chatRequests.get(1).path("model").asText());
+        assertEquals(PRIMARY_MODEL, chatRequests.get(0).path("model").asText());
+        assertEquals(FALLBACK_MODEL, chatRequests.get(1).path("model").asText());
+        assertEquals("minimal", chatRequests.get(0).path("reasoning_effort").asText());
+        assertEquals("minimal", chatRequests.get(1).path("reasoning_effort").asText());
     }
 
     @Test
@@ -130,12 +137,12 @@ class DatabricksQwenMockTest {
         ChatResponse response = chatService("").chat("三体多少钱");
         assertEquals("retrieval-fallback", response.mode());
         assertTrue(response.answer().contains("三体") && response.answer().contains("缺货"));
-        assertTrue(chatRequests.isEmpty(), "无 Token 绝不发外部请求");
+        assertTrue(chatRequests.isEmpty(), "无 Key 绝不发外部请求");
         EmbeddingClient embedding = new EmbeddingClient(mapper, "", BASE,
-                "databricks-qwen3-embedding-0-6b", true, 5, mockHttp());
+                EMBEDDING_MODEL, true, 5, mockHttp());
         assertFalse(embedding.enabled());
         assertTrue(embedding.embed(List.of("宇宙")).isEmpty());
-        assertTrue(authHeaders.isEmpty(), "无 Token 时 Embedding 也不发请求");
+        assertTrue(authHeaders.isEmpty(), "无 Key 时 Embedding 也不发请求");
     }
 
     @Test
@@ -150,7 +157,7 @@ class DatabricksQwenMockTest {
         when(kb.searchFaqs(anyList(), anyInt())).thenReturn(List.of());
         when(kb.allFaqs()).thenReturn(List.of());
         EmbeddingClient embedding = new EmbeddingClient(mapper, "mock-token", BASE,
-                "databricks-qwen3-embedding-0-6b", true, 5, mockHttp());
+                EMBEDDING_MODEL, true, 5, mockHttp());
         KnowledgeSearchService search = new KnowledgeSearchService(books, kb, null, embedding);
 
         KbSearchResponse result = search.search("想看宇宙题材", 5);

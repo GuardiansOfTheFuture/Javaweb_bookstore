@@ -27,8 +27,8 @@ import utils.DaoFactory;
  * only, never leaked to the client).
  *
  * Step 2 (chat API) will reuse KnowledgeSearchService directly and
- * read the model API key from the BOOKSTORE_AI_API_KEY environment
- * variable; this endpoint needs no key.
+ * read the model API key from the ALI-KEY environment variable (legacy
+ * BOOKSTORE_AI_API_KEY is also accepted); this endpoint needs no key.
  */
 public class KnowledgeSearchServlet extends HttpServlet {
 

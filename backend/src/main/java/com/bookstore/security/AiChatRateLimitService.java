@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * AI 对话接口限流：POST /api/ai/chat 公开无鉴权，且会调用付费大模型
- * （Databricks 千问3.5 对话 + Embedding），不限流等于把额度敞开给任何人刷。
+ * （阿里云百炼 DeepSeek v4.1 Flash 对话 + Qwen Embedding），不限流等于把额度敞开给任何人刷。
  *
  * 双层滑动窗口（60 秒）：单 IP 上限挡单点刷接口，全局上限挡多 IP 分布式
  * 刷爆额度。阈值由 BOOKSTORE_AI_RATE_LIMIT_PER_MINUTE /

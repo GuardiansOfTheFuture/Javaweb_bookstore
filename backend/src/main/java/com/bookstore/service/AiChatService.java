@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,11 +25,12 @@ import org.springframework.stereotype.Service;
 
 /**
  * AI chat grounded strictly in this bookstore's own knowledge base
- * (live book rows + enabled faq rows). Default provider is Databricks
- * serving-endpoints (OpenAI-compatible): primary model
- * databricks-qwen35-122b-a10b, fallback databricks-qwen3-next-80b-a3b-instruct
- * when the primary errors or returns blank. The token is read ONLY from
- * DATABRICKS_TOKEN / BOOKSTORE_AI_API_KEY (via application.yml) and defaults to empty:
+ * (live book rows + enabled faq rows). Default provider is Aliyun MaaS
+ * (OpenAI-compatible): primary model deepseek-v4.1-flash, fallback
+ * deepseek-v4.1-flash-1214 when the primary errors or returns blank. Requests
+ * carry a configurable reasoning_effort (default "minimal", the lowest thinking
+ * level). The key is read ONLY from ALI-KEY / ALI_KEY / BOOKSTORE_AI_API_KEY
+ * (via application.yml) and defaults to empty:
  * with no key the service NEVER makes any external model request and answers
  * directly from knowledge-base retrieval results. On zero hits it says so
  * honestly and attaches up to 3 real in-store books as separate recommendations
@@ -59,6 +61,7 @@ public class AiChatService {
     private final String baseUrl;
     private final String model;
     private final String fallbackModel;
+    private final String reasoningEffort;
     private final Duration timeout;
 
     @Autowired
@@ -67,25 +70,19 @@ public class AiChatService {
             BookRepository bookRepository,
             ObjectMapper objectMapper,
             @Value("${bookstore.ai.api-key:}") String apiKey,
-            @Value("${bookstore.ai.base-url:https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints}") String baseUrl,
-            @Value("${bookstore.ai.model:databricks-qwen35-122b-a10b}") String model,
-            @Value("${bookstore.ai.fallback-model:databricks-qwen3-next-80b-a3b-instruct}") String fallbackModel,
+            @Value("${bookstore.ai.base-url:https://ws-02w9ry89tsm6g0t7.cn-beijing.maas.aliyuncs.com/compatible-mode/v1}") String baseUrl,
+            @Value("${bookstore.ai.model:deepseek-v4.1-flash}") String model,
+            @Value("${bookstore.ai.fallback-model:deepseek-v4.1-flash-1214}") String fallbackModel,
+            @Value("${bookstore.ai.reasoning-effort:minimal}") String reasoningEffort,
             @Value("${bookstore.ai.timeout-seconds:10}") long timeoutSeconds) {
-        this.searchService = searchService;
-        this.bookRepository = bookRepository;
-        this.objectMapper = objectMapper;
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
-        this.model = model;
-        this.fallbackModel = fallbackModel == null ? "" : fallbackModel.trim();
-        this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
-        this.httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(timeout).build();
+        this(searchService, bookRepository, objectMapper, apiKey, baseUrl, model, fallbackModel,
+                reasoningEffort, timeoutSeconds, null);
     }
 
     /** Test constructor with an injected (mock) HttpClient — no real network. */
     AiChatService(KnowledgeSearchService searchService, BookRepository bookRepository,
                   ObjectMapper objectMapper, String apiKey, String baseUrl, String model,
-                  String fallbackModel, long timeoutSeconds, HttpClient httpClient) {
+                  String fallbackModel, String reasoningEffort, long timeoutSeconds, HttpClient httpClient) {
         this.searchService = searchService;
         this.bookRepository = bookRepository;
         this.objectMapper = objectMapper;
@@ -93,15 +90,27 @@ public class AiChatService {
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
         this.model = model;
         this.fallbackModel = fallbackModel == null ? "" : fallbackModel.trim();
+        this.reasoningEffort = reasoningEffort == null || reasoningEffort.isBlank()
+                ? "minimal" : reasoningEffort.trim();
         this.timeout = Duration.ofSeconds(Math.max(1, timeoutSeconds));
-        this.httpClient = httpClient;
+        this.httpClient = httpClient != null ? httpClient
+                : HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(this.timeout).build();
+    }
+
+    /** Compatibility test constructor using the default lowest reasoning effort. */
+    AiChatService(KnowledgeSearchService searchService, BookRepository bookRepository,
+                  ObjectMapper objectMapper, String apiKey, String baseUrl, String model,
+                  String fallbackModel, long timeoutSeconds, HttpClient httpClient) {
+        this(searchService, bookRepository, objectMapper, apiKey, baseUrl, model, fallbackModel,
+                "minimal", timeoutSeconds, httpClient);
     }
 
     /** Compatibility constructor (no fallback model) for existing tests. */
     public AiChatService(KnowledgeSearchService searchService, BookRepository bookRepository,
                          ObjectMapper objectMapper, String apiKey, String baseUrl, String model,
                          long timeoutSeconds) {
-        this(searchService, bookRepository, objectMapper, apiKey, baseUrl, model, "", timeoutSeconds);
+        this(searchService, bookRepository, objectMapper, apiKey, baseUrl, model, "",
+                "minimal", timeoutSeconds, null);
     }
 
     public ChatResponse chat(String message) {
@@ -165,13 +174,15 @@ public class AiChatService {
         String grounding = objectMapper.writeValueAsString(
                 Map.of("books", hits.books(), "faqs", hits.faqs(),
                         "previews", previews, "summary", hits.message()));
-        String body = objectMapper.writeValueAsString(Map.of(
-                "model", modelName,
-                "temperature", 0.2,
-                "messages", List.of(
-                        Map.of("role", "system", "content", SYSTEM_PROMPT),
-                        Map.of("role", "user", "content",
-                                "用户问题：" + hits.query() + "\n\n【知识库检索结果】\n" + grounding))));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("model", modelName);
+        payload.put("temperature", 0.2);
+        payload.put("messages", List.of(
+                Map.of("role", "system", "content", SYSTEM_PROMPT),
+                Map.of("role", "user", "content",
+                        "用户问题：" + hits.query() + "\n\n【知识库检索结果】\n" + grounding)));
+        payload.put("reasoning_effort", reasoningEffort);
+        String body = objectMapper.writeValueAsString(payload);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/chat/completions"))

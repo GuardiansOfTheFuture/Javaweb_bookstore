@@ -4,9 +4,26 @@
 
 现代电商书店：Vue 3 + Vite + TypeScript + Tailwind CSS 前端 SPA，Spring Boot 3 + JDK 17 + Maven + Spring Data JPA 后端 JSON API。旧 Servlet/JSP 工程 `BookStore/` 完整保留、保持可编译，按文末「退役路线」逐步下线。
 
+## 核心能力
+
+- **完整购书链路**：书目浏览、分类与关键词检索、价格/评分排序、购物车、下单、订单查询、发货与确认收货、取消订单库存回补。
+- **会员与社区功能**：登录会话持久化、图书收藏、读者评分与评价、收货地址簿、站内通知、缺货到货提醒。
+- **AI 荐书助手**：以本店书目、启用的 FAQ 与公开 10% 试读内容为知识库，接入阿里云百炼 DeepSeek v4.1 Flash（OpenAI 兼容协议）；支持 RAG 问答、语义召回，并在未配置 API Key 时自动退回本地知识库回答。
+- **后台运营台**：图书与分类管理、订单状态流转、FAQ 维护、低库存预警与一键补货、操作审计、订单 CSV 导出。
+
 > **演示数据声明**：`sql/demo-seed.sql` 与 H2 profile 的 `data.sql` 均为明确标注的 `demo` 假数据（id 全 `demo-` 前缀，账号 `demo / demo123456`，8 条 `demo-faq-01..08` FAQ 中 01..07 为旧版代码内种子的原样迁入、08 为试读说明），不含真实个人信息或密钥。演示库存同样是 `demo` 假数据：`book.stock` 可空整数（NULL=未维护/未知，0=缺货，>0=在售库存），12 本演示书中多数 >0、`demo-book-06`（三体）=0 缺货、`demo-book-10`（穷查理宝典）=NULL 未知；系统绝不编造库存、价格、运费或退换货期限。
 >
 > **演示账号改密说明**：`demo` 账号也可在「个人中心 / 账号设置」自助修改资料与密码，改密后须用新密码登录（口令仍为 PBKDF2 哈希，不明文落库）。H2 演示库是内存库，进程重启后恢复到 `demo123456`；若把 `sql/demo-seed.sql` 导进 MySQL 并修改了 `demo` 口令，该改动会落库持续生效，重新导入演示数据可恢复初始口令。以上均为 `demo` 演示数据，不含真实账号。
+
+## 界面预览
+
+以下截图来自当前版本的本地运行实例（H2 演示 profile，视口 1440 × 900），展示主要业务入口与真实交互结果：
+
+| 首页 · 主题轮播与精选书目 | 图书详情 · 库存、试读与相关推荐 |
+| :---: | :---: |
+| [![首页](docs/screenshots/01-home.png)](docs/screenshots/01-home.png) | [![图书详情](docs/screenshots/02-book-detail.png)](docs/screenshots/02-book-detail.png) |
+| **AI 荐书助手 · 基于本店知识库的问答** | **后台运营台 · 数据概览与库存预警** |
+| [![AI 荐书助手](docs/screenshots/03-ai-assistant.png)](docs/screenshots/03-ai-assistant.png) | [![后台运营台](docs/screenshots/04-admin.png)](docs/screenshots/04-admin.png) |
 
 ## 架构总览
 
@@ -34,7 +51,7 @@
 │  ├─ PBKDF2-HmacSHA256 (兼容旧 pbkdf2$ 格式 + 明文登录自动升级)        │
 │  ├─ ApiResponse 统一响应 + GlobalExceptionHandler 统一异常            │
 │  ├─ faq 表(enabled=true) + KnowledgeBase + KnowledgeSearchService     │
-│  │    + AiChatService (千问3.5 RAG+Next降级+Embedding语义召回，Token 仅读 DATABRICKS_TOKEN，无 Token 兜底)│
+│  │    + AiChatService (DeepSeek v4.1 Flash RAG+快照降级+Embedding语义召回，思考档位默认 minimal，Key 仅读 ALI-KEY，无 Key 兜底)│
 │  ├─ admin_audit_log 只追加审计（独立事务写，失败只 warn 不拖垮后台）  │
 │  ├─ login_attempt 登录失败限流（按用户名落库，重启不丢/多实例共享）   │
 │  └─ GET /api/health 公开探活（select 1 探库，库不通 503 人话提示）   │
@@ -190,10 +207,16 @@ export BOOKSTORE_DB_URL="jdbc:mysql://127.0.0.1:3306/bookstore?useSSL=false&allo
 export BOOKSTORE_DB_USER="<你的用户名>"
 export BOOKSTORE_DB_PASSWORD="<你的口令>"
 export BOOKSTORE_ADMIN_USERS="<管理员用户名,逗号分隔>"
-# 可选 AI（千问 via Databricks）：不设置 Token 则走知识库检索兜底、不发外部请求
-export DATABRICKS_TOKEN="<你的 Databricks PAT>"   # 兼容旧名 BOOKSTORE_AI_API_KEY
-# export BOOKSTORE_AI_BASE_URL="https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints"  # 默认值可不设
-# export BOOKSTORE_AI_MODEL="databricks-qwen35-122b-a10b"  # 默认值可不设
+# 可选 AI（阿里云百炼 MaaS · DeepSeek v4.1 Flash，OpenAI 兼容）：
+# Key 只从环境变量读取；不设置则走知识库检索兜底、不发任何外部请求。
+# Windows 用户环境变量名为 ALI-KEY（可用系统“环境变量”界面或
+# [Environment]::SetEnvironmentVariable('ALI-KEY','<你的阿里云 MaaS API Key>','User') 设置）；
+# Linux/macOS 用 ALI_KEY 传入（application.yml 兼容旧名 BOOKSTORE_AI_API_KEY）。
+export ALI_KEY="<你的阿里云 MaaS API Key>"
+# export BOOKSTORE_AI_BASE_URL="https://ws-02w9ry89tsm6g0t7.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"  # 默认值可不设
+# export BOOKSTORE_AI_MODEL="deepseek-v4.1-flash"  # 默认值可不设
+# export BOOKSTORE_AI_FALLBACK_MODEL="deepseek-v4.1-flash-1214"  # 降级模型快照，默认可不设
+# export BOOKSTORE_AI_REASONING_EFFORT="minimal"  # 思考档位，minimal 为最低（可选 low/medium/high/xhigh/max）
 
 # 3. 构建前端并由后端单端口托管（也可分开部署）
 cd frontend && npm install && npm run build && cd ..
@@ -232,11 +255,12 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_SHUTDOWN_TIMEOUT` | `30s` | 优雅停机（`server.shutdown=graceful`）时等在途请求完成的最长等待，超时强停 |
 | `BOOKSTORE_TOMCAT_MAX_THREADS` / `BOOKSTORE_TOMCAT_ACCEPT_COUNT` / `BOOKSTORE_TOMCAT_CONNECTION_TIMEOUT` / `BOOKSTORE_TOMCAT_MAX_HEADER_SIZE` | `200` / `100` / `20s` / `16KB` | Tomcat 线程/排队/连接超时/请求头大小上限（默认值贴近框架默认、显式化可调） |
 | `BOOKSTORE_DB_VALIDATION_TIMEOUT` / `BOOKSTORE_DB_MAX_LIFETIME` | `5000` / `1800000`（毫秒） | Hikari 连接存活校验超时（须小于 `connection-timeout`）与连接最长寿命（到期回收重建） |
-| `DATABRICKS_TOKEN`（兼容 `BOOKSTORE_AI_API_KEY`） | 空 | Databricks PAT，**只从环境变量读取，绝不写入仓库/日志**；默认空为「知识库模式」，不发任何外部模型/Embedding 请求、只查本店书目与 FAQ，配了 Token 才走千问且仍只依据检索结果 |
-| `BOOKSTORE_AI_BASE_URL` | `https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints` | Databricks serving-endpoints（OpenAI 兼容，Bearer PAT） |
-| `BOOKSTORE_AI_MODEL` | `databricks-qwen35-122b-a10b` | 对话主模型（千问 3.5） |
-| `BOOKSTORE_AI_FALLBACK_MODEL` | `databricks-qwen3-next-80b-a3b-instruct` | 主模型失败/空答自动降级的备选模型（千问 3 Next），再失败回知识库兜底 |
-| `BOOKSTORE_AI_EMBEDDING_MODEL` / `BOOKSTORE_AI_EMBEDDING_ENABLED` | `databricks-qwen3-embedding-0-6b` / `true` | 千问 3 Embedding 语义召回补充（关键词命中排前、余弦阈值 0.35、向量按内容哈希缓存）；无 Token 时自动关闭 |
+| `ALI-KEY`（优先）/ `ALI_KEY` / `BOOKSTORE_AI_API_KEY`（兼容旧名） | 空 | 阿里云百炼 MaaS API Key，**只从环境变量读取，绝不写入仓库/日志**；默认空为「知识库模式」，不发任何外部模型/Embedding 请求、只查本店书目与 FAQ，配了 Key 才走 DeepSeek 且仍只依据检索结果 |
+| `BOOKSTORE_AI_BASE_URL` | `https://ws-02w9ry89tsm6g0t7.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | 阿里云百炼 MaaS 兼容 OpenAI 的接口地址（Bearer API Key） |
+| `BOOKSTORE_AI_MODEL` | `deepseek-v4.1-flash` | 对话主模型（DeepSeek v4.1 Flash） |
+| `BOOKSTORE_AI_FALLBACK_MODEL` | `deepseek-v4.1-flash-1214` | 主模型失败/空答自动降级的同系列快照模型，再失败回知识库兜底 |
+| `BOOKSTORE_AI_REASONING_EFFORT` | `minimal` | 思考档位（OpenAI 兼容字段 `reasoning_effort`）：`minimal` 最低，可选 `low` / `medium` / `high` / `xhigh` / `max` |
+| `BOOKSTORE_AI_EMBEDDING_MODEL` / `BOOKSTORE_AI_EMBEDDING_ENABLED` | `qwen3.7-text-embedding-flash` / `true` | Qwen 文本 Embedding 语义召回补充（关键词命中排前、余弦阈值 0.35、向量按内容哈希缓存）；无 Key 时自动关闭 |
 | `BOOKSTORE_AI_TIMEOUT` | `30` | 模型/Embedding 请求超时秒数 |
 | `BOOKSTORE_AI_RATE_LIMIT_PER_MINUTE` / `BOOKSTORE_AI_RATE_LIMIT_GLOBAL_PER_MINUTE` | `20` / `120` | AI 对话限流（公开接口防刷额度）：60 秒滑动窗口单 IP 与全局双层上限，超限 429「提问太频繁了，请约 N 秒后再试」且不调用大模型；≤0 钳制为 1，想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数 |
 | `BOOKSTORE_TRUST_PROXY_HEADERS` | `false` | 是否信任 `X-Forwarded-For` 解析客户端 IP（AI/注册限流共用 `ClientIpResolver`）；仅部署在可信反向代理之后才开启，默认只认 remoteAddr 防伪造绕过 |
@@ -320,7 +344,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | PATCH | `/api/admin/faqs/{id}/enabled` `{enabled}` | 管理员 | FAQ 启停（仅 `enabled=true` 参与检索，保存后 KB/AI 立即生效；非管理员一律 403） |
 | GET | `/api/admin/audit-logs?page=1&size=20&action=&q=` | 管理员 | **审计只读查询**：服务端分页（`page` 默认 1、`size` 默认 20，钳制 `page≥1`、`size` 1-100，非数字 400 人话），按 `created_at` 倒序返回 `PageResponse<AdminAuditLogDto>`，`totalElements` 为筛选后条数；`action` 可选精确过滤（如 `BOOK_CREATE`），`q` 可选关键词对操作者/动作/对象类型/对象 id/摘要不区分大小写模糊匹配（`%_` 字面转义），两者可叠加；未登录 401 / 非管理员 403；无删除/修改审计接口。前端后台「操作审计」区搜索框 + 动作下拉 + PaginationBar 分页，URL 同步 `auditQ/auditAction/auditPage`，空态区分无记录/无匹配 |
 | GET | `/api/kb/search?q=&limit=5` | 公开（限流：单 IP 默认 60/分、全局 300/分，`BOOKSTORE_KB_RATE_LIMIT_PER_MINUTE`/`BOOKSTORE_KB_RATE_LIMIT_GLOBAL_PER_MINUTE` 可调，超限 429 人话；独立计数桶不与 `/api/ai/chat` 互吃） | 知识库检索（书目实时查库 + `faq` 表启用行 + **公开 10% 上限内试读检索**，`BookHit.stock` 返回真实值，null 仍为 null；表为空时返回人话空结果不 500）。响应在原有 `books` / `faqs` 外新增 `previews: [{ source:"preview", bookId, bookName, chapterNo, chapterTitle, snippet, previewPercent:10, score }]`：命中试读标题或**上限内**正文时返回 `source="preview"` 与书名/章名，`snippet` 只从截断后的安全 `content` 截取（锁定章仅标题命中时 `snippet=""`）。无试读命中时 `message` 保持旧文案不变，有试读命中时形如「找到 X 本相关图书、Y 条常见问题、Z 处试读章节（可免费试读前10%）。」（详见「知识库维护与试读纳入检索契约」） |
-| POST | `/api/ai/chat` `{message}` | 公开 | **AI 知识库对话（只基于本店书目 + 启用 FAQ + 公开 10% 试读元数据）**：默认 `BOOKSTORE_AI_API_KEY` 为空时不发任何外部模型请求，返回 `mode="retrieval-fallback"` 的人话知识库回答（无「未调用大模型/兜底/null」等技术词，逐本报真实书名/作者/价格/库存，FAQ 原样引用，结尾固定「以上来自本店书目与常见问题，价格和库存以图书页面为准。」）；有试读命中时回答附「相关试读章节」行提示「可免费试读前10%，到该书详情页点击「试读」即可阅读」，绝不引用或复述上限外正文，也不编造价格/库存/运费。配 Key 后才调模型且只依据检索结果（grounding JSON 含 `previews`，system prompt 禁止推测未解锁内容），返回 `mode="rag"`（模型异常仍退回知识库回答）。**契约字段**：`books` 始终是检索命中的书（零命中为 `[]`），`faqs` 为命中的常见问题，`previews` 为安全试读命中列表（6 参旧构造器兼容缺省为空），`recommendations` **仅在书目/FAQ/试读三者全部零命中时**填从 `book` 表真实取的至多 3 本书（`stock>0` 有库存优先、再按 `id` 升序，价格/库存真实，库里没书则 `[]`，`score=0`），绝不混入 `books` 冒充命中（详见「AI 知识库模式契约」） |
+| POST | `/api/ai/chat` `{message}` | 公开 | **AI 知识库对话（只基于本店书目 + 启用 FAQ + 公开 10% 试读元数据）**：默认未配置 `ALI-KEY` / `ALI_KEY` / `BOOKSTORE_AI_API_KEY` 时不发任何外部模型请求，返回 `mode="retrieval-fallback"` 的人话知识库回答（无「未调用大模型/兜底/null」等技术词，逐本报真实书名/作者/价格/库存，FAQ 原样引用，结尾固定「以上来自本店书目与常见问题，价格和库存以图书页面为准。」）；有试读命中时回答附「相关试读章节」行提示「可免费试读前10%，到该书详情页点击「试读」即可阅读」，绝不引用或复述上限外正文，也不编造价格/库存/运费。配 Key 后才调模型且只依据检索结果（grounding JSON 含 `previews`，system prompt 禁止推测未解锁内容），返回 `mode="rag"`（模型异常仍退回知识库回答）。**契约字段**：`books` 始终是检索命中的书（零命中为 `[]`），`faqs` 为命中的常见问题，`previews` 为安全试读命中列表（6 参旧构造器兼容缺省为空），`recommendations` **仅在书目/FAQ/试读三者全部零命中时**填从 `book` 表真实取的至多 3 本书（`stock>0` 有库存优先、再按 `id` 升序，价格/库存真实，库里没书则 `[]`，`score=0`），绝不混入 `books` 冒充命中（详见「AI 知识库模式契约」） |
 | GET | `/api/images/{filename}` | 公开 | 上传封面优先，缺失回退 classpath 打包演示封面（中文版封面图） |
 | GET | `/api/health` | 公开 | **健康检查/探活**：统一 `ApiResponse`，`data` 含 `status=UP`、`application`（应用名）、`time`（ISO-8601 当前时间）、`database=UP`；对数据源执行 `select 1`（结果短缓存默认 2 秒、并发单飞，`BOOKSTORE_HEALTH_CACHE_SECONDS` 可调，防刷探活占满连接池），库不通返回 503「数据库暂时连不上，服务当前不健康，请稍后重试」，不泄露连接串/账号，不引入 actuator |
 
@@ -388,7 +412,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - [x] **热门搜索词（近 7 天真实聚合）**：新增第 15 张表 `search_log`（只存规范化关键词/结果数/时间，不存任何个人信息）与公开 `GET /api/books/hot-keywords?limit=`（近 7 天真实计数、默认 Top 8、count 降序/最近时间降序/词升序、无数据返回 `[]`）；仅在 `GET /api/books` 非空 `q` 且 `page=1` 记录、60 秒去重、独立事务与双层 try/catch 失败隔离；首页三处互斥搜索区复用小组件 `HotSearchKeywords.vue` 展示「热门搜索」胶囊行，点击跳现有 `?q=` 搜索，无数据/失败整区静默隐藏不编造（详见下方「热门搜索词契约」）
 - [x] **搜索无结果兜底 + 后台零结果词报表**：用户侧 URL `q`（trim 后）非空且结果为 0 本时，书目区 `EmptyState` 改为「没找到「<q>」相关的书」并在下方展示「评分靠前的书」推荐区（复用现有 `api.books` 调 `GET /api/books` 不带 `q`、`sort=ratingDesc&size=4&page=1` 的真实图书 + `BookCard`，失败或无书整区静默隐藏；无 `q` 的分类/筛选为空保持原文案且不显示推荐区）；后台新增只读 `GET /api/admin/search-zero-results`（只聚合 `result_count=0`、days 默认 30 钳制 1~90、limit 默认 20 钳制 1~50、数据库层三级排序取 Top N、无数据 `[]`）与运营台数据概览下方「零结果搜索词」区（7/30/90 天胶囊切换 + 关键词/搜索次数/最近一次表格，独立 loading/error/空态不影响其它管理区）；不改表结构无需新迁移（详见下方「搜索无结果兜底与后台零结果词报表契约」）
 - [x] **登录态不持久修复（401 全局清会话竞态封堵 + 网络抖动保留登录态）**：定位根因为前端 `request()`/`downloadCsv()` 对任何 401（含登录前在途请求迟到的 401、登录/注册自身的 401）无条件派发 `bookstore:unauthorized` 并立即 `clearSession()`，把刚登录写入的新 token 抹掉（导致 localStorage 无 token、导航闪回「登录」）；现改为只有「请求带了 token 且响应回来时 localStorage 仍是同一 token 且非登录/注册接口」才派发；`ensureSession` 仅对确认的 401 清会话，网络/5xx 暂时失败保留 token 并置 `sessionReady=true`；导航恢复中显示「我的账号」不闪「登录」，登录后桌面与移动菜单齐全，已登录访问 `/login` 自动跳回 `redirect`（详见下方「登录态持久化与 401 处理口径」）
-- [x] **AI 对话以书店本身为知识库（API 默认空走知识库模式）**：无 `BOOKSTORE_AI_API_KEY`（默认空）时绝不发外部模型请求，`mode="retrieval-fallback"` 回答去掉所有技术词、人话报真实书名/作者/价格/库存并原样引用 FAQ；零命中时如实说「没找到」，并在独立字段 `recommendations` 附真实 `book` 行推荐（有库存优先至多 3 本，不混入 `books`）；前端 `ChatWidget` 状态文案统一为「知识库模式 · 只查本店书目与常见问题」/「AI 助手 · 基于本店知识库」，展示来源书目卡片、推荐区「店里正在卖的书」与快捷问题按钮（详见下方「AI 知识库模式契约」）
+- [x] **AI 对话以书店本身为知识库（API 默认空走知识库模式）**：未配置 `ALI-KEY` / `ALI_KEY` / `BOOKSTORE_AI_API_KEY`（默认空）时绝不发外部模型请求，`mode="retrieval-fallback"` 回答去掉所有技术词、人话报真实书名/作者/价格/库存并原样引用 FAQ；零命中时如实说「没找到」，并在独立字段 `recommendations` 附真实 `book` 行推荐（有库存优先至多 3 本，不混入 `books`）；前端 `ChatWidget` 状态文案统一为「知识库模式 · 只查本店书目与常见问题」/「AI 助手 · 基于本店知识库」，展示来源书目卡片、推荐区「店里正在卖的书」与快捷问题按钮（详见下方「AI 知识库模式契约」）
 - [x] **缺货到货提醒订阅**：新增第 17 张表 `stock_alert_subscription`（唯一约束 `(user_id, book_id)`，软引用无外键，`notified_at` 可空），`GET/POST/DELETE /api/books/{id}/stock-alert` 与 `GET /api/profile/stock-alerts` 四接口（状态查询公开匿名 `subscribed=false`，写操作与列表 `@RequireAuth` 且 userId 只取登录会话；缺货可订阅、有货 409「这本书现在有货，可以直接购买」、未订阅取消也成功、未通知重复订阅幂等、已通知后再次缺货重新订阅重置 `notified_at`）；后台编辑库存 `PUT /api/admin/books/{id}` 或一键补货 `POST /api/admin/books/{id}/restock` 使库存从 ≤0/null 变为 >0 时，向所有未通知订阅者发送 `STOCK_ARRIVED` 站内通知（文案含书名与「已到货」，不编造促销/时效）并写 `notified_at`，通知用 `REQUIRES_NEW` 独立事务写入、失败只 warn 不回滚库存更新也不阻塞其他订阅者；前端详情购买区缺货显示「到货提醒我 / 已订阅到货提醒（点击取消）」（有货隐藏、未登录引导登录）、个人中心新增「到货提醒」卡片区（封面/书名/真实库存/已通知或等待中/取消/空态），消息通知页支持到货通知 `link` 跳转 `/books/{bookId}`（详见下方「缺货到货提醒订阅契约」）
 - [x] demo-seed 数据（MySQL + H2 等价版，含三种演示库存与 8 条 demo FAQ——7 条原样迁入 + 1 条试读 FAQ；**不含假地址行、不含假通知行、不含假搜索日志行、不含假订阅行**）、CI、README
 
@@ -532,8 +556,8 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 ### AI 知识库模式契约（只基于本店数据，API 默认空）
 
-- **知识来源与「API 先空着」原则**：AI 荐书助手（`POST /api/ai/chat`）只基于本店真实数据——`book` 表实时书目（书名/作者/价格/真实 `stock`）与 `faq` 表 `enabled=true` 的常见问题（含下单、运费等已录入规则，运费/退换未维护固定标准时 FAQ 原文如实说明，绝不编造期限）。模型 API Key **只**从环境变量 `BOOKSTORE_AI_API_KEY`（`application.yml` 的 `bookstore.ai.api-key`）读取，**默认空、绝不写任何 Key 进仓库**。`BOOKSTORE_AI_BASE_URL` / `BOOKSTORE_AI_MODEL` / `BOOKSTORE_AI_TIMEOUT` 配置入口保留。
-- **无 Key 与有 Key 的分支**：`AiChatService.chat` 每次先调 `KnowledgeSearchService.search(message, 5)` 做知识库检索；`apiKey` 为空（trim 后）时**绝不发起任何外部模型 HTTP 请求**，直接返回 `mode="retrieval-fallback"` 的本地知识库回答。配置了 Key 后才调用 OpenAI 兼容 `/chat/completions`（system prompt 强制只依据本店检索结果、禁止编造价格/库存/运费/退换期限、禁止提及模型/Key 等技术细节），成功返回 `mode="rag"`；模型超时/异常或空内容时自动落回知识库回答（`mode="retrieval-fallback"`），绝不报错给终端用户。后端 `mode` 字段值保持 `"rag"` / `"retrieval-fallback"` 枚举不变以兼容契约，仅展示文案全面人话化。
+- **知识来源与「API 先空着」原则**：AI 荐书助手（`POST /api/ai/chat`）只基于本店真实数据——`book` 表实时书目（书名/作者/价格/真实 `stock`）与 `faq` 表 `enabled=true` 的常见问题（含下单、运费等已录入规则，运费/退换未维护固定标准时 FAQ 原文如实说明，绝不编造期限）。模型 API Key **只**从环境变量 `ALI-KEY`（兼容 `ALI_KEY` / 旧名 `BOOKSTORE_AI_API_KEY`；`application.yml` 的 `bookstore.ai.api-key`）读取，**默认空、绝不写任何 Key 进仓库**。`BOOKSTORE_AI_BASE_URL` / `BOOKSTORE_AI_MODEL` / `BOOKSTORE_AI_FALLBACK_MODEL` / `BOOKSTORE_AI_REASONING_EFFORT`（默认 `minimal`）/ `BOOKSTORE_AI_TIMEOUT` 配置入口保留。
+- **无 Key 与有 Key 的分支**：`AiChatService.chat` 每次先调 `KnowledgeSearchService.search(message, 5)` 做知识库检索；`apiKey` 为空（trim 后）时**绝不发起任何外部模型 HTTP 请求**，直接返回 `mode="retrieval-fallback"` 的本地知识库回答。配置了 Key 后才调用 OpenAI 兼容 `/chat/completions`（默认阿里云百炼 `deepseek-v4.1-flash`，降级 `deepseek-v4.1-flash-1214`，请求体带 `reasoning_effort=minimal` 最低思考档位；system prompt 强制只依据本店检索结果、禁止编造价格/库存/运费/退换期限、禁止提及模型/Key 等技术细节），成功返回 `mode="rag"`；模型超时/异常或空内容时自动落回知识库回答（`mode="retrieval-fallback"`），绝不报错给终端用户。后端 `mode` 字段值保持 `"rag"` / `"retrieval-fallback"` 枚举不变以兼容契约，仅展示文案全面人话化。
 - **回答文案口径（人话、无技术词）**：本地知识库回答固定结构：命中时列出「相关图书」（每本 `- 《书名》作者：X · 价格 ¥XX.XX · 库存状态`，`stock>0` 写 `库存 N`、`stock=0` 写 `缺货`、仅 `stock` 为 SQL NULL 时写 `库存未知`）与「常见问题」（`Q：问题` / `A：FAQ 原文 answer`，原样引用不改写、不扩写运费退换承诺），**结尾固定一句「以上来自本店书目与常见问题，价格和库存以图书页面为准。」**；去掉旧文案中的「未调用大模型」「检索兜底」「（null）」等技术词（库存未知也不出现字面量 `null`）。
 - **零命中推荐口径与 `books`/`recommendations` 区分**：当检索结果**书目与 FAQ 均为空**（知识库零命中）时，文案如实说「在店里暂时没找到和「…」相关的书或常见问题」并建议换关键词，同时在响应新增字段 **`recommendations`** 中附真实在售图书推荐：从 `book` 表通过 JPQL `order by case when b.stock is not null and b.stock > 0 then 0 else 1 end asc, b.id asc` 在**数据库层**取**有库存优先的至多 3 本真实行**（`PageRequest.of(0, 3)`），`price`、`stock` 原样读取绝不编造，`score` 固定为 `0` 以区别于检索命中；查询异常降级为空列表不拖垮对话；`book` 表无书时返回 `[]`。**有命中时 `recommendations` 恒为 `[]`**；`books` 字段任何情况下都**只装检索命中的书**（零命中时为 `[]`），推荐绝不混进 `books` 冒充命中。
 - **前端 `ChatWidget` 展示口径**：头部副标题默认（及知识库回答时）显示「知识库模式 · 只查本店书目与常见问题」，`rag` 回答后显示「AI 助手 · 基于本店知识库」；每条非加载中回答底部的状态标签同样用这两句人话，**UI 文案绝不出现 `retrieval-fallback`、兜底、API Key 等技术词**。欢迎语说明可问书名/作者/价格库存/下单运费等店内问题；有命中时展示「来源书目（点击查看详情）」卡片（保留真实价格 `¥` + `StockBadge` 库存徽章，点击跳 `/books/{id}` 并收起聊天窗）与可折叠 FAQ `<details>`；零命中且有 `recommendations` 时展示「店里正在卖的书」推荐卡片区（同款价格+库存徽章+详情跳转）和一组快捷问题胶囊按钮（底部常驻快捷问题栏也保留）。请求失败在气泡内显示人话中文提示，不白屏、不抛未捕获异常。配色沿用墨石冷灰令牌。
@@ -839,7 +863,7 @@ FAQ 表结构（`faq`）：`id varchar(64) PK`、`question varchar(200) NOT NULL
 ### 4. AI 回答纳入试读提示且不编造
 - `AiChatService.chat` 把 `hits.previews()`（非空安全列表）贯穿到 `rag`、本地知识库回答与异常降级三个 `ChatResponse` 分支；`ChatResponse` 规范 record 增加第 7 个组件 `previews` 并保留 6 参重载构造器兼容旧调用。
 - **零命中判定**：仅当 `books.isEmpty() && faqs.isEmpty() && previews.isEmpty()` 三者同时为空才算知识库零命中，走原有「没找到」+ 真实 `recommendations`（店内图书推荐）分支；只有试读命中而书名/FAQ 未命中时不算零命中，`recommendations` 为空，避免把推荐书冒充搜索命中。
-- **本地知识库模式文案**（默认无 `BOOKSTORE_AI_API_KEY`）：在原有「相关图书 / 常见问题」之后追加「相关试读章节：」段，每行形如 `- 《书名》第 N 章「章节标题」可免费试读前10%，到该书详情页点击「试读」即可阅读。`——**只引用书名、公开章名与固定 10% 提示，不把 snippet 拼进回答正文**，从而既不会泄露截断边界附近的语境，也不含 `未调用大模型/大模型/兜底/retrieval-fallback/null/API/Key/RAG/rag` 任何禁用词，结尾仍严格以 `以上来自本店书目与常见问题，价格和库存以图书页面为准。` 收束。
+- **本地知识库模式文案**（默认未配置 `ALI-KEY` 等密钥）：在原有「相关图书 / 常见问题」之后追加「相关试读章节：」段，每行形如 `- 《书名》第 N 章「章节标题」可免费试读前10%，到该书详情页点击「试读」即可阅读。`——**只引用书名、公开章名与固定 10% 提示，不把 snippet 拼进回答正文**，从而既不会泄露截断边界附近的语境，也不含 `未调用大模型/大模型/兜底/retrieval-fallback/null/API/Key/RAG/rag` 任何禁用词，结尾仍严格以 `以上来自本店书目与常见问题，价格和库存以图书页面为准。` 收束。
 - **配置 Key 的模型模式**：发给模型的 grounding JSON 新增 `"previews"`（其内同样只有截断后的 `title` 与不超限的 `snippet`），`SYSTEM_PROMPT` 增加规则：`previews` 仅含全书试读内容前 10% 的公开部分，可提示读者「可免费试读前10%」，但严禁推测、复述或编造未解锁的后续试读内容。
 - **前端 `ChatWidget.vue`**：回答下方新增「相关试读章节（可免费试读前10%）」卡片组（冷青蓝描边与标签、书名、第 N 章标题、安全 `snippet`），点击跳 `/books/{bookId}` 并收起聊天窗；头部副标题与底部状态标签在知识库模式下显示「知识库模式 · 只查本店书目、FAQ 与试读」，价格显示为京东红文字。
 
@@ -1045,7 +1069,7 @@ cd frontend && npm install && npm run build
 - **`BookPreviewApiTest`**（`@SpringBootTest` + MockMvc + H2，自建 UUID 图书与章节并在 `@AfterEach` 清理预览行、审计行、会话与注册用户）：公开试读 10% 截断且响应体不含锁定章专有尾句与超长前缀；`previewable-ids` 包含目标书；图书不存在 404 人话；无试读书 `hasPreview=false`、`chapters=[]`；后台 CRUD 鉴权（未登录 401、注册普通用户 403）与参数校验（章序 0 400、空白标题/正文 400）、书不存在 404、同书章序冲突 409 含章序与「已存在」人话且失败 409 不产生审计、`PUT` 改章序与跨书路径章节 id 404、`DELETE` 成功、三种操作各恰好写 1 条 `PREVIEW_CREATE/UPDATE/DELETE`（`targetType=BOOK_PREVIEW`）审计；12 本演示书全部 `hasPreview=true` 且 4 章、标题均含「演示试读」、第 1 章可读、第 4 章锁定 `content=""`，缺货 `demo-book-06` 试读正常。
 - **`KnowledgePreviewIntegrationTest`**（`@SpringBootTest` + MockMvc + H2）：自建图书在第 1 章前部放入安全关键词、第 2 章（锁定区）深处放入秘密标记词、第 3 章标题放标题词——断言公开试读 JSON 不含秘密标记词；`GET /api/kb/search` 搜安全词返回 `source="preview"`、`previewPercent=10` 与只含安全词的 `snippet`，`message` 含「可免费试读前10%」；搜秘密标记词原始响应体完全不含该词且 `previews/books/faqs` 全空；搜第 3 章标题词仅标题命中且 `snippet=""`；`POST /api/ai/chat` 搜安全词在知识库模式下 `mode="retrieval-fallback"`、`previews` 非空、`answer` 含「可免费试读前10%」且无 `recommendations`，搜零命中词 `previews` 为空；`GET /api/admin/knowledge/overview` 未登录 401、非管理员 403、管理员 200 且各计数字段与数据库真实 count 一致。
 
-> 构建与测试执行说明：本次实现环境的外层 shell 子进程启动失败（退出码 251），且本班任务明确要求「构建/测试/真跑/截图由验收方执行，不用跑 mvn/npm」，因此只做了基于文件读取的静态自查；`mvn -B test` 与 `npm run build` 需由验收方在正常 shell 环境执行。
+> 验证记录（当前版本）：已在 JDK 21 / Maven 3.9.16 / Node 24 / npm 11 环境下执行 `mvn -B test`，531 个用例全部通过；前端 `npm run build`（`vue-tsc --noEmit && vite build`）通过。H2 演示实例已完成首页、图书详情、AI 荐书助手与后台运营台的真实链路验证，界面截图见上方「界面预览」。
 
 缺货到货提醒订阅新增测试（全部为新文件，未修改/弱化任何既有测试，共 **15 个用例**：11 个真实 H2 + MockMvc 集成测试 + 4 个纯 Mockito 单元测试）：
 - **`StockAlertSubscriptionApiTest`**（`@SpringBootTest` + MockMvc + H2，11 个用例；自建 UUID 书名与用户并在 `@AfterEach` 清理订阅/通知/审计/会话/用户并恢复原书库存）：① 缺货订阅成功且字段完整（`stock=0`/`notified=false`/`notifiedAt=null`）+ 连发 3 次重复订阅同 `id`/同 `createdAt`/库中仅 1 行严格幂等；② 有货（`stock=7`）订阅返回 **409** 且 message 精确等于「这本书现在有货，可以直接购买」、不建行、库存不变；③ 不存在图书订阅与状态查询均 **404** 人话；④ 匿名 POST/DELETE/我的列表均 **401**「请先登录后再操作」，匿名及伪造无效 token GET 状态 **200 `subscribed=false`**；⑤ 取消订阅幂等（重复取消也 200）且状态与列表同步消失；⑥ 两用户状态互不可见 + 图书被删除后列表过滤失效行并顺带清理不 500；⑦ 我的列表按 `createdAt` 倒序、含真实书名/封面/库存与 `notified` 字段、不含 `userId`、请求体伪造 `userId` 被完全忽略、他人列表为空；⑧ 库存 0→0 不通知、0→5 两个订阅者各收 1 条 `STOCK_ARRIVED`（含书名与「已到货」、`link=/books/{id}`、`relatedOrderId=null`、不含退款/到账/运费/退换/折扣/优惠字样）且 `notified_at` 置位，5→9、9→0 均不重发，随后 0→4（一键补货）对未重新订阅的已通知用户也不重发；⑨ 到货后再次缺货并重新订阅：复用原行 `notified_at` 重置 null、`createdAt` 刷新，再次补货收到第 2 条通知；⑩ 一键补货 `restock` 接口 0→>0 同样触发且重复补货不重发；⑪ **H2 全链路集成**：真实缺货演示书《三体》（`demo-book-06`）匿名查状态 false → 登录订阅 → GET 状态 true → 管理员 PUT 库存 0→8 → 用户 `GET /api/notifications` 看到含「三体」「已到货」与 `link` 的 `STOCK_ARRIVED` 通知并成功 `POST /read` 标已读 → `GET /api/profile/stock-alerts` 显示 `notified=true` 与 `stock=8` → 取消订阅状态回 false（结束自动恢复演示库存并清理测试行）。

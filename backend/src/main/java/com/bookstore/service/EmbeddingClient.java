@@ -17,12 +17,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * OpenAI-compatible embeddings client (Databricks serving-endpoints by default,
- * model databricks-qwen3-embedding-0-6b). The token is read ONLY from the
- * DATABRICKS_TOKEN / BOOKSTORE_AI_API_KEY environment variables via
- * application.yml; with no token (or embedding disabled) {@link #enabled()}
+ * OpenAI-compatible embeddings client (Aliyun MaaS by default, model
+ * qwen3.7-text-embedding-flash). The key is read ONLY from the
+ * ALI-KEY / ALI_KEY / BOOKSTORE_AI_API_KEY environment variables via
+ * application.yml; with no key (or embedding disabled) {@link #enabled()}
  * is false and NO external request is ever made — retrieval stays keyword-only.
- * The token value is never logged.
+ * The key value is never logged.
  */
 @Component
 public class EmbeddingClient {
@@ -40,8 +40,8 @@ public class EmbeddingClient {
     public EmbeddingClient(
             ObjectMapper objectMapper,
             @Value("${bookstore.ai.api-key:}") String apiKey,
-            @Value("${bookstore.ai.base-url:https://dbc-7c264d2e-23d6.cloud.databricks.com/serving-endpoints}") String baseUrl,
-            @Value("${bookstore.ai.embedding-model:databricks-qwen3-embedding-0-6b}") String model,
+            @Value("${bookstore.ai.base-url:https://ws-02w9ry89tsm6g0t7.cn-beijing.maas.aliyuncs.com/compatible-mode/v1}") String baseUrl,
+            @Value("${bookstore.ai.embedding-model:qwen3.7-text-embedding-flash}") String model,
             @Value("${bookstore.ai.embedding-enabled:true}") boolean embeddingEnabled,
             @Value("${bookstore.ai.timeout-seconds:10}") long timeoutSeconds) {
         this.objectMapper = objectMapper;

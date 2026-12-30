@@ -110,7 +110,7 @@ public class KnowledgeSearchService {
         List<String> terms = deriveTerms(normalized);
         List<BookHit> books = searchBooks(terms, effectiveLimit);
         List<FaqHit> faqs = knowledgeBase.searchFaqs(terms, effectiveLimit);
-        // 向量语义补充（千问 Embedding）：无 Token/失败时原样返回关键词结果，不发外部请求。
+        // 向量语义补充（Qwen Embedding）：无 Key/失败时原样返回关键词结果，不发外部请求。
         SemanticResult semantic = semanticSupplement(normalized, books, faqs, effectiveLimit);
         books = semantic.books();
         faqs = semantic.faqs();
