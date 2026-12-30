@@ -38,6 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
  * Sliding renewal is throttled: a session is only extended when its remaining lifetime
  * falls to half of the configured TTL (or less), so steady traffic does one write per
  * half-TTL instead of one write per request.
+ *
+ * 每用户并发会话有上限（默认 10，BOOKSTORE_AUTH_MAX_SESSIONS_PER_USER 可调、≤0 钳制
+ * 为 1，没有「无限」档）：发新会话后若该用户会话总数超限，按创建时间淘汰最旧的超额
+ * 行，刚发出的新会话永不被淘汰。否则多次登录/多设备会无限累积有效令牌，旧令牌
+ * 泄露的有效窗口也被拉满。
  */
 @Service
 public class AuthService {
@@ -48,6 +53,7 @@ public class AuthService {
     private final AuthSessionRepository sessionRepository;
     private final Set<String> adminUsernames;
     private final Duration ttl;
+    private final int maxSessionsPerUser;
     private final Clock clock;
 
     /** 兼容既有纯 Mockito 单测；Spring 注入走下方带 Clock 的构造器。 */
@@ -60,12 +66,23 @@ public class AuthService {
                 Clock.system(ZoneId.of("Asia/Shanghai")));
     }
 
+    /** 兼容既有带 Clock 的构造器调用；会话上限取默认 10。 */
+    public AuthService(
+            UserRepository userRepository,
+            AuthSessionRepository sessionRepository,
+            String adminUsernames,
+            long ttlHours,
+            Clock clock) {
+        this(userRepository, sessionRepository, adminUsernames, ttlHours, 10, clock);
+    }
+
     @Autowired
     public AuthService(
             UserRepository userRepository,
             AuthSessionRepository sessionRepository,
             @Value("${bookstore.admin-usernames:}") String adminUsernames,
             @Value("${bookstore.auth.token-ttl-hours:12}") long ttlHours,
+            @Value("${bookstore.auth.max-sessions-per-user:10}") int maxSessionsPerUser,
             Clock clock) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
@@ -73,6 +90,7 @@ public class AuthService {
         this.adminUsernames = Arrays.stream(adminUsernames.split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
         this.ttl = Duration.ofHours(Math.max(1, ttlHours));
+        this.maxSessionsPerUser = Math.max(1, maxSessionsPerUser);
     }
 
     @Transactional
@@ -208,8 +226,31 @@ public class AuthService {
         session.setLastSeenAt(now);
         session.setExpiresAt(now.plus(ttl));
         sessionRepository.save(session);
+        evictExcessSessions(user.getId(), session.getId());
 
         return new AuthResult(token, UserDto.from(user, admin));
+    }
+
+    /**
+     * 每用户会话上限淘汰：总数超限时按 createdAt 升序（同刻 lastSeenAt 升序兜底，
+     * 排序在数据库层）删最旧的超额行。刚发出的新会话按 id 排除在淘汰候选外——
+     * 同刻时间戳或时钟偏差都不会把新会话排到前面误删，用户刚登录不会立刻被踢。
+     * 只删该用户自己的行，不影响其他用户。
+     */
+    private void evictExcessSessions(String userId, String newSessionId) {
+        List<AuthSessionEntity> sessions =
+                sessionRepository.findByUserIdOrderByCreatedAtAscLastSeenAtAsc(userId);
+        int excess = sessions.size() - maxSessionsPerUser;
+        if (excess <= 0) {
+            return;
+        }
+        List<AuthSessionEntity> evicted = sessions.stream()
+                .filter(row -> !newSessionId.equals(row.getId()))
+                .limit(excess)
+                .toList();
+        if (!evicted.isEmpty()) {
+            sessionRepository.deleteAll(evicted);
+        }
     }
 
     /** 顺带清理：登录时删除该用户已过期的会话行，无需定时任务框架。 */

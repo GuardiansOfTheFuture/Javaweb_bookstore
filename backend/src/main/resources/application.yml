@@ -89,6 +89,9 @@ bookstore:
     cache-seconds: ${BOOKSTORE_HEALTH_CACHE_SECONDS:2}
   auth:
     token-ttl-hours: ${BOOKSTORE_AUTH_TTL_HOURS:12}
+    # 每用户并发会话上限：发新会话后超限淘汰最旧的（刚登录的不会被淘汰），
+    # 防多次登录/多设备无限累积有效令牌；≤0 钳制为 1，没有关闭档
+    max-sessions-per-user: ${BOOKSTORE_AUTH_MAX_SESSIONS_PER_USER:10}
     # 登录失败限流：同一用户名连续失败达到阈值后锁定一段时间，状态落库 login_attempt
     login-max-failures: ${BOOKSTORE_LOGIN_MAX_FAILURES:5}
     login-lock-minutes: ${BOOKSTORE_LOGIN_LOCK_MINUTES:15}

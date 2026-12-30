@@ -215,6 +215,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | `BOOKSTORE_TIME_ZONE` | `Asia/Shanghai` | 业务时钟时区（配置项 `bookstore.time-zone`，IANA 时区名）：落库 `LocalDateTime` 与接口裸时间均取此时区墙钟；默认契约下前后端统一按 `Asia/Shanghai` 解析显示，不受服务器/浏览器系统时区影响。**非法时区名启动即报错，不静默回退** |
 | `BOOKSTORE_LOW_STOCK_THRESHOLD` | `5` | 后台低库存预警默认阈值：`stock` 非 null 且 `≤` 阈值即预警（`0` 仅缺货预警）；`stock=null` 库存未知不计入预警，查询参数 `threshold` 可临时覆盖（0~100） |
 | `BOOKSTORE_AUTH_TTL_HOURS` | `12` | Bearer 会话令牌有效期（落库 `auth_session`，仅存 SHA-256 哈希；剩余有效期不足一半时滑动续期） |
+| `BOOKSTORE_AUTH_MAX_SESSIONS_PER_USER` | `10` | 每用户并发会话上限：登录/注册发新会话后若该用户会话总数超限，按创建时间淘汰最旧的超额会话（刚登录的会话不会被淘汰），防多次登录/多设备无限累积有效令牌；≤0 钳制为 1，没有关闭档 |
 | `BOOKSTORE_LOGIN_MAX_FAILURES` | `5` | 登录失败限流阈值：同一用户名连续失败达此次数后锁定（落库 `login_attempt`，成功登录清零） |
 | `BOOKSTORE_LOGIN_LOCK_MINUTES` | `15` | 登录失败锁定时长（分钟）；锁定期内即使口令正确也拒绝并提示大约还需等待的分钟数 |
 | `BOOKSTORE_LOGIN_FAILURE_WINDOW_MINUTES` | `30` | 登录失败计数窗口（分钟）：计数只在窗口内累积，距上次失败超过窗口的旧计数作废、过期行机会式清理（锁定中的行不删）；≤0 钳制为 1 |
@@ -258,7 +259,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 | DELETE | `/api/admin/books/{id}/preview-chapters/{chapterId}` | 管理员（类级+方法级 `@RequireAdmin`） | 删除试读章节：图书不存在或章节不属于该书 **404**；成功删除返回 message「试读章节已删除」并写 **1 条** `PREVIEW_DELETE` 审计（`targetType=BOOK_PREVIEW`，删除前留存快照摘要） |
 | GET | `/api/admin/knowledge/overview` | 管理员（类级+方法级 `@RequireAdmin`） | **知识库维护概览统计（只读真实聚合、无 N+1、不写审计）**：返回 `{ bookCount, categoryCount, faqCount, enabledFaqCount, previewChapterCount, previewCoveredBookCount, zeroResultWindowDays, zeroResultKeywordCount, zeroResultKeywords }`。其中 `bookCount/categoryCount/faqCount/enabledFaqCount/previewChapterCount/previewCoveredBookCount` 来自 `count` / `count distinct` 单条聚合查询；`zeroResultWindowDays=30`，`zeroResultKeywordCount` 为近 30 天 `result_count=0` 的**去重关键词数**（单条 `count(distinct keyword)` 查询，区别于同词多次搜索行数），`zeroResultKeywords` 复用既有 Top 10 零结果词聚合。未登录 401 / 非管理员 403 |
 | GET | `/api/categories` | 公开 | 分类列表（按 `sort_order` 升序、同值按名称升序稳定排序），每项含 `id/name/description/bookCount/sortOrder`（`bookCount` 为 `long`）：`bookCount` 由一次 `GROUP BY` 聚合回填、无书分类为 0，无 N+1；`category_id` 为 NULL 的图书不计入任何分类，也不生成「未分类」伪分类（前台分类胶囊、首页分类入口与专题均直接按接口顺序渲染，不做前端再排序） |
-| POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零）；注册按 IP 限流（默认 10 次/10 分钟滑动窗口，超限 429 且不建用户，见环境变量表） |
+| POST | `/api/auth/register` / `/api/auth/login` | 公开 | 注册/登录（PBKDF2 校验，返回 256 位随机 Bearer token；**仅令牌 SHA-256 哈希落库 `auth_session`**，重启/多实例共享，登录顺带清理该用户过期会话；每用户最多保留 10 个会话（`BOOKSTORE_AUTH_MAX_SESSIONS_PER_USER` 可调），超限淘汰最旧、刚登录的会话不会被淘汰）；登录按用户名限流（默认连续失败 5 次锁 15 分钟，落库 `login_attempt`，成功清零）；注册按 IP 限流（默认 10 次/10 分钟滑动窗口，超限 429 且不建用户，见环境变量表） |
 | GET / POST | `/api/auth/me` / `/api/auth/logout` | 登录 | 当前用户 / 退出（删除会话行；滑动续期在剩余有效期 ≤ TTL/2 时才写库） |
 | GET / PUT | `/api/profile` | 登录（`@RequireAuth`） | 查看/修改**本人**资料：仅 `phone` / `cellphone` / `email` / `address`（沿用 `user` 表已有字段），用户名不可改（已写入订单与 `auth_session` 快照）；目标用户只从登录会话取，请求体里伪造 `userId` / `username` / `admin` 一律忽略；Bean Validation 人话报错 |
 | POST | `/api/profile/password` `{currentPassword,newPassword}` | 登录（`@RequireAuth`） | 修改密码：校验当前密码（错则 400「当前密码不正确，请重新输入」）、新密码 6-100 字符人话报错、沿用 PBKDF2-HmacSHA256 哈希；成功后删除该用户**除当前会话外**的全部 `auth_session` 行，响应与日志均不含口令/令牌 |
@@ -337,7 +338,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 
 - [x] 书目列表（分页 / 分类 / 关键词）、书目详情、分类列表
 - [x] 注册、登录、退出（PBKDF2 兼容 + 旧明文登录自动升级）
-- [x] **会话持久化**：Bearer 随机令牌落库 `auth_session`（仅存 SHA-256 哈希，重启/多实例共享、多端互不影响、过期删行、节流滑动续期、登录顺带清理过期行）
+- [x] **会话持久化**：Bearer 随机令牌落库 `auth_session`（仅存 SHA-256 哈希，重启/多实例共享、多端互不影响、过期删行、节流滑动续期、登录顺带清理过期行、每用户会话上限默认 10 超限淘汰最旧且新会话不被淘汰）
 - [x] 购物车增删改查（匿名 `X-Cart-Token`，价格实时查库，**落库 `cart_item` 持久化**，失效书过滤并人话提示；7 天未更新整车过期且所有读写路径统一清理，加购/改量不复活旧书）
 - [x] 下单（`state=false` 待发货，金额按订单项小计重算，已知库存原子扣减防超卖）、我的订单、订单明细（本人/管理员边界；订单详情页提供「打印清单」按钮，可打印或另存为 PDF 留底，纯前端打印样式实现）
 - [x] 后台图书/分类管理（含封面上传、库存 `stock` 维护）与订单按状态查询、确认发货
