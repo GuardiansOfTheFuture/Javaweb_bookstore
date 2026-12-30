@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -13,6 +14,11 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "orders", uniqueConstraints = {
         @UniqueConstraint(name = "orders_user_idempotency_UQ", columnNames = {"user_id", "idempotency_key"})
+}, indexes = {
+        // 我的订单分页：user_id 过滤 + ordertime 倒序（幂等唯一约束只覆盖 user_id 前缀、帮不了排序）
+        @Index(name = "orders_user_ordertime_idx", columnList = "user_id, ordertime"),
+        // 后台按状态列表 + 数据概览近 7 日 ordertime 范围聚合
+        @Index(name = "orders_status_ordertime_idx", columnList = "status, ordertime")
 })
 public class OrderEntity {
     @Id

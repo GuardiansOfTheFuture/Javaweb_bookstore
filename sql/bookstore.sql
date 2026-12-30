@@ -75,6 +75,8 @@ create table cart_item
 -- book_id 采用软引用（不建外键）：后台删除图书时不会因购物车残留而失败；
 -- CartService 读取购物车时会过滤失效书并给出人话提示、顺带清理残留行。
 create index cart_item_cart_token_idx on cart_item(cart_token);
+-- 废弃购物车全局清理按整车 max(updated_at) 分组判定（加购成功后机会式触发），无此索引全表扫。
+create index cart_item_updated_at_idx on cart_item(updated_at);
 
 create table user
 (
@@ -104,7 +106,11 @@ create table orders
     shipping_address varchar(500) null,
     idempotency_key varchar(64) null comment '下单幂等键（可空，同用户内唯一；NULL=不带键旧流程，多行 NULL 不冲突）',
     constraint user_id_FK foreign key(user_id) references user(id),
-    constraint orders_user_idempotency_UQ unique(user_id, idempotency_key)
+    constraint orders_user_idempotency_UQ unique(user_id, idempotency_key),
+    -- 我的订单分页（user_id 过滤 + ordertime 倒序）；幂等唯一约束只覆盖 user_id 前缀、帮不了排序。
+    key orders_user_ordertime_idx (user_id, ordertime),
+    -- 后台按状态列表（status + ordertime 倒序）与数据概览近 7 日 ordertime 范围聚合。
+    key orders_status_ordertime_idx (status, ordertime)
 );
 
 create table orderitem
@@ -267,7 +273,9 @@ create table if not exists search_log
     keyword varchar(50) not null,
     result_count int not null,
     created_at datetime not null,
-    key search_log_keyword_created_at_idx (keyword, created_at)
+    key search_log_keyword_created_at_idx (keyword, created_at),
+    -- 90 天保留期清理按 created_at 纯时间范围删除，(keyword, created_at) 前缀是 keyword 帮不上。
+    key search_log_created_at_idx (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 图书试读章节（第 16 张表）：book_id 为真实外键引用 book(id)，ON DELETE CASCADE 保证删书时级联清理试读行。

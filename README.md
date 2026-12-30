@@ -66,6 +66,7 @@ Javaweb_bookstore/
 │   ├── migration-2026-12-29-category-sort.sql # 旧库幂等迁移（category.sort_order 展示排序列，默认 0）
 │   ├── migration-2026-12-29-book-preview.sql # 旧库幂等迁移（book_preview_chapter，第 16 张表，外键 ON DELETE CASCADE）
 │   ├── migration-2026-12-29-stock-alert.sql # 旧库幂等迁移（stock_alert_subscription，第 17 张表，缺货到货提醒订阅）
+│   ├── migration-2026-12-30-hot-path-indexes.sql # 旧库幂等迁移（orders/cart_item/search_log 热路径四索引）
 │   ├── demo-seed.sql              # MySQL 幂等演示数据（demo- 前缀，含演示库存、8 条 FAQ 与 12 本×4 章演示试读导读；不含假地址/假通知）
 │   └── demo-cleanup.sql           # 一键清理 demo 数据
 ├── backend/                       # 新后端（Spring Boot 3）
