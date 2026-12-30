@@ -1,6 +1,6 @@
-# Javaweb_bookstore 网上书店（前后端重构版）
+# Folio Bookstore 纸间书店（前后端重构版）
 
-[![CI](https://github.com/GuardiansOfTheFuture/Javaweb_bookstore/actions/workflows/ci.yml/badge.svg)](https://github.com/GuardiansOfTheFuture/Javaweb_bookstore/actions/workflows/ci.yml)
+[![CI](https://github.com/GuardiansOfTheFuture/folio-bookstore/actions/workflows/ci.yml/badge.svg)](https://github.com/GuardiansOfTheFuture/folio-bookstore/actions/workflows/ci.yml)
 
 现代电商书店：Vue 3 + Vite + TypeScript + Tailwind CSS 前端 SPA，Spring Boot 3 + JDK 17 + Maven + Spring Data JPA 后端 JSON API。旧 Servlet/JSP 工程 `BookStore/` 完整保留、保持可编译，按文末「退役路线」逐步下线。
 
@@ -46,7 +46,7 @@ BookStore/  ── 旧 Servlet + JSP + c3p0 + DBUtils（保留兼容，已标记
 ### 目录结构
 
 ```text
-Javaweb_bookstore/
+folio-bookstore/
 ├── README.md
 ├── LICENSE
 ├── .github/workflows/ci.yml       # 旧工程编译 + 后端 mvn test + 前端 npm run build
