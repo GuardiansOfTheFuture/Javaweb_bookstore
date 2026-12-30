@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -58,8 +59,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
-    /** Returned on successful login/register; user never contains a password hash. */
-    public record AuthResult(String token, UserDto user) {}
+    /**
+     * 登录/注册/刷新统一响应：token 为 HS256 JWT 访问令牌，refreshToken 为独立随机刷新令牌
+     * （服务端只存哈希，按会话可整体撤销）。user 永远不包含密码哈希。
+     */
+    public record AuthResult(String token, String refreshToken, long expiresIn, String tokenType, UserDto user) {
+        /** 兼容旧代码/旧测试的两参构造（刷新令牌可为空）。 */
+        public AuthResult(String token, UserDto user) {
+            this(token, null, 0, JwtTokenService.TOKEN_TYPE, user);
+        }
+    }
 
     private final UserRepository userRepository;
     private final AuthSessionRepository sessionRepository;
@@ -69,6 +78,10 @@ public class AuthService {
     private final Clock clock;
     /** 过期会话全局清理的独立事务（REQUIRES_NEW）；纯单元测试构造传 null 时跳过清理。 */
     private final TransactionTemplate cleanupTransactionTemplate;
+    /** JWT 签发/验签服务；旧构造器（纯单测）使用固定测试密钥的本地实例。 */
+    private JwtTokenService jwtTokenService;
+    /** 刷新令牌存储（Redis 优先、进程内 TTL 兜底）；旧构造器使用本地存储。 */
+    private RefreshTokenStore refreshTokenStore;
 
     /** 兼容既有纯 Mockito 单测；Spring 注入走下方带 Clock 的构造器。 */
     public AuthService(
@@ -109,7 +122,9 @@ public class AuthService {
             @Value("${bookstore.auth.token-ttl-hours:12}") long ttlHours,
             @Value("${bookstore.auth.max-sessions-per-user:10}") int maxSessionsPerUser,
             Clock clock,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            JwtTokenService jwtTokenService,
+            RefreshTokenStore refreshTokenStore) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.clock = clock;
@@ -117,6 +132,9 @@ public class AuthService {
                 .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
         this.ttl = Duration.ofHours(Math.max(1, ttlHours));
         this.maxSessionsPerUser = Math.max(1, maxSessionsPerUser);
+        this.jwtTokenService = jwtTokenService != null ? jwtTokenService
+                : new JwtTokenService("bookstore-local-test-jwt-secret", Math.max(1, ttlHours), clock);
+        this.refreshTokenStore = refreshTokenStore != null ? refreshTokenStore : new RefreshTokenStore();
         if (transactionManager == null) {
             this.cleanupTransactionTemplate = null;
         } else {
@@ -124,6 +142,21 @@ public class AuthService {
             template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             this.cleanupTransactionTemplate = template;
         }
+    }
+
+    /** 不带 JWT/刷新存储的主构造（既有单测/旧代码调用）：内部创建本地 HMAC 测试密钥与本地刷新存储。 */
+    public AuthService(
+            UserRepository userRepository,
+            AuthSessionRepository sessionRepository,
+            String adminUsernames,
+            long ttlHours,
+            int maxSessionsPerUser,
+            Clock clock,
+            PlatformTransactionManager transactionManager) {
+        this(userRepository, sessionRepository, adminUsernames, ttlHours,
+                maxSessionsPerUser, clock, transactionManager,
+                new JwtTokenService("bookstore-local-test-jwt-secret", Math.max(1, ttlHours), clock),
+                new RefreshTokenStore());
     }
 
     @Transactional
@@ -169,11 +202,18 @@ public class AuthService {
         return issueSession(user);
     }
 
-    /** Returns null when the token is unknown or expired; expired rows are deleted on sight. */
+    /**
+     * 认证入口：新令牌为 HS256 JWT，旧版不透明随机令牌继续兼容读取（滚动升级/旧会话不立刻失效）。
+     * JWT 先验签+校验 exp，再要求 jti 对应会话行存在且未过期；不透明令牌走哈希查表。
+     * 返回 null 表示未认证；已过期的会话行在确认过期时删除并撤销刷新令牌。
+     */
     @Transactional
     public AuthSession authenticate(String token) {
         if (token == null || token.isBlank()) {
             return null;
+        }
+        if (JwtTokenService.looksLikeJwt(token)) {
+            return authenticateJwt(token);
         }
         AuthSessionEntity entity = sessionRepository.findByTokenHash(hashToken(token)).orElse(null);
         if (entity == null) {
@@ -182,10 +222,39 @@ public class AuthService {
         LocalDateTime now = LocalDateTime.now(clock);
         if (!entity.getExpiresAt().isAfter(now)) {
             sessionRepository.delete(entity);
+            refreshTokenStore.revokeBySession(entity.getId());
             return null;
         }
         // Only renew once the remaining lifetime is at most half of the full TTL,
         // avoiding a database write on every single authenticated request.
+        if (Duration.between(now, entity.getExpiresAt()).compareTo(ttl.dividedBy(2)) <= 0) {
+            entity.setExpiresAt(now.plus(ttl));
+            entity.setLastSeenAt(now);
+            sessionRepository.save(entity);
+        }
+        return new AuthSession(token, entity.getUserId(), entity.getUsername(),
+                entity.isAdmin(), entity.getExpiresAt().atZone(clock.getZone()).toInstant());
+    }
+
+    private AuthSession authenticateJwt(String token) {
+        JwtTokenService.JwtClaims claims = jwtTokenService.parseOrNull(token);
+        if (claims == null) {
+            // 签名不合法 / 已过期：不删除会话行，保留给刷新令牌换发新访问令牌；
+            // 真正过期的会话行由登录时机会式全局清理。
+            return null;
+        }
+        AuthSessionEntity entity = sessionRepository.findByTokenHash(hashToken(token)).orElse(null);
+        if (entity == null || !entity.getId().equals(claims.sessionId())
+                || !entity.getUserId().equals(claims.userId())) {
+            return null;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (!entity.getExpiresAt().isAfter(now)) {
+            sessionRepository.delete(entity);
+            refreshTokenStore.revokeBySession(entity.getId());
+            return null;
+        }
+        // 剩余寿命不足一半时滑动续期（与新 JWT 的 exp 对齐），避免每请求都写库。
         if (Duration.between(now, entity.getExpiresAt()).compareTo(ttl.dividedBy(2)) <= 0) {
             entity.setExpiresAt(now.plus(ttl));
             entity.setLastSeenAt(now);
@@ -200,7 +269,43 @@ public class AuthService {
         if (token == null || token.isBlank()) {
             return;
         }
-        sessionRepository.findByTokenHash(hashToken(token)).ifPresent(sessionRepository::delete);
+        sessionRepository.findByTokenHash(hashToken(token)).ifPresent(entity -> {
+            refreshTokenStore.revokeBySession(entity.getId());
+            sessionRepository.delete(entity);
+        });
+    }
+
+    /**
+     * 刷新令牌轮换：消费旧刷新令牌 → 校验对应会话仍有效 → 签发新 JWT（同会话 id，
+     * 写入新 token_hash，旧访问令牌随即失效）→ 保存新刷新令牌。旧刷新令牌只能使用一次，
+     * 重复使用直接 401；刷新接口本身不加 @RequireAuth，因为访问令牌可能已过期。
+     */
+    @Transactional
+    public AuthResult refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw BusinessException.unauthorized("登录已过期，请重新登录");
+        }
+        String sessionId = refreshTokenStore.consume(refreshToken)
+                .orElseThrow(() -> BusinessException.unauthorized("登录已过期，请重新登录"));
+        AuthSessionEntity entity = sessionRepository.findById(sessionId).orElse(null);
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (entity == null || !entity.getExpiresAt().isAfter(now)) {
+            if (entity != null) {
+                sessionRepository.delete(entity);
+            }
+            refreshTokenStore.revokeBySession(sessionId);
+            throw BusinessException.unauthorized("登录已过期，请重新登录");
+        }
+        String accessToken = jwtTokenService.issue(entity.getId(), entity.getUserId(),
+                entity.getUsername(), entity.isAdmin());
+        entity.setTokenHash(hashToken(accessToken));
+        entity.setExpiresAt(now.plus(ttl));
+        entity.setLastSeenAt(now);
+        sessionRepository.save(entity);
+        String nextRefresh = randomRefreshToken();
+        refreshTokenStore.save(nextRefresh, entity.getId());
+        return new AuthResult(accessToken, nextRefresh, ttl.toSeconds(),
+                JwtTokenService.TOKEN_TYPE, UserDto.from(ownUser(entity.getUserId()), entity.isAdmin()));
     }
 
     /**
@@ -241,6 +346,7 @@ public class AuthService {
                 .filter(row -> !currentTokenHash.equals(row.getTokenHash()))
                 .toList();
         if (!otherSessions.isEmpty()) {
+            otherSessions.forEach(row -> refreshTokenStore.revokeBySession(row.getId()));
             sessionRepository.deleteAll(otherSessions);
         }
     }
@@ -253,11 +359,13 @@ public class AuthService {
     private AuthResult issueSession(UserEntity user) {
         purgeExpiredSessionsGlobally();
         boolean admin = adminUsernames.contains(user.getUsername());
-        String token = randomToken();
         LocalDateTime now = LocalDateTime.now(clock);
 
         AuthSessionEntity session = new AuthSessionEntity();
         session.setId(UUID.randomUUID().toString());
+        // 先用会话 id 签发 JWT，再把 JWT 的 SHA-256 摘要落到 token_hash：
+        // 浏览器只拿 JWT，数据库仍只保存摘要；退出/改密删除会话行即可让 JWT 立即失效。
+        String token = jwtTokenService.issue(session.getId(), user.getId(), user.getUsername(), admin);
         session.setTokenHash(hashToken(token));
         session.setUserId(user.getId());
         session.setUsername(user.getUsername());
@@ -268,7 +376,10 @@ public class AuthService {
         sessionRepository.save(session);
         evictExcessSessions(user.getId(), session.getId());
 
-        return new AuthResult(token, UserDto.from(user, admin));
+        String refreshToken = randomRefreshToken();
+        refreshTokenStore.save(refreshToken, session.getId());
+        return new AuthResult(token, refreshToken, ttl.toSeconds(),
+                JwtTokenService.TOKEN_TYPE, UserDto.from(user, admin));
     }
 
     /**
@@ -289,6 +400,7 @@ public class AuthService {
                 .limit(excess)
                 .toList();
         if (!evicted.isEmpty()) {
+            evicted.forEach(row -> refreshTokenStore.revokeBySession(row.getId()));
             sessionRepository.deleteAll(evicted);
         }
     }
@@ -316,7 +428,7 @@ public class AuthService {
         }
     }
 
-    private static String randomToken() {
+    private static String randomRefreshToken() {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

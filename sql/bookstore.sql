@@ -108,8 +108,14 @@ create table orders
     shipping_address varchar(500) null,
     idempotency_key varchar(64) null comment '下单幂等键（可空，同用户内唯一；NULL=不带键旧流程，多行 NULL 不冲突）',
     buyer_remark varchar(200) null comment '买家下单备注（选填，最多200字；NULL=未填/历史订单）',
+    coupon_id varchar(40) null comment '使用的用户优惠券 id（可空；取消订单回退）',
+    coupon_name varchar(100) null comment '优惠券名称快照',
+    discount_amount double null default 0 comment '优惠金额（0/历史订单为 0）',
+    source varchar(20) null default 'NORMAL' comment 'NORMAL=普通下单 / SECKILL=秒杀异步落单',
+    seckill_request_id varchar(64) null comment '秒杀请求 id（可空、唯一；MQ 幂等落单）',
     constraint user_id_FK foreign key(user_id) references user(id),
     constraint orders_user_idempotency_UQ unique(user_id, idempotency_key),
+    constraint orders_seckill_request_UQ unique(seckill_request_id),
     -- 我的订单分页（user_id 过滤 + ordertime 倒序）；幂等唯一约束只覆盖 user_id 前缀、帮不了排序。
     key orders_user_ordertime_idx (user_id, ordertime),
     -- 后台按状态列表（status + ordertime 倒序）与数据概览近 7 日 ordertime 范围聚合。
@@ -314,4 +320,105 @@ create table if not exists stock_alert_subscription
     constraint stock_alert_subscription_user_book_UQ unique(user_id, book_id),
     key stock_alert_subscription_user_id_idx (user_id),
     key stock_alert_subscription_book_id_idx (book_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 秒杀活动（软引用 book_id；创建时从 book.stock 一次性预扣 total_stock 作为活动库存）：
+-- available_stock 只在数据库事务扣减/异步落单时变化；Redis 模式额外在 Lua 中预扣一份权威库存，
+-- 订单落库事务内再同步递减本字段。status=ACTIVE/INACTIVE，开始/结束由时间字段推导。
+create table if not exists seckill_activity
+(
+    id varchar(40) not null primary key,
+    title varchar(100) not null,
+    description varchar(500),
+    book_id varchar(40) not null,
+    original_price double not null,
+    seckill_price double not null,
+    total_stock int not null,
+    available_stock int not null,
+    per_user_limit int not null,
+    starts_at datetime not null,
+    ends_at datetime not null,
+    status varchar(20) not null default 'ACTIVE',
+    created_at datetime not null,
+    updated_at datetime not null,
+    key seckill_activity_time_idx (starts_at, ends_at),
+    key seckill_activity_status_idx (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 秒杀请求/异步落单记录：id 即客户端 requestId（主键幂等），QUEUED → SUCCESS/FAILED。
+create table if not exists seckill_request
+(
+    id varchar(64) not null primary key,
+    activity_id varchar(40) not null,
+    user_id varchar(40) not null,
+    book_id varchar(40) not null,
+    quantity int not null,
+    unit_price double not null,
+    status varchar(20) not null,
+    order_id varchar(40),
+    message varchar(255),
+    channel varchar(40),
+    created_at datetime not null,
+    updated_at datetime not null,
+    key seckill_request_activity_user_idx (activity_id, user_id),
+    key seckill_request_order_idx (order_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 优惠券模板（满减 FIXED / 折扣 PERCENT，折扣券 value 为折后比例 0.85=8.5折）。
+create table if not exists coupon
+(
+    id varchar(40) not null primary key,
+    name varchar(100) not null,
+    description varchar(255),
+    type varchar(20) not null,
+    threshold_amount double not null,
+    discount_value double not null,
+    total_count int not null,
+    issued_count int not null default 0,
+    per_user_limit int not null,
+    valid_from datetime not null,
+    valid_until datetime not null,
+    status varchar(20) not null default 'ACTIVE',
+    created_at datetime not null,
+    updated_at datetime not null,
+    key coupon_status_time_idx (status, valid_from, valid_until)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 用户券包：UNUSED → USED（下单核销，取消订单回退）/ EXPIRED。
+create table if not exists user_coupon
+(
+    id varchar(40) not null primary key,
+    coupon_id varchar(40) not null,
+    user_id varchar(40) not null,
+    status varchar(20) not null,
+    received_at datetime not null,
+    used_at datetime,
+    order_id varchar(40),
+    expires_at datetime not null,
+    key user_coupon_user_status_idx (user_id, status),
+    key user_coupon_coupon_user_idx (coupon_id, user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- AI 大对话：登录用户归属 user:<id>，匿名访客归属 guest:<guestId>；owner_key 隔离会话访问。
+create table if not exists ai_conversation
+(
+    id varchar(40) not null primary key,
+    owner_key varchar(100) not null,
+    title varchar(120) not null,
+    created_at datetime not null,
+    updated_at datetime not null,
+    key ai_conversation_owner_updated_idx (owner_key, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- AI 消息：metadata_json 保存来源书目/FAQ/试读/推荐的结构化信息。
+create table if not exists ai_message
+(
+    id varchar(40) not null primary key,
+    conversation_id varchar(40) not null,
+    role varchar(20) not null,
+    content longtext not null,
+    mode varchar(30),
+    metadata_json longtext,
+    created_at datetime not null,
+    key ai_message_conversation_created_idx (conversation_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

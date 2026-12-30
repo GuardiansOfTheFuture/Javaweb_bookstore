@@ -23,15 +23,33 @@ public record OrderDto(
         LocalDateTime completedAt,
         LocalDateTime cancelledAt,
         // 买家下单备注（选填）；未填与历史订单为 null，前端无备注不占位。
-        String buyerRemark
+        String buyerRemark,
+        // 优惠与来源：discountAmount 为实际优惠金额（历史/未用券为 0）；source 为 NORMAL 或 SECKILL。
+        double discountAmount,
+        String couponId,
+        String couponName,
+        String source,
+        String seckillRequestId
 ) {
+    /** 兼容新增优惠/来源字段前的 17 参构造。 */
+    public OrderDto(String id, LocalDateTime ordertime, double price, boolean state, String stateLabel,
+                    String userId, String username, List<OrderItemDto> items,
+                    String receiverName, String receiverPhone, String shippingAddress,
+                    String status, String statusLabel, LocalDateTime shippedAt,
+                    LocalDateTime completedAt, LocalDateTime cancelledAt, String buyerRemark) {
+        this(id, ordertime, price, state, stateLabel, userId, username, items,
+                receiverName, receiverPhone, shippingAddress, status, statusLabel,
+                shippedAt, completedAt, cancelledAt, buyerRemark, 0.0, null, null, "NORMAL", null);
+    }
+
     /** 兼容旧 12 参构造：按 state 推导 status。 */
     public OrderDto(String id, LocalDateTime ordertime, double price, boolean state, String stateLabel,
                     String userId, String username, List<OrderItemDto> items,
                     String receiverName, String receiverPhone, String shippingAddress) {
         this(id, ordertime, price, state, stateLabel, userId, username, items,
                 receiverName, receiverPhone, shippingAddress,
-                state ? "SHIPPED" : "PENDING", stateLabel, null, null, null, null);
+                state ? "SHIPPED" : "PENDING", stateLabel, null, null, null, null,
+                0.0, null, null, "NORMAL", null);
     }
 
     public record OrderItemDto(

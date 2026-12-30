@@ -14,13 +14,16 @@ spring:
   sql:
     init:
       mode: always
-      data-locations: classpath:db/h2/data.sql
+      data-locations: classpath:db/h2/data.sql,classpath:db/h2/marketing-seed.sql
       encoding: UTF-8
 
 bookstore:
   # demo 账号在本地演示 profile 下拥有后台管理权限；生产 MySQL profile 默认为空
   admin-usernames: ${BOOKSTORE_ADMIN_USERS:demo}
   auth:
+    # H2 本地演示专用固定 JWT 密钥；生产通过 BOOKSTORE_JWT_SECRET 注入，绝不使用此值。
+    jwt-secret: ${BOOKSTORE_JWT_SECRET:folio-bookstore-h2-demo-jwt-secret-change-me}
+    refresh-token-days: ${BOOKSTORE_REFRESH_TOKEN_DAYS:7}
     # H2 仅本地演示/自动化测试：测试套件大量从同一 remoteAddr 注册，默认放宽
     # 注册限流避免误伤既有测试；真跑验证限流时用环境变量收紧（如设为 3）。
     # 生产 MySQL profile 默认仍为严格的 10 次/10 分钟，不受此影响。
@@ -28,6 +31,14 @@ bookstore:
     # 同上放宽登录失败 IP 限流，避免误伤既有测试套件同 IP 多次失败登录；
     # 真跑验证限流时用环境变量收紧（如设为 3）。生产默认仍为 30 次/10 分钟。
     login-ip-failure-limit: ${BOOKSTORE_LOGIN_IP_FAILURE_LIMIT:100000}
+  mq:
+    # H2 演示/自动化测试不依赖 RabbitMQ，秒杀走数据库条件扣减 + 进程内队列（语义与生产一致，均为异步落单）。
+    enabled: ${BOOKSTORE_MQ_ENABLED:false}
+  seckill:
+    # H2 演示/测试没有 Redis，关闭 Redis 抢占，使用数据库原子条件更新验证全链路。
+    redis-enabled: ${BOOKSTORE_SECKILL_REDIS_ENABLED:false}
+  cache:
+    redis-enabled: ${BOOKSTORE_CACHE_REDIS_ENABLED:false}
   kb:
     # H2 仅本地演示/自动化测试：放宽知识库搜索限流避免误伤既有测试套件
     # 同 IP 多次调用 /api/kb/search；真跑验证时用环境变量收紧（如设为 3）。

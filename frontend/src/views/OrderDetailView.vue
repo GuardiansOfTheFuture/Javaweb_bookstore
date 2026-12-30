@@ -154,7 +154,10 @@ watch(() => route.params.id, load)
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
           <h1 class="font-display text-2xl font-semibold mt-2">订单明细</h1>
-          <p class="text-xs text-muted mt-2 break-all">订单号 {{ order.id }}</p>
+          <p class="text-xs text-muted mt-2 break-all">
+            订单号 {{ order.id }}
+            <span v-if="order.source === 'SECKILL'" class="ml-2 text-preview-teal-text">秒杀订单</span>
+          </p>
           <p class="text-xs text-muted mt-1">下单时间 {{ formatDateTime(order.ordertime) }} · 账号 {{ order.username }}</p>
         </div>
         <div class="text-left sm:text-right shrink-0">
@@ -162,6 +165,7 @@ watch(() => route.params.id, load)
             {{ orderStatusLabel(order) }}
           </span>
           <p class="font-display text-3xl font-semibold text-ink mt-3">¥{{ formatPrice(order.price) }}</p>
+          <p v-if="order.discountAmount > 0" class="text-[11px] text-preview-teal-text mt-1">已优惠 ¥{{ formatPrice(order.discountAmount) }}</p>
           <div class="mt-4 flex flex-wrap sm:justify-end gap-2">
             <button
               type="button"
@@ -291,6 +295,10 @@ watch(() => route.params.id, load)
           </div>
           <p class="font-display font-semibold text-ink shrink-0">¥{{ formatPrice(item.subtotal) }}</p>
         </div>
+        <div v-if="order.discountAmount > 0" class="px-5 py-3.5 flex items-center justify-between gap-3 text-sm">
+          <span class="text-muted">优惠券{{ order.couponName ? `「${order.couponName}」` : '' }}</span>
+          <span class="text-preview-teal-text tabular-nums">-¥{{ formatPrice(order.discountAmount) }}</span>
+        </div>
       </div>
 
       <p class="text-xs text-muted leading-relaxed">
@@ -363,9 +371,12 @@ watch(() => route.params.id, load)
       </table>
 
       <div class="print-total">
-        <span>合计总价</span>
+        <span>{{ order.discountAmount > 0 ? '实付合计' : '合计总价' }}</span>
         <strong>¥{{ formatPrice(order.price) }}</strong>
       </div>
+      <p v-if="order.discountAmount > 0" class="print-footnote">
+        已使用优惠券{{ order.couponName ? `「${order.couponName}」` : '' }}，优惠 ¥{{ formatPrice(order.discountAmount) }}
+      </p>
 
       <p class="print-footnote">本清单由系统根据订单数据生成，仅作留底。</p>
     </section>

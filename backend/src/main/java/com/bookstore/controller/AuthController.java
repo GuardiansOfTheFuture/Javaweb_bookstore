@@ -6,6 +6,7 @@ import com.bookstore.config.AuthContext;
 import com.bookstore.config.RequireAuth;
 import com.bookstore.domain.UserEntity;
 import com.bookstore.dto.AuthRequests.LoginRequest;
+import com.bookstore.dto.AuthRequests.RefreshRequest;
 import com.bookstore.dto.AuthRequests.RegisterRequest;
 import com.bookstore.dto.UserDto;
 import com.bookstore.repository.UserRepository;
@@ -84,6 +85,12 @@ public class AuthController {
             }
             throw e;
         }
+    }
+
+    /** 用一次性刷新令牌轮换新 JWT + 新刷新令牌；访问令牌过期后前端静默续期，无需重新输入密码。 */
+    @PostMapping("/refresh")
+    public ApiResponse<AuthService.AuthResult> refresh(@Valid @RequestBody RefreshRequest request) {
+        return ApiResponse.ok("登录已续期", authService.refresh(request.refreshToken()));
     }
 
     @RequireAuth

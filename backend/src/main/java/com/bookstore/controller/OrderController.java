@@ -47,7 +47,8 @@ public class OrderController {
         ShippingSnapshot snapshot = addressService.snapshotForOrder(session.userId(),
                 request == null ? null : request.addressId());
         return ApiResponse.ok("下单成功",
-                orderService.createOrder(session.userId(), token, snapshot, normalizedKey, buyerRemark));
+                orderService.createOrder(session.userId(), token, snapshot, normalizedKey, buyerRemark,
+                        request == null ? null : request.couponId()));
     }
 
     /**

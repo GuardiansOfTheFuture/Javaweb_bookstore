@@ -26,5 +26,5 @@ public final class CartRequests {
      * buyerRemark 为买家备注（选填，最多 200 字，归一化见 OrderService.normalizeBuyerRemark）。
      */
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
-    public record CreateOrderRequest(String cartToken, String addressId, String buyerRemark) {}
+    public record CreateOrderRequest(String cartToken, String addressId, String buyerRemark, String couponId) {}
 }

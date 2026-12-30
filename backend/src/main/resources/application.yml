@@ -39,6 +39,33 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
+  data:
+    redis:
+      # 本项目只用 RedisTemplate/原子脚本，不使用 Spring Data Redis Repository 扫描（避免与 JPA 仓库混淆）。
+      repositories:
+        enabled: false
+      host: ${BOOKSTORE_REDIS_HOST:127.0.0.1}
+      port: ${BOOKSTORE_REDIS_PORT:6379}
+      password: ${BOOKSTORE_REDIS_PASSWORD:}
+      database: ${BOOKSTORE_REDIS_DATABASE:0}
+      # Redis 是加速/预扣层，连接超时必须短：Redis 不可用时快速退化，不能让登录/秒杀接口长时间挂起。
+      timeout: ${BOOKSTORE_REDIS_TIMEOUT:800ms}
+      connect-timeout: ${BOOKSTORE_REDIS_CONNECT_TIMEOUT:800ms}
+  rabbitmq:
+    host: ${BOOKSTORE_RABBIT_HOST:127.0.0.1}
+    port: ${BOOKSTORE_RABBIT_PORT:5672}
+    username: ${BOOKSTORE_RABBIT_USER:bookstore}
+    password: ${BOOKSTORE_RABBIT_PASSWORD:bookstore}
+    virtual-host: ${BOOKSTORE_RABBIT_VHOST:/}
+    connection-timeout: ${BOOKSTORE_RABBIT_CONNECT_TIMEOUT:1000ms}
+    listener:
+      simple:
+        # 直接引用 bookstore.mq.enabled：无论通过环境变量、profile 还是命令行覆盖，监听容器都随之开关，
+        # 未启用时不会连接/重连 Broker，H2 演示零外部依赖。
+        auto-startup: ${bookstore.mq.enabled:false}
+        default-requeue-rejected: false
+        acknowledge-mode: auto
+        prefetch: 10
 
 server:
   port: ${SERVER_PORT:8080}
@@ -89,6 +116,10 @@ bookstore:
     cache-seconds: ${BOOKSTORE_HEALTH_CACHE_SECONDS:2}
   auth:
     token-ttl-hours: ${BOOKSTORE_AUTH_TTL_HOURS:12}
+    # JWT HS256 密钥：生产必须显式配置（留空时启动生成进程级随机密钥，重启后需重新登录）
+    jwt-secret: ${BOOKSTORE_JWT_SECRET:}
+    # 刷新令牌有效期（天，1–90 钳制）；Redis 只存 SHA-256 摘要，按会话可整体撤销
+    refresh-token-days: ${BOOKSTORE_REFRESH_TOKEN_DAYS:7}
     # 每用户并发会话上限：发新会话后超限淘汰最旧的（刚登录的不会被淘汰），
     # 防多次登录/多设备无限累积有效令牌；≤0 钳制为 1，没有关闭档
     max-sessions-per-user: ${BOOKSTORE_AUTH_MAX_SESSIONS_PER_USER:10}
@@ -141,3 +172,15 @@ bookstore:
     # 不进入检索。≤0 钳制为 1，想放宽调大、没有关闭档
     rate-limit-per-minute: ${BOOKSTORE_KB_RATE_LIMIT_PER_MINUTE:60}
     rate-limit-global-per-minute: ${BOOKSTORE_KB_RATE_LIMIT_GLOBAL_PER_MINUTE:300}
+  # 秒杀/优惠券/MQ 开关：开启后如果启动时 Redis 或 RabbitMQ 不可用，会退化为数据库预扣/本地队列并明确返回实际模式
+  mq:
+    enabled: ${BOOKSTORE_MQ_ENABLED:false}
+    exchange: ${BOOKSTORE_SECONDS_KILL_EXCHANGE:bookstore.seckill.exchange}
+    queue: ${BOOKSTORE_SECONDS_KILL_QUEUE:bookstore.seckill.orders}
+    routing-key: ${BOOKSTORE_SECONDS_KILL_ROUTING_KEY:seckill.order}
+  seckill:
+    redis-enabled: ${BOOKSTORE_SECKILL_REDIS_ENABLED:true}
+    consumer-delay-ms: ${BOOKSTORE_SECKILL_CONSUMER_DELAY_MS:120}
+  cache:
+    # 营销列表缓存（活动/优惠券模板）默认 TTL：30 秒；Redis 不可用时使用 Caffeine 进程内兜底
+    marketing-ttl-seconds: ${BOOKSTORE_MARKETING_CACHE_TTL_SECONDS:30}

@@ -211,10 +211,12 @@ async function handleLogout() {
         </form>
 
         <nav class="hidden lg:flex items-center gap-0.5 text-sm ml-auto shrink-0">
-          <RouterLink to="/" class="px-2.5 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/' ? 'text-brand-text font-medium' : 'text-ink'">书目</RouterLink>
-          <RouterLink to="/orders" class="px-2.5 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path.startsWith('/orders') ? 'text-brand-text font-medium' : 'text-ink'">我的订单</RouterLink>
-          <RouterLink v-if="auth.isAuthenticated" to="/favorites" class="px-2.5 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/favorites' ? 'text-brand-text font-medium' : 'text-ink'">我的收藏</RouterLink>
-          <RouterLink v-if="auth.isAdmin" to="/admin" class="px-2.5 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path.startsWith('/admin') ? 'text-brand-text font-medium' : 'text-ink'">运营台</RouterLink>
+          <RouterLink to="/" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/' ? 'text-brand-text font-medium' : 'text-ink'">书目</RouterLink>
+          <RouterLink to="/seckill" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/seckill' ? 'text-brand-text font-medium' : 'text-ink'">秒杀</RouterLink>
+          <RouterLink to="/coupons" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/coupons' ? 'text-brand-text font-medium' : 'text-ink'">领券</RouterLink>
+          <RouterLink to="/ai" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/ai' ? 'text-brand-text font-medium' : 'text-ink'">AI 问书</RouterLink>
+          <RouterLink to="/orders" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path.startsWith('/orders') ? 'text-brand-text font-medium' : 'text-ink'">我的订单</RouterLink>
+          <RouterLink v-if="auth.isAdmin" to="/admin" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path.startsWith('/admin') ? 'text-brand-text font-medium' : 'text-ink'">运营台</RouterLink>
         </nav>
 
         <div class="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0 shrink-0">
@@ -336,6 +338,9 @@ async function handleLogout() {
         </div>
         <div class="flex flex-wrap gap-2 text-sm">
           <RouterLink to="/" @click="mobileOpen = false" class="pill">书目</RouterLink>
+          <RouterLink to="/seckill" @click="mobileOpen = false" class="pill">限时秒杀</RouterLink>
+          <RouterLink to="/coupons" @click="mobileOpen = false" class="pill">领券中心</RouterLink>
+          <RouterLink to="/ai" @click="mobileOpen = false" class="pill">AI 问书</RouterLink>
           <RouterLink to="/orders" @click="mobileOpen = false" class="pill">我的订单</RouterLink>
           <RouterLink v-if="auth.isAuthenticated" to="/favorites" @click="mobileOpen = false" class="pill">我的收藏</RouterLink>
           <RouterLink v-if="auth.isAuthenticated" to="/notifications" @click="mobileOpen = false" class="pill">

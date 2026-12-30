@@ -13,6 +13,20 @@ public final class AiRequests {
             String message
     ) {}
 
+    /**
+     * 流式问答请求：conversationId 为空时新建会话；guestId 仅匿名访客使用（登录用户以 JWT 归属为准）。
+     * message 上限 500 字与同步接口保持一致。
+     */
+    public record StreamChatRequest(
+            @NotBlank(message = "请输入想问的问题")
+            @Size(max = 500, message = "问题太长了，请控制在 500 字以内")
+            String message,
+            @Size(max = 40, message = "会话标识过长")
+            String conversationId,
+            @Size(max = 64, message = "访客标识过长")
+            String guestId
+    ) {}
+
     public record ChatResponse(
             String answer,
             String mode, // "rag" (model called) | "retrieval-fallback" (no key / model unavailable)

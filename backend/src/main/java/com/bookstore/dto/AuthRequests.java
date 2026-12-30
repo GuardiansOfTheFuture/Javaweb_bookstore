@@ -37,4 +37,11 @@ public final class AuthRequests {
             @Size(max = 255)
             String address
     ) {}
+
+    /** 刷新访问令牌：只接收刷新令牌本体，不接收 userId 等身份字段。 */
+    public record RefreshRequest(
+            @NotBlank(message = "缺少刷新令牌，请重新登录")
+            @Size(max = 512, message = "刷新令牌格式不正确")
+            String refreshToken
+    ) {}
 }

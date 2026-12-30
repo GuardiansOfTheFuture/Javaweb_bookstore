@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api, ApiError, AUTH_TOKEN_KEY } from '@/api/client'
-import type { RegisterPayload, User } from '@/api/types'
+import { api, ApiError, AUTH_TOKEN_KEY, REFRESH_TOKEN_KEY, TOKEN_REFRESHED_EVENT, UNAUTHORIZED_EVENT } from '@/api/client'
+import type { AuthResult, RegisterPayload, User } from '@/api/types'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(localStorage.getItem(AUTH_TOKEN_KEY))
@@ -16,10 +16,11 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin = computed(() => !!user.value?.admin)
   const restoring = computed(() => !sessionReady.value)
 
-  function setSession(newToken: string, newUser: User) {
+  function setSession(newToken: string, newUser: User, newRefreshToken?: string | null) {
     token.value = newToken
     user.value = newUser
     localStorage.setItem(AUTH_TOKEN_KEY, newToken)
+    if (newRefreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, newRefreshToken)
     sessionReady.value = true
   }
 
@@ -31,6 +32,7 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = null
     user.value = null
     localStorage.removeItem(AUTH_TOKEN_KEY)
+    localStorage.removeItem(REFRESH_TOKEN_KEY)
     sessionReady.value = true
   }
 
@@ -38,7 +40,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true
     try {
       const result = await api.login(username, password)
-      setSession(result.token, result.user)
+      setSession(result.token, result.user, result.refreshToken)
       return result.user
     } finally {
       loading.value = false
@@ -49,7 +51,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true
     try {
       const result = await api.register(payload)
-      setSession(result.token, result.user)
+      setSession(result.token, result.user, result.refreshToken)
       return result.user
     } finally {
       loading.value = false
@@ -111,7 +113,16 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  window.addEventListener('bookstore:unauthorized', () => clearSession())
+  // 客户端收到 401 后静默刷新成功：同步 Pinia 与 localStorage，页面无感续期。
+  window.addEventListener(TOKEN_REFRESHED_EVENT, (event) => {
+    const result = (event as CustomEvent<AuthResult>).detail
+    if (!result?.token) return
+    token.value = result.token
+    if (result.user) user.value = result.user
+    if (result.refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, result.refreshToken)
+    sessionReady.value = true
+  })
+  window.addEventListener(UNAUTHORIZED_EVENT, () => clearSession())
 
   return { token, user, loading, sessionReady, restoring, isAuthenticated, isAdmin, login, register, ensureSession, fetchMe, logout, setUser, clearSession }
 })

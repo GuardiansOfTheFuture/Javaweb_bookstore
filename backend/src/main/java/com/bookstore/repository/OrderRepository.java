@@ -17,6 +17,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
     List<OrderEntity> findByStatusOrderByOrdertimeDesc(String status);
     List<OrderEntity> findByStatusInOrderByOrdertimeDesc(List<String> statuses);
     Optional<OrderEntity> findByUser_IdAndIdempotencyKey(String userId, String idempotencyKey);
+    Optional<OrderEntity> findBySeckillRequestId(String seckillRequestId);
 
     /**
      * 「我的订单」服务端分页 + 状态筛选 + 关键词搜索（JPQL，H2 与 MySQL 8 通用）：

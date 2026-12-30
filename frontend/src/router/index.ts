@@ -14,7 +14,11 @@ const routes = [
   { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { title: '消息通知 · 纸间', requiresAuth: true } },
   { path: '/orders', name: 'orders', component: () => import('@/views/OrdersView.vue'), meta: { title: '我的订单 · 纸间' } },
   { path: '/orders/:id', name: 'order-detail', component: () => import('@/views/OrderDetailView.vue'), meta: { title: '订单明细 · 纸间' } },
+  { path: '/seckill', name: 'seckill', component: () => import('@/views/SeckillView.vue'), meta: { title: '限时秒杀 · 纸间' } },
+  { path: '/coupons', name: 'coupons', component: () => import('@/views/CouponsView.vue'), meta: { title: '领券中心 · 纸间' } },
+  { path: '/ai', name: 'ai-chat', component: () => import('@/views/AiChatView.vue'), meta: { title: 'AI 问书 · 纸间' } },
   { path: '/admin', name: 'admin', component: () => import('@/views/AdminView.vue'), meta: { title: '运营台 · 纸间', requiresAdmin: true } },
+  { path: '/admin/marketing', name: 'admin-marketing', component: () => import('@/views/AdminMarketingView.vue'), meta: { title: '营销中心 · 纸间', requiresAdmin: true } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '页面未找到 · 纸间' } },
 ]
 

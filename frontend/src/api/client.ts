@@ -1,6 +1,12 @@
 import type {
   Address,
   AddressPayload,
+  AiConversationDetail,
+  AiConversationSummary,
+  AiStreamDone,
+  AiStreamHandlers,
+  AiStreamMeta,
+  AiStreamRequestPayload,
   AdminPreviewChapter,
   AiChatResult,
   AdminAuditLog,
@@ -24,6 +30,8 @@ import type {
   Cart,
   Category,
   CategoryMergeResult,
+  CouponCreatePayload,
+  CouponView,
   ChangePasswordPayload,
   CoverCheckResult,
   Faq,
@@ -41,15 +49,23 @@ import type {
   RegisterPayload,
   ReviewPayload,
   ReviewsParams,
+  SeckillActivityView,
+  SeckillCreatePayload,
+  SeckillList,
+  SeckillPurchaseView,
   StockAlert,
   StockAlertStatus,
   StockAlertSubscription,
   User,
+  UserCouponView,
   ZeroResultKeyword,
 } from './types'
 
 export const AUTH_TOKEN_KEY = 'bookstore_auth_token'
 export const CART_TOKEN_KEY = 'bookstore_cart_token'
+export const REFRESH_TOKEN_KEY = 'bookstore_refresh_token'
+export const UNAUTHORIZED_EVENT = 'bookstore:unauthorized'
+export const TOKEN_REFRESHED_EVENT = 'bookstore:token-refreshed'
 
 export class ApiError extends Error {
   status: number
@@ -72,17 +88,76 @@ function shouldDispatchUnauthorized(path: string, sentToken: string | null): boo
   return localStorage.getItem(AUTH_TOKEN_KEY) === sentToken
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+function isAuthEntryPath(path: string): boolean {
+  const cleanPath = path.split('?')[0]
+  return cleanPath === '/auth/login' || cleanPath === '/auth/register' || cleanPath === '/auth/refresh'
+}
+
+let refreshInFlight: Promise<string | null> | null = null
+
+/**
+ * JWT 静默续期（刷新令牌一次性轮换）：同一时刻多个 401 只发一次刷新请求。
+ * 若等待期间其它请求已把 token 换新（current !== sentToken），直接复用新 token，避免连续轮换。
+ */
+export async function refreshAccessToken(sentToken?: string | null): Promise<string | null> {
+  const current = localStorage.getItem(AUTH_TOKEN_KEY)
+  if (sentToken && current && current !== sentToken) return current
+  if (refreshInFlight) return refreshInFlight
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
+  if (!refreshToken) return null
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      })
+      let envelope: { code: number; message: string; data: AuthResult } | null = null
+      try {
+        envelope = await res.json()
+      } catch {
+        return null
+      }
+      if (!res.ok || !envelope || envelope.code !== 0 || !envelope.data?.token) return null
+      localStorage.setItem(AUTH_TOKEN_KEY, envelope.data.token)
+      if (envelope.data.refreshToken) {
+        localStorage.setItem(REFRESH_TOKEN_KEY, envelope.data.refreshToken)
+      }
+      window.dispatchEvent(new CustomEvent(TOKEN_REFRESHED_EVENT, { detail: envelope.data }))
+      return envelope.data.token
+    } catch {
+      return null
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+/** 带 Bearer/Cart token 的 fetch 封装：401 时先尝试刷新 JWT 并只重放一次请求。 */
+async function fetchWithAuthRetry(path: string, init: RequestInit = {}): Promise<{ res: Response; auth: string | null }> {
   const headers = new Headers(init.headers)
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const auth = localStorage.getItem(AUTH_TOKEN_KEY)
+  let auth = localStorage.getItem(AUTH_TOKEN_KEY)
   if (auth) headers.set('Authorization', `Bearer ${auth}`)
   const cart = localStorage.getItem(CART_TOKEN_KEY)
   if (cart) headers.set('X-Cart-Token', cart)
+  let res = await fetch(`/api${path}`, { ...init, headers })
+  if (res.status === 401 && auth && !isAuthEntryPath(path)) {
+    const refreshed = await refreshAccessToken(auth)
+    if (refreshed) {
+      auth = refreshed
+      headers.set('Authorization', `Bearer ${auth}`)
+      res = await fetch(`/api${path}`, { ...init, headers })
+    }
+  }
+  return { res, auth }
+}
 
-  const res = await fetch(`/api${path}`, { ...init, headers })
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { res, auth } = await fetchWithAuthRetry(path, init)
   let envelope: { code: number; message: string; data: T } | null = null
   try {
     envelope = await res.json()
@@ -91,7 +166,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!res.ok || !envelope || envelope.code !== 0) {
     if (res.status === 401 && shouldDispatchUnauthorized(path, auth)) {
-      window.dispatchEvent(new CustomEvent('bookstore:unauthorized'))
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
     }
     throw new ApiError(envelope?.message || '请求失败，请稍后重试。', res.status)
   }
@@ -116,13 +191,10 @@ export interface CsvDownload {
 
 /** 二进制 CSV 下载：不复用只认 JSON 信封的 request()，但仍带 Bearer token；失败解析后端 JSON message 人话抛出。 */
 async function downloadCsv(path: string): Promise<CsvDownload> {
-  const headers = new Headers()
-  const auth = localStorage.getItem(AUTH_TOKEN_KEY)
-  if (auth) headers.set('Authorization', `Bearer ${auth}`)
-  const res = await fetch(`/api${path}`, { headers })
+  const { res, auth } = await fetchWithAuthRetry(path)
   if (!res.ok) {
     if (res.status === 401 && shouldDispatchUnauthorized(path, auth)) {
-      window.dispatchEvent(new CustomEvent('bookstore:unauthorized'))
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
     }
     let message = '导出失败，请稍后重试。'
     try {
@@ -290,10 +362,15 @@ export const api = {
    * 下单可选 addressId：不传时后端用默认地址 / 回退注册地址，旧流程不断。
    * 传 idempotencyKey 时带 Idempotency-Key 请求头：同用户同键重放返回首单，失败不占键可原键重试。
    */
-  createOrder: (cartToken?: string, addressId?: string | null, idempotencyKey?: string, buyerRemark?: string) =>
+  createOrder: (cartToken?: string, addressId?: string | null, idempotencyKey?: string, buyerRemark?: string, couponId?: string | null) =>
     request<Order>('/orders', {
       method: 'POST',
-      ...jsonBody({ cartToken, addressId: addressId || undefined, buyerRemark: buyerRemark?.trim() || undefined }),
+      ...jsonBody({
+        cartToken,
+        addressId: addressId || undefined,
+        buyerRemark: buyerRemark?.trim() || undefined,
+        couponId: couponId || undefined,
+      }),
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
   /** 我的订单：服务端分页 + status 筛选 + q 关键词（订单号/书名）；空参数不拼，返回 PageResponse<Order>。 */
@@ -348,6 +425,32 @@ export const api = {
     request<KbSearchResult>(`/kb/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   aiChat: (message: string) =>
     request<AiChatResult>('/ai/chat', { method: 'POST', ...jsonBody({ message }) }),
+
+  /** AI 大对话页：会话列表/详情/删除；登录用户自动以 JWT 归属，匿名访客传 guestId。 */
+  aiConversations: (guestId?: string | null) =>
+    request<AiConversationSummary[]>(`/ai/conversations${guestId ? `?guestId=${encodeURIComponent(guestId)}` : ''}`),
+  aiConversation: (id: string, guestId?: string | null) =>
+    request<AiConversationDetail>(`/ai/conversations/${encodeURIComponent(id)}${guestId ? `?guestId=${encodeURIComponent(guestId)}` : ''}`),
+  deleteAiConversation: (id: string, guestId?: string | null) =>
+    request<void>(`/ai/conversations/${encodeURIComponent(id)}${guestId ? `?guestId=${encodeURIComponent(guestId)}` : ''}`, { method: 'DELETE' }),
+
+  /** 秒杀活动列表（实时库存）与抢购/轮询。 */
+  seckillActivities: () => request<SeckillList>('/seckill/activities'),
+  seckillPurchase: (activityId: string, requestId: string, quantity = 1) =>
+    request<SeckillPurchaseView>(`/seckill/activities/${encodeURIComponent(activityId)}/purchase`, {
+      method: 'POST',
+      ...jsonBody({ requestId, quantity }),
+    }),
+  seckillStatus: (requestId: string) =>
+    request<SeckillPurchaseView>(`/seckill/requests/${encodeURIComponent(requestId)}`),
+
+  /** 优惠券：公共可领列表（Redis 缓存）、我的券包、下单可用券与领券。 */
+  couponsAvailable: () => request<CouponView[]>('/coupons/available'),
+  myCoupons: (status?: string) =>
+    request<UserCouponView[]>(`/coupons/mine${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  usableCoupons: () => request<UserCouponView[]>('/coupons/usable'),
+  claimCoupon: (couponId: string) =>
+    request<UserCouponView>(`/coupons/${encodeURIComponent(couponId)}/claim`, { method: 'POST' }),
 
   /** 后台数据概览：真实聚合，订单数含已取消、营收/热销只算未取消，今天按 Asia/Shanghai。 */
   getAdminOverview: () => request<AdminOverview>('/admin/overview'),
@@ -541,6 +644,106 @@ export const api = {
     const query = sp.toString()
     return request<PageResponse<AdminAuditLog>>(`/admin/audit-logs${query ? `?${query}` : ''}`)
   },
+  adminSeckillActivities: () => request<SeckillActivityView[]>('/admin/seckill/activities'),
+  createSeckillActivity: (payload: SeckillCreatePayload) =>
+    request<SeckillActivityView>('/admin/seckill/activities', { method: 'POST', ...jsonBody(payload) }),
+  closeSeckillActivity: (id: string) =>
+    request<SeckillActivityView>(`/admin/seckill/activities/${encodeURIComponent(id)}/close`, { method: 'POST' }),
+  adminCoupons: () => request<CouponView[]>('/admin/coupons'),
+  createCoupon: (payload: CouponCreatePayload) =>
+    request<CouponView>('/admin/coupons', { method: 'POST', ...jsonBody(payload) }),
+}
+
+/**
+ * POST + SSE 流式问答：浏览器 EventSource 不支持 POST，因此用 fetch + ReadableStream 解析
+ * `event:` / `data:` 帧；支持 AbortSignal 停止生成。HTTP 错误/SSE error 事件都会抛出 ApiError。
+ */
+export async function streamAiChat(
+  payload: AiStreamRequestPayload,
+  handlers: AiStreamHandlers,
+  signal?: AbortSignal,
+): Promise<AiStreamDone | null> {
+  const { res, auth } = await fetchWithAuthRetry('/ai/chat/stream', {
+    method: 'POST',
+    headers: { Accept: 'text/event-stream' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!res.ok) {
+    if (res.status === 401 && shouldDispatchUnauthorized('/ai/chat/stream', auth)) {
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+    }
+    let message = 'AI 助手暂时没能连接上，请稍后再试一次。'
+    try {
+      const body = (await res.json()) as { message?: string } | null
+      if (body?.message) message = body.message
+    } catch {
+      // 非 JSON 错误体保留默认人话提示
+    }
+    throw new ApiError(message, res.status)
+  }
+  if (!res.body) throw new ApiError('浏览器不支持流式响应，请升级浏览器后重试。', 500)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+  let donePayload: AiStreamDone | null = null
+  let finished = false
+
+  const dispatchEvent = (block: string) => {
+    let eventName = 'message'
+    const dataLines: string[] = []
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('event:')) eventName = line.slice(6).trim()
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+    }
+    if (!dataLines.length) return
+    let data: unknown
+    try {
+      data = JSON.parse(dataLines.join('\n'))
+    } catch {
+      return
+    }
+    if (eventName === 'meta') handlers.onMeta?.(data as AiStreamMeta)
+    else if (eventName === 'delta') {
+      const text = (data as { text?: string })?.text
+      if (text) handlers.onDelta?.(text)
+    } else if (eventName === 'done') {
+      donePayload = data as AiStreamDone
+      handlers.onDone?.(donePayload)
+      finished = true
+    } else if (eventName === 'error') {
+      const message = (data as { message?: string })?.message || '助手暂时没能回复，请稍后再试一次。'
+      throw new ApiError(message, 502)
+    }
+  }
+
+  let failed = false
+  try {
+    while (!finished) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let sepIndex = buffer.search(/\r?\n\r?\n/)
+      while (sepIndex >= 0) {
+        const match = /\r?\n\r?\n/.exec(buffer.slice(sepIndex))
+        const sepLength = match ? match[0].length : 2
+        const block = buffer.slice(0, sepIndex)
+        buffer = buffer.slice(sepIndex + sepLength)
+        if (block.trim()) dispatchEvent(block)
+        if (finished) break
+        sepIndex = buffer.search(/\r?\n\r?\n/)
+      }
+    }
+    // 某些代理在结束时不再补空行：把尾部残留帧也解析一次。
+    if (!finished && buffer.trim()) dispatchEvent(buffer)
+  } catch (e) {
+    failed = true
+    throw e
+  } finally {
+    if (finished || failed) await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+  return donePayload
 }
 
 export function coverUrl(image: string | null | undefined): string {
@@ -599,6 +802,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PREVIEW_CREATE: '新增试读章节',
   PREVIEW_UPDATE: '修改试读章节',
   PREVIEW_DELETE: '删除试读章节',
+  SECKILL_CREATE: '创建秒杀活动',
+  SECKILL_CLOSE: '关停秒杀活动',
+  COUPON_CREATE: '发放优惠券',
 }
 export const AUDIT_ACTION_OPTIONS = Object.entries(AUDIT_ACTION_LABELS).map(([value, label]) => ({ value, label }))
 
@@ -613,6 +819,8 @@ const AUDIT_TARGET_LABELS: Record<string, string> = {
   ORDER: '订单',
   FAQ: '常见问题',
   BOOK_PREVIEW: '试读章节',
+  SECKILL: '秒杀活动',
+  COUPON: '优惠券',
 }
 
 /** 对象列显示「中文类型 · 截断 id」，未知类型原样显示，不白屏。 */

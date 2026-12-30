@@ -61,7 +61,7 @@ watch(
       </RouterView>
     </main>
     <AppFooter />
-    <ChatWidget />
+    <ChatWidget v-if="route.path !== '/ai'" />
 
     <Transition name="fade">
       <div

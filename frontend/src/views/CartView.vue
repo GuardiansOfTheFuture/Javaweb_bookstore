@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, coverUrl, formatPrice } from '@/api/client'
-import type { Address } from '@/api/types'
+import type { Address, UserCouponView } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -35,6 +35,12 @@ const addresses = ref<Address[]>([])
 const selectedAddressId = ref<string | null>(null)
 const addressesLoading = ref(false)
 const addressError = ref('')
+const usableCoupons = ref<UserCouponView[]>([])
+const selectedCouponId = ref('')
+const couponsLoading = ref(false)
+const couponError = ref('')
+/** 用户手动改过券选择后，不再自动改选最优券；下次进入结算/下单成功后重置。 */
+let couponTouched = false
 
 function addressText(a: Address): string {
   return [a.province, a.city, a.district, a.detail].filter(Boolean).join(' ')
@@ -66,9 +72,97 @@ async function loadAddresses() {
 onMounted(() => {
   void cart.refresh()
   void loadAddresses()
+  void loadCoupons()
 })
 
-watch(() => auth.isAuthenticated, () => { void loadAddresses() })
+watch(() => auth.isAuthenticated, () => {
+  void loadAddresses()
+  couponTouched = false
+  selectedCouponId.value = ''
+  void loadCoupons()
+})
+
+function couponEligible(c: UserCouponView, total: number): boolean {
+  return c.usable && total >= c.thresholdAmount
+}
+
+function couponDiscountAmountFor(c: UserCouponView, total: number): number {
+  if (!couponEligible(c, total)) return 0
+  const raw = c.type === 'PERCENT'
+    ? total - Math.round((total * c.value + Number.EPSILON) * 100) / 100
+    : Math.min(c.value, total)
+  return Math.max(0, Math.min(total, Math.round((raw + Number.EPSILON) * 100) / 100))
+}
+
+const cartTotal = computed(() => cart.cart?.totalPrice ?? 0)
+const selectedCoupon = computed(() =>
+  usableCoupons.value.find(c => c.id === selectedCouponId.value && couponEligible(c, cartTotal.value)) || null)
+const couponDiscountAmount = computed(() =>
+  selectedCoupon.value ? couponDiscountAmountFor(selectedCoupon.value, cartTotal.value) : 0)
+const payableTotal = computed(() => Math.max(0, Math.round((cartTotal.value - couponDiscountAmount.value + Number.EPSILON) * 100) / 100))
+
+function couponOptionLabel(c: UserCouponView, total: number): string {
+  const face = c.type === 'PERCENT'
+    ? `${Math.round(c.value * 1000) / 100} 折`
+    : `减 ¥${formatPrice(c.value)}`
+  const threshold = c.thresholdAmount > 0 ? `满 ¥${formatPrice(c.thresholdAmount)}` : '无门槛'
+  return couponEligible(c, total) ? `${threshold} ${face}` : `${threshold} ${face}（本单未达门槛）`
+}
+
+async function loadCoupons() {
+  if (!auth.isAuthenticated) {
+    usableCoupons.value = []
+    selectedCouponId.value = ''
+    return
+  }
+  couponsLoading.value = true
+  couponError.value = ''
+  try {
+    usableCoupons.value = await api.usableCoupons()
+    if (selectedCouponId.value && !usableCoupons.value.some(c =>
+      c.id === selectedCouponId.value && couponEligible(c, cartTotal.value))) {
+      selectedCouponId.value = ''
+    }
+    if (!couponTouched && !selectedCouponId.value) {
+      selectBestCoupon(cartTotal.value)
+    }
+  } catch (e) {
+    usableCoupons.value = []
+    selectedCouponId.value = ''
+    couponError.value = e instanceof Error ? e.message : '优惠券加载失败'
+  } finally {
+    couponsLoading.value = false
+  }
+}
+
+function onCouponChange() {
+  couponTouched = true
+}
+
+function selectBestCoupon(total: number) {
+  let bestId = ''
+  let bestDiscount = 0
+  for (const c of usableCoupons.value) {
+    const discount = couponDiscountAmountFor(c, total)
+    if (discount > bestDiscount) {
+      bestDiscount = discount
+      bestId = c.id
+    }
+  }
+  selectedCouponId.value = bestId
+}
+
+// 数量变化会改变门槛与最优券：用户没手动改过时自动重选最优券；手动改过时只清理已不可用的选择。
+watch(cartTotal, (total) => {
+  if (couponTouched) {
+    if (selectedCouponId.value && !usableCoupons.value.some(c =>
+      c.id === selectedCouponId.value && couponEligible(c, total))) {
+      selectedCouponId.value = ''
+    }
+    return
+  }
+  selectBestCoupon(total)
+})
 
 async function checkout() {
   if (submitting.value) return
@@ -79,9 +173,17 @@ async function checkout() {
   }
   submitting.value = true
   try {
-    const order = await api.createOrder(cart.cart?.cartToken, selectedAddressId.value, idempotencyKey.value, buyerRemark.value)
+    const order = await api.createOrder(
+      cart.cart?.cartToken,
+      selectedAddressId.value,
+      idempotencyKey.value,
+      buyerRemark.value,
+      selectedCoupon.value?.id,
+    )
     idempotencyKey.value = newIdempotencyKey()
     buyerRemark.value = ''
+    selectedCouponId.value = ''
+    couponTouched = false
     await cart.refresh()
     toast.show('下单成功')
     router.push(`/orders/${order.id}`)
@@ -186,6 +288,38 @@ async function checkout() {
           <p v-if="addressError" class="text-[11px] text-accent-muted mt-2">{{ addressError }}</p>
         </div>
 
+        <!-- 优惠券：登录后加载本人可用券，默认自动选优惠最大的一张，可手动改为不使用 -->
+        <div v-if="auth.isAuthenticated" class="mt-5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="checkout-coupon" class="text-xs font-medium">优惠券</label>
+            <RouterLink to="/coupons" class="text-[11px] text-accent-muted hover:underline shrink-0">去领券中心 →</RouterLink>
+          </div>
+          <p v-if="couponsLoading" class="text-[11px] text-muted mt-2">加载可用优惠券中…</p>
+          <template v-else-if="usableCoupons.length">
+            <select
+              id="checkout-coupon"
+              v-model="selectedCouponId"
+              class="input-field mt-2 !py-2.5 text-sm"
+              @change="onCouponChange"
+            >
+              <option value="">不使用优惠券</option>
+              <option
+                v-for="c in usableCoupons"
+                :key="c.id"
+                :value="c.id"
+                :disabled="!couponEligible(c, cartTotal)"
+              >{{ couponOptionLabel(c, cartTotal) }}</option>
+            </select>
+            <p v-if="selectedCoupon && couponDiscountAmount > 0" class="text-[11px] text-preview-teal-text mt-2">
+              已选「{{ selectedCoupon.name }}」，本单可优惠 ¥{{ formatPrice(couponDiscountAmount) }}。
+            </p>
+          </template>
+          <p v-else class="text-[11px] text-muted mt-2 leading-relaxed">
+            暂无可用优惠券，<RouterLink to="/coupons" class="text-accent-muted hover:underline">去领券中心看看</RouterLink>。
+          </p>
+          <p v-if="couponError" class="text-[11px] text-accent-muted mt-2">{{ couponError }}</p>
+        </div>
+
         <!-- 买家备注：选填、最多 200 字，随订单给商家看；不承诺商家一定照办 -->
         <div class="mt-5">
           <label for="buyer-remark" class="text-xs font-medium">订单备注（选填）</label>
@@ -207,9 +341,13 @@ async function checkout() {
           <div class="flex justify-between text-muted">
             <span>运费</span><span>以提交订单时显示为准</span>
           </div>
+          <div v-if="couponDiscountAmount > 0" class="flex justify-between text-preview-teal-text">
+            <span>优惠券{{ selectedCoupon ? `「${selectedCoupon.name}」` : '' }}</span>
+            <span class="tabular-nums">-¥{{ formatPrice(couponDiscountAmount) }}</span>
+          </div>
           <div class="border-t border-line pt-4 flex justify-between items-baseline">
-            <span class="font-medium">图书合计</span>
-            <span class="font-display text-3xl font-semibold text-ink">¥{{ formatPrice(cart.cart.totalPrice) }}</span>
+            <span class="font-medium">应付合计</span>
+            <span class="font-display text-3xl font-semibold text-ink">¥{{ formatPrice(payableTotal) }}</span>
           </div>
         </div>
         <button @click="checkout" :disabled="submitting" class="btn-primary w-full mt-7">

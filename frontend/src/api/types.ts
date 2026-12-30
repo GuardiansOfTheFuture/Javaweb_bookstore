@@ -112,6 +112,9 @@ export interface User {
 
 export interface AuthResult {
   token: string
+  refreshToken?: string | null
+  expiresIn?: number
+  tokenType?: string
   user: User
 }
 
@@ -168,6 +171,13 @@ export interface Order {
   cancelledAt: string | null
   /** 买家下单备注（选填，最多 200 字）；未填与历史订单为 null */
   buyerRemark: string | null
+  /** 实际优惠金额（历史订单/未用券为 0） */
+  discountAmount: number
+  couponId: string | null
+  couponName: string | null
+  /** NORMAL=普通下单，SECKILL=秒杀异步落单 */
+  source: 'NORMAL' | 'SECKILL' | string
+  seckillRequestId: string | null
 }
 
 /** GET /api/orders（我的订单）可选参数：page 默认 1、size 默认 10（后端钳制 page≥1、size 1~50）；status 空=全部；q 为订单号/书名关键词。 */
@@ -648,4 +658,165 @@ export interface ZeroResultKeyword {
   keyword: string
   count: number
   lastSearchedAt: string
+}
+
+/** 秒杀活动列表项：stockLeft/status 为服务端实时叠加后的结果。 */
+export interface SeckillActivityView {
+  id: string
+  title: string
+  description: string | null
+  bookId: string
+  bookName: string
+  author: string
+  image: string | null
+  originalPrice: number
+  seckillPrice: number
+  totalStock: number
+  stockLeft: number
+  soldCount: number
+  perUserLimit: number
+  startsAt: string
+  endsAt: string
+  status: 'UPCOMING' | 'ONGOING' | 'SOLD_OUT' | 'ENDED' | 'INACTIVE' | string
+  statusLabel: string
+  createdAt: string
+}
+
+export interface SeckillList {
+  items: SeckillActivityView[]
+  serverTime: string
+  /** 实际承接通道：redis/db + rabbitmq/local（运营排障用） */
+  channel: string
+  cacheBackend: string
+}
+
+export interface SeckillPurchaseView {
+  requestId: string
+  activityId: string
+  status: 'QUEUED' | 'SUCCESS' | 'FAILED' | string
+  statusLabel: string
+  orderId: string | null
+  message: string | null
+  channel: string
+}
+
+export interface SeckillCreatePayload {
+  bookId: string
+  title: string
+  description?: string
+  seckillPrice: number
+  totalStock: number
+  perUserLimit: number
+  startsAt: string
+  endsAt: string
+}
+
+export interface CouponView {
+  id: string
+  name: string
+  description: string | null
+  type: 'FIXED' | 'PERCENT' | string
+  thresholdAmount: number
+  value: number
+  totalCount: number
+  issuedCount: number
+  remainingCount: number
+  perUserLimit: number
+  validFrom: string
+  validUntil: string
+  status: string
+  phase: 'CLAIMABLE' | 'UPCOMING' | 'SOLD_OUT' | 'ENDED' | 'INACTIVE' | string
+  phaseLabel: string
+  createdAt: string
+}
+
+export interface UserCouponView {
+  id: string
+  couponId: string
+  name: string
+  description: string | null
+  type: 'FIXED' | 'PERCENT' | string
+  thresholdAmount: number
+  value: number
+  status: 'UNUSED' | 'USED' | 'EXPIRED' | string
+  statusLabel: string
+  receivedAt: string
+  usedAt: string | null
+  orderId: string | null
+  expiresAt: string
+  usable: boolean
+}
+
+export interface CouponCreatePayload {
+  name: string
+  description?: string
+  type: 'FIXED' | 'PERCENT'
+  thresholdAmount: number
+  value: number
+  totalCount: number
+  perUserLimit: number
+  validFrom: string
+  validUntil: string
+}
+
+/** AI 助手消息来源元数据（与后端 AiConversationDtos.MessageMeta 对应）。 */
+export interface AiMessageMeta {
+  query?: string | null
+  books?: KbBookHit[]
+  faqs?: KbFaqHit[]
+  recommendations?: KbBookHit[]
+  previews?: KbPreviewHit[]
+}
+
+export interface AiConversationSummary {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AiMessageView {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  mode: 'rag' | 'retrieval-fallback' | string | null
+  createdAt: string
+  meta: AiMessageMeta | null
+}
+
+export interface AiConversationDetail {
+  conversation: AiConversationSummary
+  messages: AiMessageView[]
+}
+
+export interface AiStreamRequestPayload {
+  message: string
+  conversationId?: string | null
+  guestId?: string | null
+}
+
+/** SSE done 事件载荷。 */
+export interface AiStreamDone {
+  conversationId: string
+  messageId: string
+  answer: string
+  mode: 'rag' | 'retrieval-fallback' | string
+  query: string
+  books: KbBookHit[]
+  faqs: KbFaqHit[]
+  recommendations?: KbBookHit[]
+  previews?: KbPreviewHit[]
+  createdAt?: string
+}
+
+export interface AiStreamMeta {
+  conversationId: string
+  title: string
+  createdAt?: string
+}
+
+export interface AiStreamHandlers {
+  onMeta?: (meta: AiStreamMeta) => void
+  onDelta?: (text: string) => void
+  onDone?: (done: AiStreamDone) => void
 }

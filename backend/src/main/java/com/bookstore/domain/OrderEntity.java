@@ -71,6 +71,24 @@ public class OrderEntity {
     @Column(name = "buyer_remark", length = 200)
     private String buyerRemark;
 
+    /** 本单使用的用户优惠券 id（可空）；取消订单时只回退仍绑定本单的那张券，防重复回退。 */
+    @Column(name = "coupon_id", length = 40)
+    private String couponId;
+
+    @Column(name = "coupon_name", length = 100)
+    private String couponName;
+
+    @Column(name = "discount_amount")
+    private Double discountAmount;
+
+    /** NORMAL=普通购物车下单；SECKILL=秒杀活动异步落单（不重复扣数据库活动库存之外的书库存）。 */
+    @Column(name = "source", length = 20)
+    private String source;
+
+    /** 秒杀请求 id（可空，唯一），用于 MQ 至少一次投递下的落单幂等。 */
+    @Column(name = "seckill_request_id", length = 64, unique = true)
+    private String seckillRequestId;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public LocalDateTime getOrdertime() { return ordertime; }
@@ -107,5 +125,15 @@ public class OrderEntity {
     public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public String getBuyerRemark() { return buyerRemark; }
     public void setBuyerRemark(String buyerRemark) { this.buyerRemark = buyerRemark; }
+    public String getCouponId() { return couponId; }
+    public void setCouponId(String couponId) { this.couponId = couponId; }
+    public String getCouponName() { return couponName; }
+    public void setCouponName(String couponName) { this.couponName = couponName; }
+    public double getDiscountAmount() { return discountAmount == null ? 0.0 : discountAmount; }
+    public void setDiscountAmount(Double discountAmount) { this.discountAmount = discountAmount; }
+    public String getSource() { return source == null || source.isBlank() ? "NORMAL" : source; }
+    public void setSource(String source) { this.source = source; }
+    public String getSeckillRequestId() { return seckillRequestId; }
+    public void setSeckillRequestId(String seckillRequestId) { this.seckillRequestId = seckillRequestId; }
     public String getUserId() { return user == null ? null : user.getId(); }
 }

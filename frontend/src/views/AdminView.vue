@@ -1749,8 +1749,13 @@ async function confirmOrdersBatch() {
 
 <template>
   <div>
-    <h1 class="text-xl font-semibold mt-1">后台运营台</h1>
-    <p class="text-sm text-muted mt-2">管理书目、分类、订单发货状态与 AI 知识库 FAQ（仅管理员可访问）</p>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-semibold mt-1">后台运营台</h1>
+        <p class="text-sm text-muted mt-2">管理书目、分类、订单发货状态与 AI 知识库 FAQ（仅管理员可访问）</p>
+      </div>
+      <RouterLink to="/admin/marketing" class="btn-ghost !px-4 !py-2 text-xs shrink-0">营销中心 · 秒杀与优惠券</RouterLink>
+    </div>
 
     <div v-if="!auth.sessionReady" class="mt-8" aria-busy="true" aria-live="polite">
       <div class="card-surface px-6 py-9 text-center">

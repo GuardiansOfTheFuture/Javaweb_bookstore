@@ -70,6 +70,11 @@ public class OrderService {
      */
     private final TransactionTemplate batchConfirmTxTemplate;
     private final Clock clock;
+    /**
+     * 优惠券核销/回退组件（可选 setter 注入）：旧单测直接 new OrderService 时为 null，
+     * 不传 couponId 的普通下单与既有行为完全一致；Spring 容器总会注入。
+     */
+    private CouponService couponService;
 
     private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
 
@@ -113,6 +118,11 @@ public class OrderService {
         }
         this.batchConfirmTxTemplate = batchTemplate;
         this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    public void setCouponService(CouponService couponService) {
+        this.couponService = couponService;
     }
 
     /**
@@ -164,7 +174,7 @@ public class OrderService {
      */
     @Transactional
     public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot) {
-        return doCreateOrder(userId, cartToken, snapshot, null, null, true);
+        return doCreateOrder(userId, cartToken, snapshot, null, null, true, null);
     }
 
     /**
@@ -186,17 +196,27 @@ public class OrderService {
      */
     public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot,
                                 String idempotencyKey, String buyerRemark) {
+        return createOrder(userId, cartToken, snapshot, idempotencyKey, buyerRemark, null);
+    }
+
+    /**
+     * 带优惠券的下单入口：couponId 必须属于本人且可用，金额在本事务内按券模板重算；
+     * 券核销与订单写入同一数据库事务，任一步失败一起回滚；幂等重放直接返回首单、绝不二次核销。
+     */
+    public OrderDto createOrder(String userId, String cartToken, ShippingSnapshot snapshot,
+                                String idempotencyKey, String buyerRemark, String couponId) {
         String remark = normalizeBuyerRemark(buyerRemark);
         String key = normalizeIdempotencyKey(idempotencyKey);
+        String normalizedCouponId = couponId == null || couponId.isBlank() ? null : couponId.trim();
         if (key == null) {
-            return runNewOrderInTx(userId, cartToken, snapshot, null, remark);
+            return runNewOrderInTx(userId, cartToken, snapshot, null, remark, normalizedCouponId);
         }
         Optional<OrderEntity> existing = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
         if (existing.isPresent()) {
             return replayExisting(userId, existing.get().getId(), cartToken, snapshot);
         }
         try {
-            return runNewOrderInTx(userId, cartToken, snapshot, key, remark);
+            return runNewOrderInTx(userId, cartToken, snapshot, key, remark, normalizedCouponId);
         } catch (DataIntegrityViolationException e) {
             Optional<OrderEntity> winner = orderRepository.findByUser_IdAndIdempotencyKey(userId, key);
             if (winner.isPresent()) {
@@ -215,8 +235,8 @@ public class OrderService {
     }
 
     private OrderDto runNewOrderInTx(String userId, String cartToken, ShippingSnapshot snapshot, String key,
-                                     String buyerRemark) {
-        OrderDto created = inTx(() -> doCreateOrder(userId, cartToken, snapshot, key, buyerRemark, false));
+                                     String buyerRemark, String couponId) {
+        OrderDto created = inTx(() -> doCreateOrder(userId, cartToken, snapshot, key, buyerRemark, false, couponId));
         // 数据库事务已提交成功才发 ORDER_CREATED：下单回滚不会残留通知；重放路径根本不进这里
         notifyOrderEvent(userId, NotificationType.ORDER_CREATED, created.id());
         return created;
@@ -261,7 +281,8 @@ public class OrderService {
     }
 
     private OrderDto doCreateOrder(String userId, String cartToken, ShippingSnapshot snapshot,
-                                   String idempotencyKey, String buyerRemark, boolean notifyInsideTx) {
+                                   String idempotencyKey, String buyerRemark, boolean notifyInsideTx,
+                                   String couponId) {
         Map<String, Integer> quantities = cartToken == null ? Map.of() : cartService.snapshot(cartToken);
         if (quantities.isEmpty()) {
             throw BusinessException.badRequest("购物车是空的，请先挑选图书");
@@ -309,7 +330,16 @@ public class OrderService {
             items.add(item);
             total = Money.round2(total + subtotal);
         }
-        order.setPrice(total);
+        order.setSource("NORMAL");
+        if (couponId != null) {
+            if (couponService == null) {
+                throw BusinessException.badRequest("优惠券服务暂不可用，请稍后重试或先不使用优惠券");
+            }
+            double discount = couponService.applyToOrder(userId, couponId, order, total);
+            order.setPrice(Money.round2(Math.max(0.0, total - discount)));
+        } else {
+            order.setPrice(total);
+        }
         if (idempotencyKey != null) {
             // 立即 flush：让 (user_id, idempotency_key) 唯一约束在本事务内、扣库存已执行之后、清购物车与提交之前立即校验
             orderRepository.saveAndFlush(order);
@@ -607,6 +637,11 @@ public class OrderService {
         }
         OrderEntity fresh = orderRepository.findById(orderId)
                 .orElseThrow(() -> BusinessException.notFound(OWNERSHIP_MESSAGE));
+        // 使用了优惠券的订单取消：同事务把仍绑定本单的券回退为可用（已过期则置 EXPIRED），
+        // 条件更新保证重复取消/并发取消不会多次回退。
+        if (fresh.getCouponId() != null && couponService != null) {
+            couponService.restoreForCancelledOrder(fresh.getCouponId(), fresh.getId());
+        }
         // 仅 cancelIfPending 命中 1 行（真正 PENDING→CANCELLED）且库存回补完成才通知；重复取消在上面已幂等返回
         notifyOrderEvent(fresh.getUserId(), NotificationType.ORDER_CANCELLED, orderId);
         return toDto(fresh, items);
@@ -745,6 +780,52 @@ public class OrderService {
         return new BuyAgainDto(cart, List.copyOf(added), List.copyOf(skipped), addedTotalQuantity, skippedCount);
     }
 
+    /**
+     * 秒杀异步落单（供 MQ 消费者在事务内调用）：不读购物车、不再扣 book.stock
+     * （活动创建时已一次性预扣活动库存，活动库存由 SeckillOrderProcessor 同事务扣减），
+     * 按秒杀单价生成一条正常订单与明细。seckillRequestId 唯一，MQ 重复投递时返回首单。
+     */
+    @Transactional
+    public OrderDto createSeckillOrder(String userId, String seckillRequestId,
+                                       String bookId, int quantity, double unitPrice) {
+        Optional<OrderEntity> existing = orderRepository.findBySeckillRequestId(seckillRequestId);
+        if (existing.isPresent()) {
+            return toDto(existing.get(), orderItemRepository.findByOrderIdOrderById(existing.get().getId()));
+        }
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> BusinessException.unauthorized("秒杀用户不存在，无法下单"));
+        BookEntity book = bookRepository.findById(bookId)
+                .orElseThrow(() -> BusinessException.badRequest("秒杀图书已下架"));
+        if (quantity <= 0 || unitPrice < 0) {
+            throw BusinessException.badRequest("秒杀数量或价格不正确");
+        }
+        double subtotal = Money.subtotal(unitPrice, quantity);
+        OrderEntity order = new OrderEntity();
+        order.setId(UUID.randomUUID().toString());
+        order.setOrdertime(LocalDateTime.now(clock));
+        order.applyStatus(OrderStatus.PENDING);
+        order.setUser(user);
+        order.setPrice(subtotal);
+        order.setSource("SECKILL");
+        order.setSeckillRequestId(seckillRequestId);
+        order.setDiscountAmount(0.0);
+        orderRepository.save(order);
+
+        OrderItemEntity item = new OrderItemEntity();
+        item.setId(UUID.randomUUID().toString());
+        item.setQuantity(quantity);
+        item.setPrice(subtotal);
+        item.setBook(book);
+        item.setOrder(order);
+        orderItemRepository.saveAll(List.of(item));
+        return toDto(order, List.of(item));
+    }
+
+    /** 秒杀落单事务提交后由消费者调用，发送 ORDER_CREATED 站内通知（失败只 warn，不影响落单）。 */
+    public void notifyOrderCreatedAfterCommit(String userId, String orderId) {
+        notifyOrderEvent(userId, NotificationType.ORDER_CREATED, orderId);
+    }
+
     /** 通知发送双保险：NotificationService 内部已吞异常打 warn，这里再兜一层（含单测 5 参构造 null）。 */
     private void notifyOrderEvent(String userId, NotificationType type, String orderId) {
         if (notificationService == null) {
@@ -814,6 +895,7 @@ public class OrderService {
                 itemDtos, order.getReceiverName(), order.getReceiverPhone(), order.getShippingAddress(),
                 status.name(), status.label(),
                 order.getShippedAt(), order.getCompletedAt(), order.getCancelledAt(),
-                order.getBuyerRemark());
+                order.getBuyerRemark(), order.getDiscountAmount(), order.getCouponId(),
+                order.getCouponName(), order.getSource(), order.getSeckillRequestId());
     }
 }
