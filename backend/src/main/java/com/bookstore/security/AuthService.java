@@ -129,7 +129,14 @@ public class AuthService {
     @Transactional
     public AuthResult login(LoginRequest request) {
         UserEntity user = userRepository.findByUsername(request.username().trim())
-                .orElseThrow(() -> BusinessException.unauthorized("用户名或密码不正确"));
+                .orElse(null);
+        if (user == null) {
+            // 时序对齐：查无此人也跑一次同成本 PBKDF2 校验再抛同样的 401，
+            // 防用响应耗时差枚举用户名是否存在（文案一致还不够）。
+            // legacy 明文行仍是快速校验路径，升级为哈希后自然对齐。
+            PasswordHasher.verifyAgainstDummy(request.password());
+            throw BusinessException.unauthorized("用户名或密码不正确");
+        }
         if (!PasswordHasher.verify(request.password(), user.getPassword())) {
             throw BusinessException.unauthorized("用户名或密码不正确");
         }

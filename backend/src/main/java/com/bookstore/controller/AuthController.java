@@ -11,6 +11,7 @@ import com.bookstore.dto.UserDto;
 import com.bookstore.repository.UserRepository;
 import com.bookstore.security.AuthService;
 import com.bookstore.security.ClientIpResolver;
+import com.bookstore.security.LoginIpFailureRateLimitService;
 import com.bookstore.security.LoginThrottleService;
 import com.bookstore.security.RegisterRateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,16 +29,19 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
     private final LoginThrottleService loginThrottle;
+    private final LoginIpFailureRateLimitService loginIpFailureLimit;
     private final RegisterRateLimitService registerRateLimit;
     private final ClientIpResolver clientIpResolver;
 
     public AuthController(AuthService authService, UserRepository userRepository,
                           LoginThrottleService loginThrottle,
+                          LoginIpFailureRateLimitService loginIpFailureLimit,
                           RegisterRateLimitService registerRateLimit,
                           ClientIpResolver clientIpResolver) {
         this.authService = authService;
         this.userRepository = userRepository;
         this.loginThrottle = loginThrottle;
+        this.loginIpFailureLimit = loginIpFailureLimit;
         this.registerRateLimit = registerRateLimit;
         this.clientIpResolver = clientIpResolver;
     }
@@ -55,12 +59,19 @@ public class AuthController {
     }
 
     /**
-     * 登录前查锁定状态、成功后清零计数、401 失败累加计数（用户名不存在与口令错误口径一致）。
+     * 登录防撞库三层：先查 IP 失败限流（默认 30 次失败/10 分钟，挡换用户名
+     * 喷洒；超限 429 且不给用户名计数，防借 IP 限流锁别人账号），再查用户名
+     * 锁定状态（锁定拒绝不记 IP 失败），校验 401 失败时两边同时计数，成功
+     * 只清用户名计数、不清 IP 失败计数（防拿有效账号重置计数继续喷洒）。
+     * 用户名不存在与口令错误口径一致（文案与耗时都对齐，见 AuthService）。
      * 登录限流只包住登录接口；注册另有按 IP 限流（见 register），改密接口需登录态、不接入（见 README 限流策略）。
      */
     @PostMapping("/login")
-    public ApiResponse<AuthService.AuthResult> login(@Valid @RequestBody LoginRequest request) {
+    public ApiResponse<AuthService.AuthResult> login(@Valid @RequestBody LoginRequest request,
+                                                     HttpServletRequest httpRequest) {
         String username = request.username().trim();
+        String clientIp = clientIpResolver.resolve(httpRequest);
+        loginIpFailureLimit.checkAllowed(clientIp);
         loginThrottle.checkAllowed(username);
         try {
             AuthService.AuthResult result = authService.login(request);
@@ -69,6 +80,7 @@ public class AuthController {
         } catch (BusinessException e) {
             if (e.getStatus() == 401) {
                 loginThrottle.onFailure(username);
+                loginIpFailureLimit.recordFailure(clientIp);
             }
             throw e;
         }

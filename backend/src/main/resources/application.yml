@@ -103,6 +103,11 @@ bookstore:
     # 想放宽调大、没有关闭档。内存计数、重启清零，多实例各实例独立计数
     register-rate-limit-per-window: ${BOOKSTORE_REGISTER_RATE_LIMIT_PER_WINDOW:10}
     register-rate-limit-window-minutes: ${BOOKSTORE_REGISTER_RATE_LIMIT_WINDOW_MINUTES:10}
+    # 登录失败 IP 限流（与按用户名锁定互补，挡换用户名密码喷洒）：单 IP
+    # 滑动窗口默认 30 次失败/10 分钟，只统计失败、成功不计数不清零；
+    # 超限 429 人话提示。≤0 钳制为 1，没有关闭档。内存计数、重启清零
+    login-ip-failure-limit: ${BOOKSTORE_LOGIN_IP_FAILURE_LIMIT:30}
+    login-ip-failure-window-minutes: ${BOOKSTORE_LOGIN_IP_FAILURE_WINDOW_MINUTES:10}
   admin:
     # 后台审计日志保留天数：写新审计成功后机会式清理超期行，防 admin_audit_log
     # 只增不减；小于 30 钳制为 30（审计下限保护），没有关闭档，想放宽调大
