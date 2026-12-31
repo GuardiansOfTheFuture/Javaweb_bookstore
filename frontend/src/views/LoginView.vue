@@ -116,7 +116,7 @@ function fillDemo() {
             />
             <button
               type="button"
-              class="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted transition hover:text-ink"
+              class="auth-eye"
               :aria-label="showPassword ? '隐藏密码' : '显示密码'"
               :aria-pressed="showPassword"
               @click="showPassword = !showPassword"
@@ -146,7 +146,7 @@ function fillDemo() {
       </button>
 
       <div class="mt-5 flex items-center justify-between text-[13px]">
-        <button type="button" class="text-muted transition hover:text-ink" @click="fillDemo">
+        <button type="button" class="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-ink" @click="fillDemo">
           填入演示账号 demo
         </button>
         <RouterLink to="/register" class="font-medium text-ink underline decoration-line underline-offset-4 transition hover:decoration-ink">

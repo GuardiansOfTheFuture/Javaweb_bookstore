@@ -150,7 +150,7 @@ async function submit() {
               />
               <button
                 type="button"
-                class="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted transition hover:text-ink"
+                class="auth-eye"
                 :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                 :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"

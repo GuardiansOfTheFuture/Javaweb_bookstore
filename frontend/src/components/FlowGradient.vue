@@ -36,7 +36,7 @@ withDefaults(defineProps<{ variant?: number }>(), { variant: 0 })
 }
 /* 变体只在冷蓝青区间内挪色相/位置，绝不进紫、绝不进红 */
 .flow-variant-1 { filter: hue-rotate(14deg); }
-.flow-variant-2 { filter: hue-rotate(-16deg); }
+.flow-variant-2 { filter: hue-rotate(-8deg); } /* -16 时注册面/轮播第三帧偏绿，收回冷蓝青（2026-12-31 登录注册第二轮） */
 
 .flow-blob {
   position: absolute;

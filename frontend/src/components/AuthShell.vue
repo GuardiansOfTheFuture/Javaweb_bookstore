@@ -66,7 +66,11 @@ onMounted(async () => {
 .auth-art-shade { position:absolute; inset:0; background:linear-gradient(200deg, rgba(2,12,24,.08), rgba(2,12,24,.42) 78%); }
 .auth-statement { font-family: Georgia, "Songti SC", "STSong", serif; font-size: clamp(34px, 3.4vw, 46px); line-height:1.18; font-weight:600; letter-spacing:.01em; text-shadow:0 2px 24px rgba(2,12,24,.35); }
 .auth-cover { width:auto; aspect-ratio:3/4; object-fit:cover; border-radius:5px; box-shadow:0 24px 40px -16px rgba(2,6,23,.75), 0 0 0 1px rgba(255,255,255,.18); }
-.auth-panel { display:flex; align-items:center; padding: 36px 24px; background: linear-gradient(180deg,#ffffff, #f7f9fa); }
+.auth-panel { display:flex; align-items:center; padding: 28px 20px; background: linear-gradient(180deg,#ffffff, #f7f9fa); }
+/* 表单列与艺术面交界 hairline（md 分屏时），深浅同走 --line 令牌 */
+@media (min-width:768px){ .auth-panel{ border-left: 1px solid rgb(var(--line) / .5); } }
+/* 移动单列圆角收至 24，与卡片口径一致不显臃肿 */
+@media (max-width:639px){ .auth-split{ border-radius: 24px; } }
 /* 深色默认：表单列与蓝黑沉浸衔接，深蓝黑玻璃面替代白卡，流动艺术面不变 */
 :global(.dark .auth-split) { background:#101722; box-shadow: 0 40px 80px -40px rgba(0,0,0,.8), 0 0 0 1px rgba(143,180,204,.22); }
 :global(.dark .auth-panel) { background: linear-gradient(180deg, rgba(20,30,44,.92), rgba(16,23,34,.96)); }

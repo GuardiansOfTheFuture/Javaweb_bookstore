@@ -256,7 +256,7 @@
     color: rgb(var(--brand-hover));
   }
   .auth-input {
-    @apply h-12 w-full rounded-[14px] border border-line px-4 text-[15px] text-ink outline-none transition placeholder:text-muted/70;
+    @apply h-12 w-full rounded-[14px] border border-line px-4 text-[15px] text-ink outline-none transition placeholder:text-muted/85;
     background: #fbfcfd; box-shadow: inset 0 1px 2px rgba(21,22,24,.04);
   }
   .auth-input:hover:not(:focus) {
@@ -274,9 +274,16 @@
   .auth-input[aria-invalid="true"]:focus {
     box-shadow: inset 3px 0 0 rgb(60 90 107), 0 0 0 2px rgba(60, 90, 107, 0.35);
   }
+  /* 错误深灰玻璃胶囊（浩哥定版）：不用红，深灰半透底+hairline 边贴字段下方 */
   .auth-error {
-    @apply mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed;
+    @apply mt-2 inline-flex items-start gap-1.5 rounded-full px-2.5 py-1 text-xs leading-relaxed;
     color: rgb(51 65 85);
+    background: rgba(51, 65, 85, 0.08);
+    border: 1px solid rgba(51, 65, 85, 0.18);
+  }
+  /* 密码显隐按钮：hover 浅底 + focus-visible 钢蓝 ring，键盘焦点可见 */
+  .auth-eye {
+    @apply absolute inset-y-0 right-1 my-auto flex h-9 w-10 items-center justify-center rounded-[10px] text-muted outline-none transition hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50;
   }
   .auth-submit {
     @apply flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-medium text-white transition-all duration-200 active:scale-[0.99];
@@ -332,7 +339,11 @@
   .dark .auth-input[aria-invalid="true"]:focus {
     box-shadow: inset 3px 0 0 rgb(143 180 204), 0 0 0 2px rgba(143, 180, 204, 0.35);
   }
-  .dark .auth-error { color: rgb(195 206 218); }
+  .dark .auth-error {
+    color: rgb(195 206 218);
+    background: rgba(143, 180, 204, 0.12);
+    border-color: rgba(143, 180, 204, 0.28);
+  }
   .dark .auth-submit { background: #EDF2F7; color: #0A1018; }
   .dark .auth-submit:hover:not(:disabled) { background: #8FB4CC; color: #0A1018; }
   .dark .auth-submit.is-incomplete { background: rgba(237, 242, 247, 0.58); } /* 墨字对比度实算 6.4:1，0.45 时 4.4:1 不达标 */
