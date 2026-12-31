@@ -1814,13 +1814,13 @@ async function confirmOrdersBatch() {
             <div class="card-surface p-5 min-w-0">
               <div class="flex items-center justify-between gap-2 mb-4">
                 <h3 class="font-display font-semibold text-base">订单状态分布</h3>
-                <span class="text-xs text-muted">共 {{ formatCount(overview.totalOrderCount) }} 单</span>
+                <span class="text-xs text-muted tabular-nums">共 {{ formatCount(overview.totalOrderCount) }} 单</span>
               </div>
               <div class="space-y-3.5">
                 <div v-for="item in statusDistribution" :key="item.status">
                   <div class="flex items-center justify-between text-xs mb-1.5">
                     <span class="text-ink">{{ item.label }}</span>
-                    <span class="text-muted shrink-0">{{ formatCount(item.count) }} 单 · {{ item.percent.toFixed(1) }}%</span>
+                    <span class="text-muted shrink-0 tabular-nums">{{ formatCount(item.count) }} 单 · {{ item.percent.toFixed(1) }}%</span>
                   </div>
                   <div class="h-2 rounded-full bg-mist/40 overflow-hidden">
                     <div v-if="item.percent > 0" class="h-full rounded-full transition-all"
@@ -1847,14 +1847,14 @@ async function confirmOrdersBatch() {
                   <div v-for="day in overview.last7Days" :key="day.date"
                     class="flex flex-col items-center min-w-0"
                     :title="`${day.date}：${formatCount(day.orderCount)} 单 · 未取消营收 ${formatCurrency(day.revenue)}`">
-                    <span class="text-xs text-muted mb-1.5 whitespace-nowrap">{{ chartBarLabel(day[chartMetric]) }}</span>
-                    <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line">
+                    <span class="text-xs text-muted mb-1.5 whitespace-nowrap tabular-nums">{{ chartBarLabel(day[chartMetric]) }}</span>
+                    <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line/60">
                       <div class="w-full max-w-[36px] rounded-t transition-all"
                         :class="day[chartMetric] > 0 ? 'bg-accent-muted/80 hover:bg-primary' : 'bg-mist/60'"
                         :style="{ height: day[chartMetric] > 0 ? `${barHeightPercent(day[chartMetric])}%` : '2px' }"></div>
                     </div>
-                    <span class="text-xs text-muted mt-2">{{ day.date.slice(5) }}</span>
-                    <span class="text-xs text-muted mt-0.5">{{ formatCount(day.orderCount) }} 单</span>
+                    <span class="text-xs text-muted mt-2 tabular-nums">{{ day.date.slice(5) }}</span>
+                    <span class="text-xs text-muted mt-0.5 tabular-nums">{{ formatCount(day.orderCount) }} 单</span>
                   </div>
                 </div>
                 
@@ -1878,12 +1878,12 @@ async function confirmOrdersBatch() {
                   class="flex items-center gap-3 py-2 border-b border-line/60 last:border-0">
                   <span class="w-5 text-sm font-semibold text-muted shrink-0 tabular-nums">{{ idx + 1 }}</span>
                   <div class="flex-1 min-w-0">
-                    <RouterLink :to="`/books/${book.bookId}`" class="text-sm font-medium text-ink hover:text-accent-muted truncate block">
+                    <RouterLink :to="`/books/${book.bookId}`" class="text-sm font-medium text-ink hover:text-accent-muted truncate block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
                       {{ book.bookName }}
                     </RouterLink>
-                    <p class="text-xs text-muted mt-0.5">销量 {{ formatCount(book.quantitySold) }} 本</p>
+                    <p class="text-xs text-muted mt-0.5 tabular-nums">销量 {{ formatCount(book.quantitySold) }} 本</p>
                   </div>
-                  <span class="font-display text-sm font-semibold text-ink shrink-0">{{ formatCurrency(book.revenue) }}</span>
+                  <span class="font-display text-sm font-semibold text-ink shrink-0 tabular-nums">{{ formatCurrency(book.revenue) }}</span>
                 </li>
               </ol>
               <p v-else class="text-sm text-muted text-center py-8">暂无热销数据（产生未取消订单后按真实销量统计）。</p>
@@ -1897,21 +1897,21 @@ async function confirmOrdersBatch() {
               </div>
               <div class="grid grid-cols-3 gap-2 sm:gap-3">
                 <button type="button" @click="goToStockSection"
-                  class="py-2 text-left min-w-0 group">
+                  class="py-2 text-left min-w-0 group rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
                   <p class="text-xs text-muted">缺货</p>
-                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.outOfStockCount) }}</p>
+                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5 tabular-nums">{{ formatCount(overview.stock.outOfStockCount) }}</p>
                   <p class="text-xs text-muted mt-1 group-hover:text-ink">去补货 →</p>
                 </button>
                 <button type="button" @click="goToStockSection"
-                  class="py-2 text-left min-w-0 group">
+                  class="py-2 text-left min-w-0 group rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
                   <p class="text-xs text-muted">低库存</p>
-                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.lowStockCount) }}</p>
+                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5 tabular-nums">{{ formatCount(overview.stock.lowStockCount) }}</p>
                   <p class="text-xs text-muted mt-1 group-hover:text-ink">去补货 →</p>
                 </button>
                 <button type="button" @click="goToStockSection"
-                  class="py-2 text-left min-w-0 group">
+                  class="py-2 text-left min-w-0 group rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
                   <p class="text-xs text-muted">库存未知</p>
-                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5">{{ formatCount(overview.stock.unknownStockCount) }}</p>
+                  <p class="font-display text-xl sm:text-2xl font-semibold text-ink mt-1.5 tabular-nums">{{ formatCount(overview.stock.unknownStockCount) }}</p>
                   <p class="text-xs text-muted mt-1">未维护库存</p>
                 </button>
               </div>
@@ -1965,7 +1965,7 @@ async function confirmOrdersBatch() {
           <div v-else-if="zeroResultItems.length" class="overflow-x-auto">
             <table class="w-full min-w-[480px] text-left text-sm">
               <thead>
-                <tr class="border-b border-line text-xs text-muted">
+                <tr class="border-b border-line/60 text-xs text-muted">
                   <th scope="col" class="px-5 py-3 font-medium">关键词</th>
                   <th scope="col" class="px-5 py-3 font-medium w-28">搜索次数</th>
                   <th scope="col" class="px-5 py-3 font-medium w-48">最近一次</th>
@@ -2193,8 +2193,8 @@ async function confirmOrdersBatch() {
               </div>
               <span class="font-display text-ink font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
               <div class="flex gap-2">
-                <button @click="editBook(book)" class="text-xs text-muted hover:text-accent-muted">编辑</button>
-                <button @click="removeBook(book.id)" class="text-xs text-muted hover:text-accent-muted">删除</button>
+                <button type="button" @click="editBook(book)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
+                <button type="button" @click="removeBook(book.id)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
               </div>
             </div>
           </div>
@@ -2381,7 +2381,7 @@ async function confirmOrdersBatch() {
               <div class="flex flex-wrap items-center gap-2">
                 <p class="font-display font-semibold text-sm break-words">{{ book.name }}</p>
                 <span class="rounded-full px-2.5 py-0.5 text-xs shrink-0"
-                  :class="book.stock === 0 ? 'bg-camel/25 text-ink' : 'bg-accent-muted/10 text-accent-muted'">
+                  :class="book.stock === 0 ? 'bg-mist text-ink' : 'bg-accent-muted/10 text-accent-muted'">
                   {{ book.stock === 0 ? '缺货' : '低库存' }}
                 </span>
               </div>
@@ -2392,7 +2392,7 @@ async function confirmOrdersBatch() {
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               <input v-model="restockQty[book.id]" type="number" min="1" max="9999" step="1"
-                class="input-field !w-24 !py-1.5 text-sm" :aria-label="`《${book.name}》补货数量`" />
+                class="input-field !w-24 !py-1.5 text-sm tabular-nums" :aria-label="`《${book.name}》补货数量`" />
               <button type="button" @click="restockBook(book)" :disabled="restockingId === book.id"
                 class="btn-primary !px-4 !py-2 text-xs whitespace-nowrap">
                 {{ restockingId === book.id ? '补货中…' : '一键补货' }}
@@ -2401,14 +2401,14 @@ async function confirmOrdersBatch() {
           </div>
 
           <p v-if="stockLoading && !stockAlerts" class="text-sm text-muted text-center py-10">正在加载库存预警…</p>
-          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length) && stockAppliedQ" class="card-surface px-6 py-8 text-center">
-            <h3 class="font-display text-lg font-semibold">没有匹配的低库存图书</h3>
+          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length) && stockAppliedQ" class="px-1 py-8">
+            <h3 class="font-display text-base font-semibold">没有匹配的低库存图书</h3>
             <p class="text-xs text-muted mt-2">换个关键词试试，或清除搜索查看全部预警图书（统计数字仍为全量口径）。</p>
             <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" :disabled="stockLoading" @click="clearStockSearch">清除搜索</button>
           </div>
-          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length)" class="card-surface px-6 py-8 text-center">
-            <p class="text-3xl mb-3">✅</p>
-            <h3 class="font-display text-lg font-semibold">暂无低库存图书</h3>
+          <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length)" class="px-1 py-8">
+            <svg class="mb-3 h-7 w-7 text-accent-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></svg>
+            <h3 class="font-display text-base font-semibold">暂无低库存图书</h3>
             <p class="text-xs text-muted mt-2">
               已维护库存的图书均高于预警阈值{{ (stockAlerts?.unknownCount ?? 0) > 0 ? `（另有 ${stockAlerts?.unknownCount} 本库存未知不计入预警）` : '' }}。
             </p>
@@ -2557,7 +2557,7 @@ async function confirmOrdersBatch() {
           <div class="flex flex-wrap items-center gap-2">
             <button v-for="f in orderTabs" :key="f.key" type="button" :disabled="orderLoading"
               @click="selectOrderFilter(f.key)" class="pill whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
-            <span v-if="orderLoadedOnce" class="text-xs text-muted ml-1">共 {{ orderTotalElements }} 笔</span>
+            <span v-if="orderLoadedOnce" class="text-xs text-muted ml-1 tabular-nums">共 {{ orderTotalElements }} 笔</span>
           </div>
           <button type="button" @click="exportOrders" :disabled="exportingOrders"
             class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60">
@@ -2606,13 +2606,13 @@ async function confirmOrdersBatch() {
         </div>
 
         <div class="bg-surface rounded-lg px-4">
-          <div v-for="order in filteredOrders" :key="order.id" class="py-3 border-b border-line last:border-0 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div v-for="order in filteredOrders" :key="order.id" class="py-3 border-b border-line/60 last:border-0 flex flex-col sm:flex-row sm:items-center gap-3">
             <input v-if="orderEffectiveStatus(order) === 'PENDING'"
               v-model="selectedOrderIds" type="checkbox" :value="order.id" :disabled="batchConfirming"
               class="accent-primary h-4 w-4 shrink-0 mt-1 sm:mt-0" :aria-label="`选择订单 ${order.id}`" />
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-3">
-                <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent-muted truncate">{{ order.id }}</RouterLink>
+                <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent-muted truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">{{ order.id }}</RouterLink>
                 <span class="rounded px-1.5 py-0.5 text-xs shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">{{ orderStatusLabel(order) }}</span>
               </div>
               <p class="text-xs text-muted mt-2">{{ order.username }} · {{ formatDateTime(order.ordertime) }} · {{ order.items.length }} 种图书</p>
@@ -2701,7 +2701,7 @@ async function confirmOrdersBatch() {
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <p class="font-display font-semibold text-sm">{{ faq.question }}</p>
-                <span class="rounded-full px-2.5 py-0.5 text-xs" :class="faq.enabled ? 'bg-accent-soft text-accent-muted border border-accent-muted/30' : 'bg-transparent border border-line text-muted'">{{ faq.enabled ? '启用中' : '已停用' }}</span>
+                <span class="rounded-full px-2.5 py-0.5 text-xs" :class="faq.enabled ? 'bg-accent-soft text-accent-muted border border-accent-muted/30' : 'bg-transparent border border-line/60 text-muted'">{{ faq.enabled ? '启用中' : '已停用' }}</span>
                 <span class="text-xs text-muted font-mono">#{{ faq.sortOrder }}</span>
               </div>
               <p class="text-xs text-muted mt-2 whitespace-pre-line">{{ faq.answer }}</p>
@@ -2709,13 +2709,13 @@ async function confirmOrdersBatch() {
             </div>
             <div class="flex items-center gap-3 shrink-0">
               <button type="button" @click="toggleFaq(faq)" :aria-label="faq.enabled ? '停用此 FAQ' : '启用此 FAQ'"
-                class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
-                :class="faq.enabled ? 'bg-primary' : 'bg-camel/60'">
+                class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
+                :class="faq.enabled ? 'bg-primary' : 'bg-mist'">
                 <span class="inline-block h-4 w-4 transform rounded-full bg-on-primary transition"
                   :class="faq.enabled ? 'translate-x-6' : 'translate-x-1'"></span>
               </button>
-              <button @click="editFaq(faq)" class="text-xs text-muted hover:text-accent-muted">编辑</button>
-              <button @click="removeFaq(faq)" class="text-xs text-muted hover:text-accent-muted">删除</button>
+              <button type="button" @click="editFaq(faq)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
+              <button type="button" @click="removeFaq(faq)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
             </div>
           </div>
           <div v-if="!faqs.length && faqLoadedOnce && hasFaqFilter" class="text-center py-10">
@@ -2743,23 +2743,23 @@ async function confirmOrdersBatch() {
             </button>
           </div>
 
-          <div v-if="kbOverviewError" class="rounded-lg border border-line bg-canvas p-4 flex flex-wrap items-center justify-between gap-3">
+          <div v-if="kbOverviewError" class="rounded-lg border border-line/60 bg-canvas p-4 flex flex-wrap items-center justify-between gap-3">
             <p class="text-sm text-ink">知识库概览加载失败：{{ kbOverviewError }}</p>
             <button type="button" class="btn-primary !px-4 !py-2 text-xs" @click="loadKnowledgeOverview">重试</button>
           </div>
           <div v-else-if="kbOverviewLoading && !kbOverview" class="py-10 text-center text-sm text-muted">正在统计知识库数据…</div>
           <div v-else class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-            <div class="rounded-lg border border-line bg-canvas p-3.5">
+            <div class="rounded-lg border border-line/60 bg-canvas p-3.5">
               <p class="text-xs text-muted">书目数</p>
               <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.bookCount ?? 0 }}</p>
               <p class="text-xs text-muted mt-1">本店在库图书</p>
             </div>
-            <div class="rounded-lg border border-line bg-canvas p-3.5">
+            <div class="rounded-lg border border-line/60 bg-canvas p-3.5">
               <p class="text-xs text-muted">分类数</p>
               <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.categoryCount ?? 0 }}</p>
               <p class="text-xs text-muted mt-1">全部图书分类</p>
             </div>
-            <div class="rounded-lg border border-line bg-canvas p-3.5">
+            <div class="rounded-lg border border-line/60 bg-canvas p-3.5">
               <p class="text-xs text-muted">FAQ 数</p>
               <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.faqCount ?? 0 }}</p>
               <p class="text-xs text-muted mt-1">启用中 {{ kbOverview?.enabledFaqCount ?? 0 }} 条</p>
@@ -2769,12 +2769,12 @@ async function confirmOrdersBatch() {
               <p class="text-2xl font-bold text-preview-teal-text mt-1.5 tabular-nums">{{ kbOverview?.previewChapterCount ?? 0 }}</p>
               <p class="text-xs text-muted mt-1">覆盖 {{ kbOverview?.previewCoveredBookCount ?? 0 }} 本图书</p>
             </div>
-            <div class="rounded-lg border border-line bg-canvas p-3.5">
+            <div class="rounded-lg border border-line/60 bg-canvas p-3.5">
               <p class="text-xs text-muted">零结果词数</p>
               <p class="text-2xl font-bold text-ink mt-1.5 tabular-nums">{{ kbOverview?.zeroResultKeywordCount ?? 0 }}</p>
               <p class="text-xs text-muted mt-1">近 {{ kbOverview?.zeroResultWindowDays ?? 30 }} 天去重词数</p>
             </div>
-            <div class="rounded-lg border border-line bg-canvas p-3.5 flex flex-col justify-between">
+            <div class="rounded-lg border border-line/60 bg-canvas p-3.5 flex flex-col justify-between">
               <p class="text-xs text-muted">试读公开口径</p>
               <p class="text-sm font-semibold text-ink mt-1.5">前 10% 字数截断</p>
               <p class="text-xs text-muted mt-1">超上限章节不返回正文</p>
@@ -3000,7 +3000,7 @@ async function confirmOrdersBatch() {
 
         <div class="card-surface overflow-x-auto">
           <table v-if="auditLogs.length" class="w-full min-w-[720px] text-left text-sm">
-            <thead class="border-b border-line text-xs text-muted">
+            <thead class="border-b border-line/60 text-xs text-muted">
               <tr>
                 <th class="px-4 py-3 font-medium">时间</th>
                 <th class="px-4 py-3 font-medium">管理员</th>
@@ -3011,7 +3011,7 @@ async function confirmOrdersBatch() {
             </thead>
             <tbody>
               <tr v-for="log in auditLogs" :key="log.id"
-                class="border-b border-line/70 last:border-0 transition hover:bg-accent-soft/40">
+                class="border-b border-line/60 last:border-0 transition hover:bg-accent-soft/40">
                 <td class="px-4 py-3 text-xs text-muted whitespace-nowrap">{{ formatAuditTime(log.createdAt) }}</td>
                 <td class="px-4 py-3 text-xs">{{ log.adminUsername }}</td>
                 <td class="px-4 py-3">

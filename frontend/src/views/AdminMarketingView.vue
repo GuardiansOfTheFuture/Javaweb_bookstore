@@ -222,20 +222,20 @@ onMounted(() => { void loadAll() })
   <div>
     <div class="mt-1 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <RouterLink to="/admin" class="text-xs text-muted hover:text-ink transition">← 返回运营台</RouterLink>
+        <RouterLink to="/admin" class="text-xs text-muted hover:text-ink transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">← 返回运营台</RouterLink>
         <h1 class="mt-2 text-2xl font-semibold tracking-tight">营销中心</h1>
         <p class="mt-1 text-sm text-muted">创建秒杀活动、发放优惠券；所有写操作只追加审计记录。</p>
       </div>
       <div class="flex items-center gap-6 text-sm">
         <button
           type="button"
-          class="relative pb-2 font-medium transition"
+          class="relative pb-2 font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
           :class="tab === 'seckill' ? 'text-ink' : 'text-muted hover:text-ink'"
           @click="tab = 'seckill'"
         >秒杀活动<span v-if="tab === 'seckill'" class="absolute inset-x-0 -bottom-px h-0.5 bg-brand"></span></button>
         <button
           type="button"
-          class="relative pb-2 font-medium transition"
+          class="relative pb-2 font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
           :class="tab === 'coupons' ? 'text-ink' : 'text-muted hover:text-ink'"
           @click="tab = 'coupons'"
         >优惠券发放<span v-if="tab === 'coupons'" class="absolute inset-x-0 -bottom-px h-0.5 bg-brand"></span></button>
@@ -246,7 +246,7 @@ onMounted(() => { void loadAll() })
       <div class="skeleton h-[420px] rounded-xl"></div>
       <div class="skeleton h-[420px] rounded-xl"></div>
     </div>
-    <div v-else-if="loadError" class="mt-6 rounded-xl border border-line bg-surface px-5 py-10 text-center">
+    <div v-else-if="loadError" class="mt-6 px-1 py-8">
       <p class="text-sm text-muted">{{ loadError }}</p>
       <button type="button" class="btn-ghost mt-4" @click="loadAll">重新加载</button>
     </div>
@@ -295,7 +295,7 @@ onMounted(() => { void loadAll() })
             <input id="seckill-limit" v-model="seckillForm.perUserLimit" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
         </div>
-        <p v-if="selectedBook" class="text-xs leading-relaxed text-muted">
+        <p v-if="selectedBook" class="text-xs leading-relaxed text-muted tabular-nums">
           图书当前库存 {{ selectedBook.stock ?? '未知' }} 本，本次预占 {{ seckillPreviewStock }} 本后剩余 {{ Math.max(0, (selectedBook.stock ?? 0) - seckillPreviewStock) }} 本可按原价购买。
         </p>
         <div class="grid grid-cols-1 gap-3">
@@ -314,7 +314,7 @@ onMounted(() => { void loadAll() })
       <div>
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="font-display text-lg font-semibold">已创建的活动</h2>
-          <span class="text-xs text-muted">{{ seckillList.length }} 场</span>
+          <span class="text-xs text-muted tabular-nums">{{ seckillList.length }} 场</span>
         </div>
         <div v-if="!seckillList.length" class="mt-2 py-5 text-sm text-muted">
           还没有秒杀活动。左侧创建后会立即出现在前台「限时秒杀」。
@@ -327,7 +327,7 @@ onMounted(() => { void loadAll() })
                 <span class="text-xs" :class="a.status === 'ONGOING' || a.status === 'UPCOMING' ? 'text-preview-teal-text' : 'text-muted'">{{ a.statusLabel }}</span>
               </div>
               <p class="mt-1 text-xs text-muted">《{{ a.bookName }}》 · 原价 ¥{{ formatPrice(a.originalPrice) }} → 秒杀价 <span class="font-semibold text-brand-text">¥{{ formatPrice(a.seckillPrice) }}</span></p>
-              <p class="mt-1.5 text-xs leading-relaxed text-muted">
+              <p class="mt-1.5 text-xs leading-relaxed text-muted tabular-nums">
                 库存 {{ a.stockLeft }} / {{ a.totalStock }} · 已售 {{ a.soldCount }} · 每人限购 {{ a.perUserLimit }} 本<br>
                 {{ formatDateTime(a.startsAt) }} 至 {{ formatDateTime(a.endsAt) }}
               </p>
@@ -402,7 +402,7 @@ onMounted(() => { void loadAll() })
       <div>
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="font-display text-lg font-semibold">已发放的优惠券</h2>
-          <span class="text-xs text-muted">{{ couponList.length }} 种</span>
+          <span class="text-xs text-muted tabular-nums">{{ couponList.length }} 种</span>
         </div>
         <div v-if="!couponList.length" class="mt-2 py-5 text-sm text-muted">
           还没有优惠券模板。左侧创建后会立即开放领取。
@@ -417,7 +417,7 @@ onMounted(() => { void loadAll() })
               <p class="mt-1 text-xs text-muted">
                 {{ c.type === 'PERCENT' ? '折扣券' : '满减券' }} · {{ couponValueLabel(c) }} · {{ c.thresholdAmount > 0 ? `满 ¥${formatPrice(c.thresholdAmount)} 可用` : '无门槛' }}
               </p>
-              <p class="mt-1.5 text-xs leading-relaxed text-muted">
+              <p class="mt-1.5 text-xs leading-relaxed text-muted tabular-nums">
                 已领 {{ c.issuedCount }} / {{ c.totalCount }} 张 · 每人限领 {{ c.perUserLimit }} 张<br>
                 {{ formatDateTime(c.validFrom) }} 至 {{ formatDateTime(c.validUntil) }}
               </p>
