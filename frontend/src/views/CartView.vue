@@ -2,7 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, coverUrl, formatPrice } from '@/api/client'
-import type { Address, UserCouponView } from '@/api/types'
+import type { Address, Book, UserCouponView } from '@/api/types'
+import BookCard from '@/components/BookCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StockBadge from '@/components/StockBadge.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -14,6 +15,19 @@ const cart = useCartStore()
 const auth = useAuthStore()
 const toast = useToastStore()
 const submitting = ref(false)
+/** 左栏下方「顺手再看看」：真实高分书填充桌面 void，过滤已在购物车的；加载失败整区隐藏。 */
+const recommendPool = ref<Book[]>([])
+const recommendBooks = computed(() => {
+  const inCart = new Set((cart.cart?.items ?? []).map(i => i.bookId))
+  return recommendPool.value.filter(b => !inCart.has(b.id)).slice(0, 4)
+})
+async function loadRecommend() {
+  try {
+    recommendPool.value = (await api.books({ page: 1, size: 8, sort: 'ratingDesc' })).items
+  } catch {
+    recommendPool.value = []
+  }
+}
 
 /** 生成 UUID v4 幂等键（非安全上下文无 crypto.randomUUID 时回退 RFC4122 v4 模板，字符集符合后端 1-64 位规则）。 */
 function newIdempotencyKey(): string {
@@ -73,6 +87,7 @@ onMounted(() => {
   void cart.refresh()
   void loadAddresses()
   void loadCoupons()
+  void loadRecommend()
 })
 
 watch(() => auth.isAuthenticated, () => {
@@ -197,7 +212,7 @@ async function checkout() {
 </script>
 
 <template>
-  <div>
+  <div class="pb-24 lg:pb-0">
     <div class="flex items-baseline justify-between gap-4 mt-1">
       <h1 class="text-xl font-semibold">购物车<span v-if="cart.cart?.items.length" class="text-sm font-normal text-muted ml-2">{{ cart.cart.totalQuantity }} 本</span></h1>
       <RouterLink v-if="cart.cart?.items.length" to="/" class="text-[13px] text-accent-muted hover:underline shrink-0">继续选书 →</RouterLink>
@@ -213,7 +228,7 @@ async function checkout() {
 
     <div v-else class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div class="lg:col-span-8">
-        <div class="card-surface border border-line/70 divide-y divide-line/60 overflow-hidden">
+        <div class="card-surface border border-line/60 divide-y divide-line/60 overflow-hidden">
         <div
           v-if="cart.cart.warnings?.length"
           class="bg-camel/15 px-5 py-3.5 text-xs text-ink space-y-1"
@@ -230,37 +245,51 @@ async function checkout() {
             <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted">书</div>
           </div>
           <div class="flex-1 min-w-0">
-            <RouterLink :to="`/books/${item.bookId}`" class="font-display font-semibold text-base hover:text-accent-muted transition truncate block">{{ item.name }}</RouterLink>
+            <RouterLink :to="`/books/${item.bookId}`" class="font-display font-semibold text-base hover:text-accent-muted transition line-clamp-2">{{ item.name }}</RouterLink>
             <div class="flex flex-wrap items-center gap-2 mt-1">
               <p class="text-xs text-muted">{{ item.author }} · 单价 ¥{{ formatPrice(item.unitPrice) }}</p>
               <StockBadge :stock="item.stock" />
             </div>
             <div class="flex items-center gap-3 mt-3">
               <div class="flex items-center rounded-md border border-line bg-canvas/60">
-                <button @click="cart.update(item.bookId, item.quantity - 1)" class="w-9 h-9 text-base text-muted hover:text-accent-muted" aria-label="减少">−</button>
+                <button @click="cart.update(item.bookId, item.quantity - 1)" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition" aria-label="减少">−</button>
                 <span class="w-8 text-center text-sm tabular-nums">{{ item.quantity }}</span>
                 <button
                   @click="cart.update(item.bookId, item.quantity + 1)"
                   :disabled="item.stock !== null && item.quantity >= item.stock"
-                  class="w-9 h-9 text-base text-muted hover:text-accent-muted disabled:opacity-40 disabled:cursor-not-allowed"
+                  class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-r-md transition disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label="增加"
                 >+</button>
               </div>
-              <button @click="cart.remove(item.bookId)" class="text-xs text-muted hover:text-accent-muted transition">移除</button>
+              <button @click="cart.remove(item.bookId)" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2">移除</button>
+              <p class="sm:hidden ml-auto text-right shrink-0">
+                <span class="block text-xs text-muted leading-none">小计</span>
+                <span class="font-display text-lg font-semibold text-ink tabular-nums">¥{{ formatPrice(item.subtotal) }}</span>
+              </p>
             </div>
             <p v-if="item.stock !== null && item.quantity > item.stock" class="text-xs text-accent-muted mt-2">
               《{{ item.name }}》当前库存只有 {{ item.stock }} 本，请调整数量后再下单。
             </p>
           </div>
-          <div class="text-right shrink-0">
+          <div class="hidden sm:block text-right shrink-0">
             <p class="text-xs text-muted">小计</p>
             <p class="font-display text-xl font-semibold text-ink tabular-nums">¥{{ formatPrice(item.subtotal) }}</p>
           </div>
         </div>
         </div>
+
+        <section v-if="recommendBooks.length" class="mt-8">
+          <div class="flex items-baseline justify-between gap-4">
+            <h2 class="font-display text-lg font-semibold">顺手再看看</h2>
+            <RouterLink to="/" class="text-[13px] text-accent-muted hover:underline shrink-0">全部书目 →</RouterLink>
+          </div>
+          <div class="mt-4 grid grid-cols-2 xl:grid-cols-4 gap-4">
+            <BookCard v-for="book in recommendBooks" :key="book.id" :book="book" />
+          </div>
+        </section>
       </div>
 
-      <aside class="lg:col-span-4 card-surface border border-line/70 p-6 lg:sticky lg:top-24">
+      <aside class="lg:col-span-4 card-surface border border-line/60 p-6 lg:sticky lg:top-24">
         <h2 class="font-display text-lg font-semibold">订单摘要</h2>
 
         <!-- 结算区收货地址选择：登录后加载本人地址，默认选中默认地址，可切换 -->
@@ -288,7 +317,7 @@ async function checkout() {
           </div>
           <div v-else class="mt-3 text-xs text-muted leading-relaxed">
             <p>还没有收货地址，<RouterLink to="/addresses" class="text-accent-muted hover:underline">去新增收货地址</RouterLink>。</p>
-            <p class="mt-1.5">不选地址也可以按旧流程下单：后端会用账号资料里注册时的地址作为收货信息（收货人用用户名，不记录电话）。</p>
+            <p class="mt-1.5">不选地址也可下单，将用注册时填写的地址收货。</p>
           </div>
           <p v-if="addressError" class="text-xs text-accent-muted mt-2">{{ addressError }}</p>
         </div>
@@ -352,14 +381,14 @@ async function checkout() {
           </div>
           <div class="border-t border-line pt-4 flex justify-between items-baseline">
             <span class="font-medium">应付合计</span>
-            <span class="font-display text-3xl font-semibold text-ink">¥{{ formatPrice(payableTotal) }}</span>
+            <span class="font-display text-3xl font-semibold text-ink tabular-nums">¥{{ formatPrice(payableTotal) }}</span>
           </div>
         </div>
         <button @click="checkout" :disabled="submitting" class="btn-primary w-full mt-7">
           {{ submitting ? '提交中…' : '提交订单' }}
         </button>
         <p class="text-xs text-muted mt-4 leading-relaxed">
-          提交后可在「我的订单」查看状态。库存以页面显示为准（未维护时显示「库存未知」），价格与订单金额以提交时重算为准。
+          提交后可在「我的订单」查看状态；库存与金额以提交时重算为准。
         </p>
       </aside>
     </div>
