@@ -37,7 +37,7 @@ const pageItems = computed<Array<number | 'ellipsis'>>(() => {
 
 <template>
   <div v-if="totalPages > 1" class="flex flex-wrap items-center justify-between gap-4 pt-8">
-    <span class="text-xs text-muted">第 {{ page }} / {{ totalPages }} 页 · 共 {{ totalElements }} {{ unit }}</span>
+    <span class="text-xs text-muted tabular-nums">第 {{ page }} / {{ totalPages }} 页 · 共 {{ totalElements }} {{ unit }}</span>
     <div class="flex items-center gap-2" role="navigation" aria-label="分页">
       <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="disabled || page <= 1" @click="emit('change', page - 1)">上一页</button>
       <template v-for="(item, index) in pageItems" :key="`${item}-${index}`">

@@ -63,7 +63,7 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
         :aria-pressed="filters.sort === o.value"
         @click="emit('change', { sort: o.value })"
       >{{ o.label }}</button>
-      <span class="shrink-0 w-px bg-line/70 mx-1" aria-hidden="true"></span>
+      <span class="shrink-0 w-px bg-line/60 mx-1" aria-hidden="true"></span>
       <button
         class="pill shrink-0 text-xs !px-3.5 !py-1.5"
         :class="filters.inStockOnly ? 'pill-active' : ''"
@@ -76,13 +76,13 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
     <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
       <span class="mr-1 shrink-0">价格区间</span>
       <input v-model="minDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最低价"
-        aria-label="最低价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs" />
+        aria-label="最低价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
       <span aria-hidden="true">—</span>
       <input v-model="maxDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最高价"
-        aria-label="最高价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs" />
+        aria-label="最高价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
       <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="applyPrice">应用</button>
       <button v-if="hasPrice()" class="pill text-xs !px-3 !py-1.5" @click="clearPrice">清除</button>
-      <span v-if="filters.minPrice !== undefined || filters.maxPrice !== undefined" class="text-xs">
+      <span v-if="filters.minPrice !== undefined || filters.maxPrice !== undefined" class="text-xs tabular-nums">
         已筛选 ¥{{ filters.minPrice ?? 0 }} — {{ filters.maxPrice === undefined ? '不限' : '¥' + filters.maxPrice }}
       </span>
     </div>

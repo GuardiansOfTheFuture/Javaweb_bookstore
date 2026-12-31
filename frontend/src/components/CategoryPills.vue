@@ -10,7 +10,7 @@ const emit = defineEmits<{ select: [id: string | null] }>()
 
 <template>
   <div class="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 no-scrollbar">
-    <button class="pill shrink-0" :class="!activeId ? 'pill-active' : ''" @click="emit('select', null)">
+    <button class="pill shrink-0" :class="!activeId ? 'pill-active' : ''" :aria-pressed="!activeId" @click="emit('select', null)">
       全部书目
     </button>
     <button
@@ -18,6 +18,7 @@ const emit = defineEmits<{ select: [id: string | null] }>()
       :key="cat.id"
       class="pill shrink-0"
       :class="activeId === cat.id ? 'pill-active' : ''"
+      :aria-pressed="activeId === cat.id"
       @click="emit('select', cat.id)"
     >
       {{ cat.name }}

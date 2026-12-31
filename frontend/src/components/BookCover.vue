@@ -35,7 +35,7 @@ const isDemo = computed(() => (props.seed || props.image || '').startsWith('demo
 </script>
 
 <template>
-  <div class="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-surface ring-1 ring-line">
+  <div class="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-surface ring-1 ring-line/60">
     <img
       v-if="src"
       :src="src"
@@ -50,7 +50,7 @@ const isDemo = computed(() => (props.seed || props.image || '').startsWith('demo
       :style="{ background: `linear-gradient(145deg, ${palette[0]}, ${palette[1]})` }"
     >
       <div class="absolute inset-y-0 left-0 w-3 bg-black/15"></div>
-      <div class="relative flex items-center justify-between text-[11px] tracking-[0.2em] uppercase opacity-80">
+      <div class="relative flex items-center justify-between text-xs tracking-[0.2em] uppercase opacity-80">
         <span>纸间书系</span>
         <span v-if="isDemo">DEMO</span>
       </div>

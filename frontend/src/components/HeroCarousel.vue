@@ -275,11 +275,11 @@ onBeforeUnmount(() => {
                         <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
                       </svg>
                       <span class="font-semibold tabular-nums">{{ slide.book.averageRating?.toFixed(1) }}</span>
-                      <span v-if="slide.book.reviewCount > 0" class="hero-review-count">（{{ slide.book.reviewCount }} 条评价）</span>
+                      <span v-if="slide.book.reviewCount > 0" class="hero-review-count tabular-nums">（{{ slide.book.reviewCount }} 条评价）</span>
                     </span>
                   </div>
                   <span class="hero-stock">{{ stockLabel(slide.book.stock) }}</span>
-                  <p class="hero-price font-display font-semibold">
+                  <p class="hero-price font-display font-semibold tabular-nums">
                     <span class="hero-currency">¥</span>{{ formatPrice(slide.book.price) }}
                   </p>
                 </div>
@@ -353,7 +353,7 @@ onBeforeUnmount(() => {
             >
               <div class="hero-copy-card">
                 <span class="hero-eyebrow">
-                  分类专题 · 共 {{ slide.category.bookCount }} 本
+                  分类专题 · 共 <span class="tabular-nums">{{ slide.category.bookCount }}</span> 本
                 </span>
                 <h2 class="hero-title font-display font-semibold line-clamp-2 break-words">
                   {{ slide.category.name }}
@@ -1032,15 +1032,16 @@ onBeforeUnmount(() => {
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.hero-stat dt { font-size: 11px; color: rgba(203, 213, 225, 0.9); margin-top: 2px; }
+.hero-stat dt { font-size: 12px; color: rgba(203, 213, 225, 0.9); margin-top: 2px; }
 .hero-cats { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .hero-cat {
   background: none; border: 0; padding: 4px 0; cursor: pointer;
   font-size: 13px; color: #F1F5F9;
   border-bottom: 1px solid rgba(255,255,255,0.35);
 }
-.hero-cat span { margin-left: 5px; font-size: 11px; color: rgba(203,213,225,0.85); font-variant-numeric: tabular-nums; }
+.hero-cat span { margin-left: 5px; font-size: 12px; color: rgba(203,213,225,0.85); font-variant-numeric: tabular-nums; }
 .hero-cat:hover { border-bottom-color: #fff; }
+.hero-cat:focus-visible, .hero-hot-word:focus-visible, .hero-entry:focus-visible { outline: 2px solid #F8FAFC; outline-offset: 3px; border-radius: 2px; }
 .hero-hot { display: flex; align-items: center; gap: 14px; font-size: 12px; }
 .hero-hot-in-card { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.22); }
 .hero-hot-label { color: rgba(203,213,225,0.85); }

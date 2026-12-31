@@ -356,7 +356,7 @@ function changePage(p: number) {
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
           <h2 class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
-          <span v-if="result" class="text-xs text-muted">共 {{ result.totalElements }} 件商品</span>
+          <span v-if="result" class="text-xs text-muted tabular-nums">共 {{ result.totalElements }} 件商品</span>
         </div>
         <button
           v-if="!isFiltering"
@@ -469,7 +469,7 @@ function changePage(p: number) {
           <article v-for="topic in topics" :key="topic.category.id" class="flex flex-col">
             <div class="flex items-baseline justify-between gap-2">
               <h3 class="text-base font-semibold text-ink">{{ topic.category.name }}</h3>
-              <span class="text-xs text-muted shrink-0">共 {{ topic.total }} 本</span>
+              <span class="text-xs text-muted shrink-0 tabular-nums">共 {{ topic.total }} 本</span>
             </div>
             <p class="mt-1 text-xs text-muted leading-relaxed line-clamp-1">
               {{ topic.category.description || '本店在架分类图书。' }}

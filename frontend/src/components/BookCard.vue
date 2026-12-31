@@ -45,7 +45,7 @@ const hasRating = computed(() =>
             <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />
           </svg>
           <span class="font-semibold text-ink tabular-nums">{{ book.averageRating?.toFixed(1) }}</span>
-          <span class="text-muted truncate">（{{ book.reviewCount }} 条评价）</span>
+          <span class="text-muted truncate tabular-nums">（{{ book.reviewCount }} 条评价）</span>
         </template>
       </div>
 
