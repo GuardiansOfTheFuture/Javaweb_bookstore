@@ -21,9 +21,9 @@ const hasRating = computed(() =>
 
 <template>
   <!-- 电商商品卡：封面、两行截断标题、冷白大号价格（深色默认）、真实评分/评价数、真实库存与分类纯文字、可试读只标一次 -->
-  <article class="group bg-surface border border-line hover:border-brand-text/40 transition-colors rounded-xl p-3.5 flex flex-col">
+  <article class="group bg-surface border border-line/60 hover:border-accent-muted/50 transition-colors rounded-xl p-3.5 flex flex-col">
     <div class="relative">
-      <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)]">
+      <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)] focus-visible:ring-2 ring-accent-muted/50 outline-none">
         <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
       </RouterLink>
       <FavoriteButton :book-id="book.id" class="absolute top-2 right-2" />
@@ -33,7 +33,7 @@ const hasRating = computed(() =>
       <RouterLink
         :to="`/books/${book.id}`"
         :title="book.name"
-        class="text-[13px] sm:text-[15px] font-medium leading-snug text-ink group-hover:text-brand-text transition-colors line-clamp-2 min-h-[2.4em]"
+        class="text-[13px] sm:text-[15px] font-medium leading-snug text-ink group-hover:text-brand-text transition-colors line-clamp-2 min-h-[2.4em] rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none"
       >
         {{ book.name }}
       </RouterLink>

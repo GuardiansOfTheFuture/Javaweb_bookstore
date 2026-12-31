@@ -49,8 +49,8 @@ const pageItems = computed<Array<number | 'ellipsis'>>(() => {
           :aria-label="`第 ${item} 页`"
           :aria-current="item === page ? 'page' : undefined"
           @click="emit('change', item)"
-          class="w-8 h-8 rounded-md text-xs transition"
-          :class="item === page ? 'bg-primary text-on-primary border border-primary' : 'border border-line text-muted hover:border-accent-muted hover:text-accent-muted'"
+          class="w-8 h-8 rounded-md text-xs tabular-nums transition focus-visible:ring-2 ring-accent-muted/50 outline-none"
+          :class="item === page ? 'bg-primary text-on-primary' : 'bg-mist/40 text-muted hover:bg-mist/70 hover:text-ink'"
         >{{ item }}</button>
       </template>
       <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="disabled || page >= totalPages" @click="emit('change', page + 1)">下一页</button>

@@ -361,7 +361,7 @@ function changePage(p: number) {
         <button
           v-if="!isFiltering"
           type="button"
-          class="text-xs text-muted hover:text-brand-text transition"
+          class="text-xs text-muted hover:text-brand-text transition rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none"
           @click="changeFilters({ sort: filters.sort === 'ratingDesc' ? 'name' : 'ratingDesc' })"
         >{{ filters.sort === 'ratingDesc' ? '返回综合排序' : '按评分排序 →' }}</button>
       </div>
@@ -419,13 +419,13 @@ function changePage(p: number) {
           </div>
           <button
             type="button"
-            class="text-xs font-medium text-brand-text hover:underline"
+            class="text-xs font-medium text-brand-text hover:underline rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none"
             @click="changeFilters({ sort: rankMode === 'rating' ? 'ratingDesc' : 'reviewCountDesc' })"
           >按此排序查看全部 →</button>
         </div>
         <ol class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-x-6 gap-y-1">
           <li v-for="(book, i) in rankBooks" :key="book.id">
-            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 border-t border-line/60 py-3 transition h-full">
+            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 border-t border-line/60 py-3 transition h-full rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none">
               <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-brand-text' : 'text-muted'">
                 {{ i + 1 }}
               </span>
@@ -480,7 +480,7 @@ function changePage(p: number) {
                 v-for="book in topic.books.slice(0, 3)"
                 :key="book.id"
                 :to="`/books/${book.id}`"
-                class="block"
+                class="block rounded focus-visible:ring-2 ring-accent-muted/50 outline-none"
                 :title="book.name"
               >
                 <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
@@ -490,7 +490,7 @@ function changePage(p: number) {
             <div class="mt-auto pt-4">
               <button
                 type="button"
-                class="text-left text-xs font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+                class="text-left text-xs font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none"
                 @click="goCategory(topic.category.id)"
               >
                 查看「{{ topic.category.name }}」全部商品 →
@@ -501,7 +501,7 @@ function changePage(p: number) {
       </section>
 
       <!-- 服务说明条：只陈述当前已上线的真实功能，不写运费/包邮/退换承诺 -->
-      <section class="mt-10 grid grid-cols-2 lg:grid-cols-5 gap-x-8 gap-y-5 border-t border-line pt-6" aria-label="服务说明">
+      <section class="mt-10 grid grid-cols-2 lg:grid-cols-5 gap-x-8 gap-y-5 border-t border-line/60 pt-6" aria-label="服务说明">
         <div v-for="item in serviceItems" :key="item.tag">
           <h3 class="text-sm font-semibold text-ink">{{ item.title }}</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-muted">{{ item.desc }}</p>
