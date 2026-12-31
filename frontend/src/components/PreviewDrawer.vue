@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
             <!-- 进度条：已读/上限 -->
             <div v-if="preview?.hasPreview" class="mt-3">
               <div class="flex items-center justify-between text-xs text-muted mb-1.5">
-                <span>试读进度：<strong class="text-ink font-medium">{{ readChars }}</strong> / {{ preview.previewLimitChars }} 字（上限）</span>
+                <span class="tabular-nums">试读进度：<strong class="text-ink font-medium">{{ readChars }}</strong> / {{ preview.previewLimitChars }} 字（上限）</span>
                 <span class="tabular-nums">{{ progressPercent }}%</span>
               </div>
               <div class="h-1.5 w-full rounded-full bg-mist overflow-hidden" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100">
@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
               <div class="flex-1 min-h-0 flex flex-col md:flex-row">
                 <!-- 目录（桌面左栏 / 移动顶部横向列表） -->
                 <aside class="md:w-52 shrink-0 bg-surface border-b md:border-b-0 md:border-r border-line/60 md:overflow-y-auto max-h-44 md:max-h-none overflow-y-auto">
-                  <div class="px-3 py-2 text-xs font-medium text-muted bg-canvas/70 sticky top-0">
+                  <div class="px-3 py-2 text-xs font-medium text-muted bg-canvas/70 sticky top-0 tabular-nums">
                     目录（共 {{ preview.totalChapters }} 章）
                   </div>
                   <ul>
@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
                   <template v-if="activeChapter">
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line/60">
                       <h3 class="text-base font-bold text-ink leading-snug">{{ activeChapter.title }}</h3>
-                      <span class="text-xs text-muted">全章 {{ activeChapter.charCount }} 字</span>
+                      <span class="text-xs text-muted tabular-nums">全章 {{ activeChapter.charCount }} 字</span>
                     </div>
 
                     <!-- 锁定章：不显示任何正文，只显示购买引导 -->

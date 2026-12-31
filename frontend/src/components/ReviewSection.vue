@@ -176,7 +176,7 @@ async function removeMine() {
 
 <template>
   <section class="mt-9 sm:mt-10" aria-labelledby="reviews-heading">
-    <h2 id="reviews-heading" class="text-xl font-semibold">读者评价</h2>
+    <h2 id="reviews-heading" class="text-base font-bold text-ink">读者评价</h2>
 
     <!-- 汇总：平均分大字 + 星级 + 真实条数（全量口径，不随星级筛选/分页变小）；无评价时不编造 0 分 -->
     <div class="mt-6 flex flex-wrap items-center gap-x-10 gap-y-5">
@@ -186,7 +186,7 @@ async function removeMine() {
       </div>
       <div class="space-y-2">
         <StarRating :value="summary?.averageRating ?? 0" size="md" />
-        <p class="text-xs text-muted">
+        <p class="text-xs text-muted tabular-nums">
           <template v-if="summary && summary.reviewCount > 0">共 {{ summary.reviewCount }} 条真实评价</template>
           <template v-else>暂无评分</template>
         </p>
@@ -239,7 +239,7 @@ async function removeMine() {
               :disabled="busy" @click="removeMine">
               删除我的评价
             </button>
-            <span class="text-xs text-muted">{{ content.trim().length }} / 1000 字</span>
+            <span class="text-xs text-muted tabular-nums">{{ content.trim().length }} / 1000 字</span>
           </div>
         </template>
         <template v-else>
@@ -272,13 +272,13 @@ async function removeMine() {
 
       <!-- 评价列表 / 真实空状态（区分无评价与该星级无评价） -->
       <div v-if="reviews.length === 0 && ratingFilter !== null && summary.reviewCount > 0"
-        class="mt-5 py-6">
+        class="mt-5 py-5">
         <p class="font-display text-base font-medium">没有 {{ ratingFilter }} 星的评价</p>
         <p class="text-xs text-muted mt-2">换个星级看看，或清除筛选查看全部 {{ summary.reviewCount }} 条评价。</p>
         <button type="button" class="btn-ghost mt-4" :disabled="refreshing" @click="selectRatingFilter(null)">清除筛选</button>
       </div>
 
-      <div v-else-if="reviews.length === 0" class="mt-5 py-6">
+      <div v-else-if="reviews.length === 0" class="mt-5 py-5">
         <div class="inline-flex text-muted/45" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4"
             stroke-linejoin="round" fill="none">
@@ -290,8 +290,8 @@ async function removeMine() {
       </div>
 
       <template v-else>
-        <ul class="mt-6 space-y-3" :aria-busy="refreshing">
-          <li v-for="r in reviews" :key="r.id" class="card-surface p-5">
+        <ul class="mt-2 divide-y divide-line/60" :aria-busy="refreshing">
+          <li v-for="r in reviews" :key="r.id" class="py-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-3">
                 <span class="inline-flex w-8 h-8 items-center justify-center rounded-full bg-mist text-secondary text-xs font-medium">
@@ -302,7 +302,7 @@ async function removeMine() {
                   class="rounded bg-brand-soft px-1.5 py-0.5 text-xs font-medium text-brand-text">已购评价</span>
                 <StarRating :value="r.rating" size="sm" />
               </div>
-              <span class="text-xs text-muted">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>
+              <span class="text-xs text-muted tabular-nums">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>
             </div>
             <p class="text-sm leading-7 text-ink/85 mt-3 whitespace-pre-wrap break-words">{{ r.content }}</p>
           </li>

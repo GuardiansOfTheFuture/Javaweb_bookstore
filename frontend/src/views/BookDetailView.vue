@@ -228,7 +228,7 @@ function scrollToTab(key: typeof activeTab.value) {
                 v-else
                 type="button"
                 @click="openPreview()"
-                class="w-full aspect-[3/4] rounded-lg border-2 border-preview-teal bg-preview-teal-soft/50 p-5 flex flex-col justify-between text-left transition hover:bg-preview-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
+                class="w-full aspect-[3/4] rounded-lg border border-preview-teal/40 bg-preview-teal-soft/50 p-5 flex flex-col justify-between text-left transition hover:bg-preview-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
               >
                 <div>
                   <span class="inline-block rounded bg-preview-teal px-2 py-0.5 text-xs font-medium text-white">免费试读前10%</span>
@@ -244,7 +244,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   type="button"
                   @click="activeGalleryThumb = 'cover'"
                   class="w-12 h-16 rounded-md overflow-hidden border-2 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
-                  :class="activeGalleryThumb === 'cover' ? 'border-brand' : 'border-line'"
+                  :class="activeGalleryThumb === 'cover' ? 'border-brand' : 'border-line/60'"
                   aria-label="查看封面大图"
                 >
                   <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
@@ -308,7 +308,7 @@ function scrollToTab(key: typeof activeTab.value) {
                 <button @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="增加数量">+</button>
               </div>
               <!-- 库存状态只在上方 StockBadge 标一处，这里只留可购上限提示 -->
-              <span v-if="book.stock !== null && book.stock > 0" class="text-xs text-muted">
+              <span v-if="book.stock !== null && book.stock > 0" class="text-xs text-muted tabular-nums">
                 <template v-if="quantity >= book.stock">已达当前库存上限 {{ book.stock }} 本</template>
                 <template v-else>最多可购 {{ maxQuantity }} 本</template>
               </span>
@@ -364,7 +364,7 @@ function scrollToTab(key: typeof activeTab.value) {
               <button type="button" class="mt-1.5 rounded text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadRelated">点击重试</button>
             </div>
 
-            <p v-else-if="!related.length" class="mt-4 text-xs text-muted py-4 text-center">暂时没有更多同类推荐</p>
+            <p v-else-if="!related.length" class="mt-4 text-xs text-muted py-4">暂时没有更多同类推荐</p>
 
             <ul v-else class="mt-2 divide-y divide-line/60">
               <li v-for="item in related.slice(0, 4)" :key="item.id">
@@ -396,7 +396,7 @@ function scrollToTab(key: typeof activeTab.value) {
         >
           {{ t.label }}
           <span v-if="t.key === 'preview' && preview?.hasPreview" class="ml-1 rounded bg-preview-teal-soft px-1.5 py-0.5 text-xs text-preview-teal-text font-medium">前10%</span>
-          <span v-if="t.key === 'reviews' && book.reviewCount > 0" class="ml-1 text-xs text-muted">({{ book.reviewCount }})</span>
+          <span v-if="t.key === 'reviews' && book.reviewCount > 0" class="ml-1 text-xs text-muted tabular-nums">({{ book.reviewCount }})</span>
         </button>
       </div>
 
@@ -439,7 +439,7 @@ function scrollToTab(key: typeof activeTab.value) {
         </div>
 
         <template v-else>
-          <p class="mt-3 text-xs text-muted leading-relaxed">
+          <p class="mt-3 text-xs text-muted leading-relaxed tabular-nums">
             试读正文总字数 {{ preview.totalChars }} 字，公开上限 {{ preview.previewLimitChars }} 字（{{ preview.previewPercent }}%）。点击标「试读」的章节立即阅读，标「购买后解锁」的章节可预览目录。
           </p>
           <!-- 演示内容明确标注 -->
@@ -456,7 +456,7 @@ function scrollToTab(key: typeof activeTab.value) {
               >
                 <span class="min-w-0">
                   <span class="block text-sm text-ink font-medium truncate">第 {{ ch.chapterNo }} 章 · {{ ch.title }}</span>
-                  <span class="block text-xs text-muted mt-0.5">全章 {{ ch.charCount }} 字<span v-if="ch.readable && ch.truncated"> · 试读展示前部正文</span><span v-else-if="ch.readable"> · 可完整阅读本章</span></span>
+                  <span class="block text-xs text-muted mt-0.5 tabular-nums">全章 {{ ch.charCount }} 字<span v-if="ch.readable && ch.truncated"> · 试读展示前部正文</span><span v-else-if="ch.readable"> · 可完整阅读本章</span></span>
                 </span>
                 <span class="shrink-0 text-xs font-medium" :class="ch.readable ? 'text-preview-teal-text' : 'text-muted'">{{ ch.readable ? '试读' : '购买后解锁' }}</span>
               </button>
@@ -502,7 +502,7 @@ function scrollToTab(key: typeof activeTab.value) {
             <button type="button" class="btn-ghost !py-1.5 !px-3 !text-xs" @click="loadRelated">重新加载推荐</button>
           </div>
 
-          <p v-else-if="related.length === 0" class="mt-6 text-center text-sm text-muted py-6">店里目前可推荐的其他书不多，欢迎回首页书目看看。</p>
+          <p v-else-if="related.length === 0" class="mt-6 text-sm text-muted py-6">店里目前可推荐的其他书不多，欢迎回首页书目看看。</p>
 
           <div v-else class="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
             <article v-for="item in related" :key="item.id" class="group flex flex-col">
