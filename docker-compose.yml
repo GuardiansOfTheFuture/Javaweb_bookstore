@@ -8,7 +8,9 @@ name: folio-bookstore
 services:
   mysql:
     image: mysql:8.0
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    restart: unless-stopped
+    # 与 sql/bookstore.sql 中显式 DEFAULT CHARSET=utf8mb4 的建表口径一致，避免外键列排序规则不兼容。
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
     environment:
       MYSQL_ROOT_PASSWORD: ${FOLIO_MYSQL_ROOT_PASSWORD:-bookstore}
       MYSQL_DATABASE: bookstore
@@ -29,6 +31,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "${FOLIO_REDIS_PORT:-6379}:6379"
@@ -42,6 +45,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${FOLIO_RABBIT_USER:-bookstore}
       RABBITMQ_DEFAULT_PASS: ${FOLIO_RABBIT_PASSWORD:-bookstore}
@@ -59,6 +63,7 @@ services:
   backend:
     build:
       context: ./backend
+    restart: unless-stopped
     environment:
       BOOKSTORE_DB_URL: jdbc:mysql://mysql:3306/bookstore?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
       BOOKSTORE_DB_USER: bookstore
@@ -90,6 +95,7 @@ services:
   frontend:
     build:
       context: ./frontend
+    restart: unless-stopped
     ports:
       - "${FOLIO_FRONTEND_PORT:-15173}:80"
     depends_on:
