@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 @click="emit('close')"
-                class="w-8 h-8 shrink-0 rounded-lg border border-line flex items-center justify-center text-muted hover:text-ink transition"
+                class="w-8 h-8 shrink-0 rounded-lg border border-line/60 flex items-center justify-center text-muted hover:text-ink hover:bg-canvas/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
                 aria-label="关闭试读"
               >✕</button>
             </div>
@@ -181,13 +181,13 @@ onBeforeUnmount(() => {
 
             <template v-else>
               <!-- 演示内容标注 -->
-              <div v-if="isDemoContent" class="px-4 sm:px-6 py-2.5 bg-preview-teal-soft text-preview-teal-text text-xs leading-relaxed border-b border-line">
+              <div v-if="isDemoContent" class="px-4 sm:px-6 py-2.5 bg-preview-teal-soft text-preview-teal-text text-xs leading-relaxed border-b border-line/60">
                 演示说明：以下章节标题与导读正文均标注「演示试读」，为基于本书简介撰写的原创导读示例，不是原著正文，不摘自原著段落。
               </div>
 
               <div class="flex-1 min-h-0 flex flex-col md:flex-row">
                 <!-- 目录（桌面左栏 / 移动顶部横向列表） -->
-                <aside class="md:w-52 shrink-0 bg-surface border-b md:border-b-0 md:border-r border-line md:overflow-y-auto max-h-44 md:max-h-none overflow-y-auto">
+                <aside class="md:w-52 shrink-0 bg-surface border-b md:border-b-0 md:border-r border-line/60 md:overflow-y-auto max-h-44 md:max-h-none overflow-y-auto">
                   <div class="px-3 py-2 text-xs font-medium text-muted bg-canvas/70 sticky top-0">
                     目录（共 {{ preview.totalChapters }} 章）
                   </div>
@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
                       <button
                         type="button"
                         @click="selectChapter(ch)"
-                        class="w-full text-left px-3 py-2.5 text-xs flex items-start justify-between gap-2 border-l-2 transition"
+                        class="w-full text-left px-3 py-2.5 text-xs flex items-start justify-between gap-2 border-l-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50"
                         :class="ch.chapterNo === activeChapter?.chapterNo
                           ? 'border-preview-teal bg-preview-teal-soft/60 text-ink font-medium'
                           : 'border-transparent text-muted hover:bg-canvas/60 hover:text-ink'"
@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
                 <!-- 正文阅读区 -->
                 <div ref="bodyScroller" class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5">
                   <template v-if="activeChapter">
-                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line/60">
                       <h3 class="text-base font-bold text-ink leading-snug">{{ activeChapter.title }}</h3>
                       <span class="text-xs text-muted">全章 {{ activeChapter.charCount }} 字</span>
                     </div>
@@ -262,7 +262,7 @@ onBeforeUnmount(() => {
                     </div>
 
                     <!-- 非边界的可读章底部也提供温和「下一章」操作 -->
-                    <div v-else class="mt-8 pt-4 border-t border-line flex justify-end">
+                    <div v-else class="mt-8 pt-4 border-t border-line/60 flex justify-end">
                       <button
                         v-if="activeChapter.chapterNo < (chapters[chapters.length - 1]?.chapterNo ?? 0)"
                         type="button"
@@ -279,7 +279,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 底部购买条（价格真实，缺货禁用，复用现有购物车 store） -->
-          <footer v-if="book" class="bg-surface border-t border-line px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
+          <footer v-if="book" class="bg-surface border-t border-line/60 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
               <span class="text-brand-text text-xl font-bold tabular-nums">¥{{ formatPrice(book.price) }}</span>
               <StockBadge :stock="book.stock" />

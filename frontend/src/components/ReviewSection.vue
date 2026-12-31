@@ -194,14 +194,14 @@ async function removeMine() {
     </div>
 
     <div v-if="loading" class="mt-6 space-y-3">
-      <div v-for="n in 2" :key="n" class="card-surface p-5 space-y-3">
+      <div v-for="n in 2" :key="n" class="py-2 space-y-3">
         <div class="skeleton h-3 w-24 rounded"></div>
         <div class="skeleton h-3 w-full rounded"></div>
         <div class="skeleton h-3 w-2/3 rounded"></div>
       </div>
     </div>
 
-    <div v-else-if="error && !summary" class="card-surface mt-6 px-6 py-8 text-center">
+    <div v-else-if="error && !summary" class="mt-6 py-6">
       <p class="text-sm text-muted">{{ error }}</p>
       <button type="button" class="btn-ghost mt-4" @click="load({ syncForm: true })">重新加载</button>
     </div>
@@ -235,7 +235,7 @@ async function removeMine() {
             <button type="button" class="btn-primary" :disabled="busy" @click="submit">
               {{ busy ? '提交中…' : myReview ? '修改评价' : '发表评价' }}
             </button>
-            <button v-if="myReview" type="button" class="text-xs text-muted hover:text-accent-muted transition disabled:opacity-50"
+            <button v-if="myReview" type="button" class="rounded text-xs text-muted hover:text-accent-muted transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
               :disabled="busy" @click="removeMine">
               删除我的评价
             </button>
@@ -257,13 +257,13 @@ async function removeMine() {
           type="button"
           :disabled="refreshing"
           :aria-pressed="ratingFilter === option.value"
-          class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition disabled:opacity-50"
+          class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
           :class="ratingFilter === option.value
             ? 'border-brand bg-brand-soft text-brand-text'
-            : 'border-line bg-surface text-ink hover:border-brand/50'"
+            : 'border-line/60 bg-surface text-ink hover:border-brand/50'"
           @click="selectRatingFilter(option.value)"
         >
-          {{ option.label }}<span class="ml-1 text-xs text-muted">{{ option.count }}</span>
+          {{ option.label }}<span class="ml-1 text-xs text-muted tabular-nums">{{ option.count }}</span>
         </button>
       </div>
 
@@ -272,13 +272,13 @@ async function removeMine() {
 
       <!-- 评价列表 / 真实空状态（区分无评价与该星级无评价） -->
       <div v-if="reviews.length === 0 && ratingFilter !== null && summary.reviewCount > 0"
-        class="card-surface mt-5 px-6 py-9 text-center">
+        class="mt-5 py-6">
         <p class="font-display text-base font-medium">没有 {{ ratingFilter }} 星的评价</p>
         <p class="text-xs text-muted mt-2">换个星级看看，或清除筛选查看全部 {{ summary.reviewCount }} 条评价。</p>
         <button type="button" class="btn-ghost mt-4" :disabled="refreshing" @click="selectRatingFilter(null)">清除筛选</button>
       </div>
 
-      <div v-else-if="reviews.length === 0" class="card-surface mt-5 px-6 py-9 text-center">
+      <div v-else-if="reviews.length === 0" class="mt-5 py-6">
         <div class="inline-flex text-muted/45" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4"
             stroke-linejoin="round" fill="none">
