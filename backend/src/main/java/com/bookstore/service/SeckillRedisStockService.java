@@ -128,6 +128,30 @@ public class SeckillRedisStockService {
             return 1
             """, Long.class);
 
+    /**
+     * 取消秒杀订单补偿：仅当前状态 SUCCESS 时执行（重复执行不重复加库存）。
+     * ARGV[3]=1 时库存与限购额度归还活动池（活动进行中）；=0 时只同步状态为
+     * CANCELLED（活动已结束/已停用，库存已回补图书库存）。
+     */
+    private static final DefaultRedisScript<Long> RELEASE_AFTER_CANCEL_SCRIPT = new DefaultRedisScript<>("""
+            local current = redis.call('HGET', KEYS[4], 'status')
+            if current ~= 'SUCCESS' then
+                return 0
+            end
+            if redis.call('GET', KEYS[3]) ~= ARGV[1] then
+                return 0
+            end
+            if ARGV[3] == '1' then
+                redis.call('HINCRBY', KEYS[1], 'stock', tonumber(ARGV[2]))
+                local left = redis.call('HINCRBY', KEYS[2], ARGV[1], -tonumber(ARGV[2]))
+                if left <= 0 then
+                    redis.call('HDEL', KEYS[2], ARGV[1])
+                end
+            end
+            redis.call('HSET', KEYS[4], 'status', 'CANCELLED', 'message', '订单已取消，库存已归还')
+            return 1
+            """, Long.class);
+
     private static final DefaultRedisScript<Long> COMPLETE_SCRIPT = new DefaultRedisScript<>("""
             redis.call('HSET', KEYS[1], 'status', 'SUCCESS', 'orderId', ARGV[1], 'message', '下单成功')
             return 1
@@ -197,6 +221,18 @@ public class SeckillRedisStockService {
                     userId, String.valueOf(quantity), truncate(message, 180));
         } catch (RuntimeException e) {
             log.warn("回滚 Redis 秒杀预扣并标记失败时异常（请求 {}）：{}", requestId, e.getClass().getSimpleName());
+        }
+    }
+
+    /** 取消秒杀订单后同步 Redis（DB 事务提交后调用）：失败只 warn，DB 为准。 */
+    public void releaseAfterOrderCancel(String activityId, String requestId, String userId,
+                                        int quantity, boolean restoreStock) {
+        try {
+            redis.execute(RELEASE_AFTER_CANCEL_SCRIPT, keys(activityId, requestId),
+                    userId, String.valueOf(quantity), restoreStock ? "1" : "0");
+        } catch (RuntimeException e) {
+            log.warn("取消秒杀订单同步 Redis 库存时异常（请求 {}）：{}",
+                    requestId, e.getClass().getSimpleName());
         }
     }
 

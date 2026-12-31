@@ -75,6 +75,12 @@ public class OrderService {
      * 不传 couponId 的普通下单与既有行为完全一致；Spring 容器总会注入。
      */
     private CouponService couponService;
+    /**
+     * 秒杀订单取消归还组件（可选 setter 注入，同 couponService 模式）：
+     * 旧单测直接 new OrderService 时为 null，秒杀单取消回退旧行为回补图书库存；
+     * Spring 容器总会注入，活动进行中库存与限购额度归还活动池。
+     */
+    private SeckillOrderCancelService seckillOrderCancelService;
 
     private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
 
@@ -123,6 +129,11 @@ public class OrderService {
     @Autowired(required = false)
     public void setCouponService(CouponService couponService) {
         this.couponService = couponService;
+    }
+
+    @Autowired(required = false)
+    public void setSeckillOrderCancelService(SeckillOrderCancelService seckillOrderCancelService) {
+        this.seckillOrderCancelService = seckillOrderCancelService;
     }
 
     /**
@@ -656,11 +667,18 @@ public class OrderService {
         }
 
         List<OrderItemEntity> items = orderItemRepository.findByOrderIdOrderById(orderId);
-        for (OrderItemEntity item : items) {
-            Integer qty = item.getQuantity();
-            if (item.getBook() != null && qty != null && qty > 0) {
-                // stock=null 或图书行不存在时 UPDATE 命中 0 行不动；同事务内要么全回补要么整体回滚。
-                bookRepository.restoreStock(item.getBook().getId(), qty);
+        // 秒杀单：活动进行中库存与限购额度归还活动池（请求置 CANCELLED），此时绝不再回补
+        // book.stock，避免同一件库存双份；活动已结束/已停用或旧数据则回退下面的图书库存回补。
+        boolean returnedToSeckillPool = seckillOrderCancelService != null
+                && "SECKILL".equals(order.getSource())
+                && seckillOrderCancelService.restoreAfterOrderCancel(order, LocalDateTime.now(clock));
+        if (!returnedToSeckillPool) {
+            for (OrderItemEntity item : items) {
+                Integer qty = item.getQuantity();
+                if (item.getBook() != null && qty != null && qty > 0) {
+                    // stock=null 或图书行不存在时 UPDATE 命中 0 行不动；同事务内要么全回补要么整体回滚。
+                    bookRepository.restoreStock(item.getBook().getId(), qty);
+                }
             }
         }
         OrderEntity fresh = orderRepository.findById(orderId)

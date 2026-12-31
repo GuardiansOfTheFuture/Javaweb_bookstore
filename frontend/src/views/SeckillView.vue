@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
     </div>
 
     <p class="mt-6 text-xs leading-relaxed text-muted">
-      秒杀订单按活动价独立结算，不叠加优惠券；订单取消后对应秒杀库存不再返还活动库存。请确认需要后再抢购。
+      秒杀订单按活动价独立结算，不叠加优惠券；活动进行中取消订单，库存与限购额度会归还活动池，可再次抢购。
     </p>
   </div>
 </template>

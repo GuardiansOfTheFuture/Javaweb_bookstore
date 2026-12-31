@@ -330,4 +330,75 @@ class SeckillApiTest {
         assertEquals(4, bookRepository.findById(book.getId()).orElseThrow().getStock(),
                 "重复关停不得重复归还库存");
     }
+
+    @Test
+    void cancelSeckillOrderReturnsStockAndLimitToRunningActivity() throws Exception {
+        BookEntity book = createBook(); // 库存 5
+        String admin = adminLogin();
+        String userA = registerUser();
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0);
+        MvcResult created = mvc.perform(post("/api/admin/seckill/activities")
+                        .header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of(
+                                "bookId", book.getId(), "title", "取消归还测试秒杀", "description", "取消归还",
+                                "seckillPrice", 19.9, "totalStock", 2, "perUserLimit", 1,
+                                "startsAt", now.minusMinutes(1).toString(),
+                                "endsAt", now.plusHours(2).toString()))))
+                .andExpect(status().isOk()).andReturn();
+        String activityId = data(created).path("id").asText();
+        createdActivityIds.add(activityId);
+        assertEquals(3, bookRepository.findById(book.getId()).orElseThrow().getStock(),
+                "创建活动预占 2 本后图书可售库存应为 3");
+
+        String requestA = UUID.randomUUID().toString();
+        assertEquals("QUEUED", purchase(userA, activityId, requestA).path("status").asText());
+        JsonNode successA = awaitStatus(userA, requestA);
+        assertEquals("SUCCESS", successA.path("status").asText());
+        String orderId = successA.path("orderId").asText();
+        assertEquals(1, activityRepository.findById(activityId).orElseThrow().getAvailableStock());
+
+        // 活动进行中取消：库存与限购额度归还活动池，book.stock 不动，请求置 CANCELLED
+        MvcResult cancelled = mvc.perform(post("/api/orders/" + orderId + "/cancel")
+                        .header("Authorization", userA))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals("CANCELLED", data(cancelled).path("status").asText());
+        assertEquals(2, activityRepository.findById(activityId).orElseThrow().getAvailableStock(),
+                "取消后活动库存应归还到抢购前");
+        assertEquals(3, bookRepository.findById(book.getId()).orElseThrow().getStock(),
+                "归还活动池时不得再回补图书库存，避免同一件库存双份");
+        assertEquals("CANCELLED", requestRepository.findById(requestA).orElseThrow().getStatus());
+        MvcResult requestStatus = mvc.perform(get("/api/seckill/requests/" + requestA)
+                        .header("Authorization", userA))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals("CANCELLED", data(requestStatus).path("status").asText());
+        assertEquals("已取消订单", data(requestStatus).path("statusLabel").asText());
+
+        // 重复取消幂等，不重复归还
+        mvc.perform(post("/api/orders/" + orderId + "/cancel").header("Authorization", userA))
+                .andExpect(status().isOk());
+        assertEquals(2, activityRepository.findById(activityId).orElseThrow().getAvailableStock(),
+                "重复取消不得重复归还活动库存");
+        assertEquals(3, bookRepository.findById(book.getId()).orElseThrow().getStock());
+
+        // 限购额度已释放：同一用户可再次抢购成功
+        String requestB = UUID.randomUUID().toString();
+        assertEquals("QUEUED", purchase(userA, activityId, requestB).path("status").asText(),
+                "取消后限购额度应释放，可再次抢购");
+        JsonNode successB = awaitStatus(userA, requestB);
+        assertEquals("SUCCESS", successB.path("status").asText());
+        String orderIdB = successB.path("orderId").asText();
+        assertEquals(1, activityRepository.findById(activityId).orElseThrow().getAvailableStock());
+
+        // 活动已结束后取消：回补图书库存，活动库存不变，请求仍置 CANCELLED
+        SeckillActivityEntity stored = activityRepository.findById(activityId).orElseThrow();
+        stored.setEndsAt(now.minusMinutes(1));
+        activityRepository.save(stored);
+        mvc.perform(post("/api/orders/" + orderIdB + "/cancel").header("Authorization", userA))
+                .andExpect(status().isOk());
+        assertEquals(4, bookRepository.findById(book.getId()).orElseThrow().getStock(),
+                "活动结束后取消应回补图书可售库存");
+        assertEquals(1, activityRepository.findById(activityId).orElseThrow().getAvailableStock(),
+                "活动结束后取消不得再改活动库存");
+        assertEquals("CANCELLED", requestRepository.findById(requestB).orElseThrow().getStatus());
+    }
 }

@@ -529,6 +529,7 @@ public class SeckillService {
         return switch (status) {
             case "SUCCESS" -> "下单成功";
             case "FAILED" -> "抢购失败";
+            case "CANCELLED" -> "已取消订单";
             default -> "排队中";
         };
     }

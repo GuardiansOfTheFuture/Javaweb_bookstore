@@ -189,7 +189,7 @@ java -jar target/bookstore-backend-1.0.0.jar
 - 抢购先返回 `QUEUED`，客户端用 `requestId` 轮询 `/api/seckill/requests/{id}`；消费事务完成后才置 `SUCCESS` 并返回 `orderId`。
 - 消费失败会补偿库存与限购额度并写 `FAILED`；`requestId` 主键 + `orders.seckill_request_id` 唯一约束保证 MQ 重复投递幂等。
 - Redis 模式运行中若 Redis 故障，秒杀接口返回 503，不会静默切换到数据库扣减，避免两套库存口径混用。缓存层仍可独立降级到 Caffeine。
-- 秒杀订单按活动价独立结算，不叠加优惠券；取消秒杀订单会把数量回补到图书在售库存（不再回补活动库存）。
+- 秒杀订单按活动价独立结算，不叠加优惠券；取消秒杀订单时，活动进行中库存与每人限购额度归还活动池（可再次抢购、请求置 `CANCELLED`），活动已结束/已停用则回补图书在售库存，重复取消不重复归还。
 
 ### 优惠券
 
@@ -242,7 +242,7 @@ cd backend && mvn -B test
 cd frontend && npm run build
 ```
 
-当前后端共 97 个测试类、542 个测试（含新增 JWT 刷新轮换、秒杀本地异步全链路、优惠券领取/核销/回退、AI SSE 流式与会话隔离），前端通过 `vue-tsc --noEmit` 与 Vite 生产构建。此外已使用真实 Redis 7 + RabbitMQ 3 对 10 个用户并发抢 3 本库存进行联调：仅 3 个请求被受理且生成 3 笔唯一订单，其余 7 个请求返回售罄，Redis 库存归零、RabbitMQ 队列无积压；详见架构文档。
+当前后端共 97 个测试类、543 个测试（含新增 JWT 刷新轮换、秒杀本地异步全链路、优惠券领取/核销/回退、AI SSE 流式与会话隔离），前端通过 `vue-tsc --noEmit` 与 Vite 生产构建。此外已使用真实 Redis 7 + RabbitMQ 3 对 10 个用户并发抢 3 本库存进行联调：仅 3 个请求被受理且生成 3 笔唯一订单，其余 7 个请求返回售罄，Redis 库存归零、RabbitMQ 队列无积压；详见架构文档。
 
 ## 文档
 
