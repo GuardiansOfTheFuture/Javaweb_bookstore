@@ -214,8 +214,8 @@ async function removeMine() {
             <h3 class="text-sm font-medium">{{ myReview ? '我的评价' : '写下你的评价' }}</h3>
             <span v-if="myReview" class="flex items-center gap-2">
               <span v-if="myReview.verifiedPurchase"
-                class="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand-text">已购评价</span>
-              <span class="text-[11px] text-muted">已评价，可修改或删除</span>
+                class="rounded bg-brand-soft px-1.5 py-0.5 text-xs font-medium text-brand-text">已购评价</span>
+              <span class="text-xs text-muted">已评价，可修改或删除</span>
             </span>
           </div>
           <div class="mt-4 flex flex-wrap items-center gap-3">
@@ -239,7 +239,7 @@ async function removeMine() {
               :disabled="busy" @click="removeMine">
               删除我的评价
             </button>
-            <span class="text-[11px] text-muted">{{ content.trim().length }} / 1000 字</span>
+            <span class="text-xs text-muted">{{ content.trim().length }} / 1000 字</span>
           </div>
         </template>
         <template v-else>
@@ -263,7 +263,7 @@ async function removeMine() {
             : 'border-line bg-surface text-ink hover:border-brand/50'"
           @click="selectRatingFilter(option.value)"
         >
-          {{ option.label }}<span class="ml-1 text-[11px] text-muted">{{ option.count }}</span>
+          {{ option.label }}<span class="ml-1 text-xs text-muted">{{ option.count }}</span>
         </button>
       </div>
 
@@ -299,10 +299,10 @@ async function removeMine() {
                 </span>
                 <span class="text-sm font-medium">{{ r.username }}</span>
                 <span v-if="r.verifiedPurchase"
-                  class="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand-text">已购评价</span>
+                  class="rounded bg-brand-soft px-1.5 py-0.5 text-xs font-medium text-brand-text">已购评价</span>
                 <StarRating :value="r.rating" size="sm" />
               </div>
-              <span class="text-[11px] text-muted">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>
+              <span class="text-xs text-muted">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>
             </div>
             <p class="text-sm leading-7 text-ink/85 mt-3 whitespace-pre-wrap break-words">{{ r.content }}</p>
           </li>

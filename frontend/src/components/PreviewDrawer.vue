@@ -134,10 +134,10 @@ onBeforeUnmount(() => {
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="rounded bg-preview-teal px-2 py-0.5 text-[11px] font-medium text-white">
+                  <span class="rounded bg-preview-teal px-2 py-0.5 text-xs font-medium text-white">
                     免费试读前{{ preview?.previewPercent ?? 10 }}%
                   </span>
-                  <span v-if="isDemoContent" class="rounded bg-preview-teal-soft px-2 py-0.5 text-[11px] font-medium text-preview-teal-text">
+                  <span v-if="isDemoContent" class="rounded bg-preview-teal-soft px-2 py-0.5 text-xs font-medium text-preview-teal-text">
                     演示试读内容
                   </span>
                 </div>
@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
               <div class="flex-1 min-h-0 flex flex-col md:flex-row">
                 <!-- 目录（桌面左栏 / 移动顶部横向列表） -->
                 <aside class="md:w-52 shrink-0 bg-surface border-b md:border-b-0 md:border-r border-line md:overflow-y-auto max-h-44 md:max-h-none overflow-y-auto">
-                  <div class="px-3 py-2 text-[11px] font-medium text-muted bg-canvas/70 sticky top-0">
+                  <div class="px-3 py-2 text-xs font-medium text-muted bg-canvas/70 sticky top-0">
                     目录（共 {{ preview.totalChapters }} 章）
                   </div>
                   <ul>
@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
                       >
                         <span class="min-w-0 line-clamp-2 leading-snug">第 {{ ch.chapterNo }} 章 · {{ ch.title.replace(/^演示试读 · /, '') }}</span>
                         <span
-                          class="shrink-0 rounded px-1.5 py-0.5 text-[11px] leading-none"
+                          class="shrink-0 rounded px-1.5 py-0.5 text-xs leading-none"
                           :class="ch.readable ? 'bg-preview-teal-soft text-preview-teal-text' : 'bg-mist text-muted'"
                         >{{ ch.readable ? '试读' : '购买后解锁' }}</span>
                       </button>

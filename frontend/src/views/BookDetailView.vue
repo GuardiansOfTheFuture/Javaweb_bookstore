@@ -181,7 +181,7 @@ function scrollToTab(key: typeof activeTab.value) {
 </script>
 
 <template>
-  <div class="pb-4 lg:pb-0">
+  <div class="pb-28 lg:pb-0">
     <div class="flex items-center gap-2 text-xs text-muted">
       <RouterLink to="/" class="hover:text-brand-text transition">首页</RouterLink>
       <span>›</span>
@@ -231,7 +231,7 @@ function scrollToTab(key: typeof activeTab.value) {
                 class="w-full aspect-[3/4] rounded-lg border-2 border-preview-teal bg-preview-teal-soft/50 p-5 flex flex-col justify-between text-left transition hover:bg-preview-teal-soft"
               >
                 <div>
-                  <span class="inline-block rounded bg-preview-teal px-2 py-0.5 text-[11px] font-medium text-white">免费试读前10%</span>
+                  <span class="inline-block rounded bg-preview-teal px-2 py-0.5 text-xs font-medium text-white">免费试读前10%</span>
                   <p class="mt-4 text-base font-bold text-ink leading-snug line-clamp-3">{{ book.name }}</p>
                   <p class="mt-2 text-xs text-muted">{{ preview?.totalChapters ?? 0 }} 章试读目录 · 点击翻开试读</p>
                 </div>
@@ -257,7 +257,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   aria-label="试读预览"
                 >
                   <span class="text-sm font-bold">读</span>
-                  <span class="text-[11px] mt-0.5">试读</span>
+                  <span class="text-xs mt-0.5">试读</span>
                 </button>
                 <span v-if="preview?.hasPreview" class="text-xs text-muted leading-snug">支持在线试读<br>前 10% 内容</span>
                 <span v-else class="text-xs text-muted leading-snug">试读内容<br>暂未开放</span>
@@ -294,7 +294,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   <span class="text-lg">¥</span><span class="text-3xl">{{ formatPrice(book.price) }}</span>
                 </span>
               </div>
-              <span class="text-[11px] text-muted">价格以本页与提交订单时显示为准</span>
+              <span class="text-xs text-muted">价格以本页与提交订单时显示为准</span>
             </div>
 
             <p class="mt-4 text-sm leading-relaxed text-muted line-clamp-3">{{ cleanDescription || '暂无内容简介。' }}</p>
@@ -374,7 +374,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   </div>
                   <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-ink line-clamp-2 leading-snug group-hover:text-brand-text transition">{{ item.name }}</p>
-                    <p class="text-[11px] text-muted mt-1 truncate">{{ reasonText(item.reason) }} · {{ item.author }}</p>
+                    <p class="text-xs text-muted mt-1 truncate">{{ reasonText(item.reason) }} · {{ item.author }}</p>
                     <p class="text-[15px] font-bold text-brand-text tabular-nums mt-1">¥{{ formatPrice(item.price) }}</p>
                   </div>
                 </RouterLink>
@@ -395,7 +395,7 @@ function scrollToTab(key: typeof activeTab.value) {
           :class="activeTab === t.key ? 'border-brand text-brand-text font-semibold' : 'border-transparent text-muted hover:text-ink'"
         >
           {{ t.label }}
-          <span v-if="t.key === 'preview' && preview?.hasPreview" class="ml-1 rounded bg-preview-teal-soft px-1.5 py-0.5 text-[11px] text-preview-teal-text font-medium">前10%</span>
+          <span v-if="t.key === 'preview' && preview?.hasPreview" class="ml-1 rounded bg-preview-teal-soft px-1.5 py-0.5 text-xs text-preview-teal-text font-medium">前10%</span>
           <span v-if="t.key === 'reviews' && book.reviewCount > 0" class="ml-1 text-xs text-muted">({{ book.reviewCount }})</span>
         </button>
       </div>
@@ -447,12 +447,12 @@ function scrollToTab(key: typeof activeTab.value) {
             <strong>演示内容标注：</strong>本书试读章节为「演示试读」原创导读示例（非原著正文、不抄录原著段落），每章标题与导读开头均含「演示试读」字样，仅用于帮助读者了解内容方向。
           </div>
 
-          <ul class="mt-2 divide-y divide-line/70">
+          <ul class="mt-2 divide-y divide-line/60">
             <li v-for="ch in preview.chapters" :key="ch.chapterNo">
               <button
                 type="button"
                 @click="openPreview(ch.chapterNo)"
-                class="w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-canvas/80 transition"
+                class="w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-surface/70 transition"
               >
                 <span class="min-w-0">
                   <span class="block text-sm text-ink font-medium truncate">第 {{ ch.chapterNo }} 章 · {{ ch.title }}</span>
@@ -471,7 +471,7 @@ function scrollToTab(key: typeof activeTab.value) {
           规格参数
         </h2>
         <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
-          <div v-for="row in specRows" :key="row.label" class="flex items-start text-sm border-b border-line/70 pb-3">
+          <div v-for="row in specRows" :key="row.label" class="flex items-start text-sm border-b border-line/60 pb-3">
             <dt class="w-20 shrink-0 text-muted">{{ row.label }}</dt>
             <dd class="flex-1 text-ink break-all">{{ row.value }}</dd>
           </div>
@@ -505,17 +505,17 @@ function scrollToTab(key: typeof activeTab.value) {
           <p v-else-if="related.length === 0" class="mt-6 text-center text-sm text-muted py-6">店里目前可推荐的其他书不多，欢迎回首页书目看看。</p>
 
           <div v-else class="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            <article v-for="item in related" :key="item.id" class="group rounded-xl p-3 flex flex-col bg-surface border border-line hover:border-brand-text/40 transition-colors">
+            <article v-for="item in related" :key="item.id" class="group flex flex-col">
               <RouterLink :to="`/books/${item.id}`" class="relative block overflow-hidden rounded-md">
                 <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
               </RouterLink>
               <div class="flex-1 flex flex-col pt-2.5">
-                <RouterLink :to="`/books/${item.id}`" class="text-xs font-medium text-ink leading-snug group-hover:text-brand-text transition line-clamp-2">
+                <RouterLink :to="`/books/${item.id}`" class="text-sm font-medium text-ink leading-snug group-hover:text-brand-text transition line-clamp-2">
                   {{ item.name }}
                 </RouterLink>
                 <p class="text-xs text-muted mt-1 truncate">{{ reasonText(item.reason) }} · {{ item.author }}</p>
                 <div class="mt-auto pt-2 flex items-center justify-between gap-1">
-                  <span class="text-sm font-bold text-brand-text tabular-nums">¥{{ formatPrice(item.price) }}</span>
+                  <span class="text-[15px] font-bold text-brand-text tabular-nums">¥{{ formatPrice(item.price) }}</span>
                   <StockBadge :stock="item.stock" />
                 </div>
               </div>
@@ -524,8 +524,8 @@ function scrollToTab(key: typeof activeTab.value) {
         </div>
       </section>
 
-      <!-- 移动端底部固定购买栏：试读 | 加入购物车 | 立即购买 -->
-      <div class="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-surface border-t border-line px-3 py-2.5 flex items-center gap-2 shadow-soft">
+      <!-- 移动端底部液态玻璃购买浮条（与购物车 sticky 条同口径）：试读 | 加入购物车 | 立即购买 -->
+      <div class="fixed bottom-3 left-3 right-3 z-40 lg:hidden liquid-glass rounded-2xl px-3 py-2.5 flex items-center gap-2">
         <button type="button" class="btn-preview flex-1 !py-2.5 !px-2" @click="openPreview()">试读</button>
         <button type="button" class="btn-primary flex-1 !py-2.5 !px-2" :disabled="outOfStock" @click="addToCart(false)">
           {{ outOfStock ? '暂时缺货' : '加入购物车' }}
