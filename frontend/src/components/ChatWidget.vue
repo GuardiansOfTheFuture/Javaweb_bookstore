@@ -24,7 +24,8 @@ interface ChatMessage {
 
 const route = useRoute()
 const auth = useAuthStore()
-const isBookDetailPage = computed(() => route.path.startsWith('/books/'))
+// 详情/购物车移动端有底部操作条，AI 浮钮上移避让
+const hasMobileActionBar = computed(() => route.path.startsWith('/books/') || route.path === '/cart')
 
 const WIDGET_CONVERSATION_KEY = 'bookstore_ai_widget_conversation'
 const WIDGET_GREETING = '你好，我是纸间荐书助手。你可以问我书名、作者、价格和库存，问哪些书可以免费试读，也可以问下单、运费等店内常见问题。我只按店里真实的书目、常见问题与公开试读内容回答，价格和库存以图书页面为准。'
@@ -160,7 +161,7 @@ watch(() => auth.user?.id ?? null, () => resetChat())
 <template>
   <div
     class="fixed right-5 z-[60] flex flex-col items-end"
-    :class="isBookDetailPage ? 'bottom-20 lg:bottom-5' : 'bottom-5'"
+    :class="hasMobileActionBar ? 'bottom-24 lg:bottom-5' : 'bottom-5'"
   >
     <Transition name="panel">
       <section
