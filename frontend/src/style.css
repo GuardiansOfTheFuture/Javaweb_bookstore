@@ -349,7 +349,7 @@
   /* 库存徽标：低饱和冷灰体系 */
   /* 库存纯文字，不做胶囊标签 */
   .stock-badge {
-    @apply inline-flex items-center text-xs text-muted tabular-nums;
+    @apply inline-flex items-center gap-1.5 text-xs text-muted tabular-nums;
   }
   .stock-badge.in { @apply text-muted; }
   .stock-badge.out { @apply text-ink font-medium; }

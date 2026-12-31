@@ -215,13 +215,14 @@ function scrollToTab(key: typeof activeTab.value) {
         <div class="lg:col-span-3">
           <div class="lg:sticky lg:top-20">
             <div class="max-w-[260px] sm:max-w-xs mx-auto lg:max-w-none">
-              <BookCover
-                v-if="activeGalleryThumb === 'cover'"
-                :image="book.image"
-                :title="book.name"
-                :author="book.author"
-                :seed="book.id"
-              />
+              <div v-if="activeGalleryThumb === 'cover'" class="rounded-md shadow-[0_18px_44px_-20px_rgba(7,11,18,0.55)]">
+                <BookCover
+                  :image="book.image"
+                  :title="book.name"
+                  :author="book.author"
+                  :seed="book.id"
+                />
+              </div>
               <!-- 画廊第二个缩略态：试读预览卡（点击直接开阅读抽屉） -->
               <button
                 v-else
@@ -306,10 +307,10 @@ function scrollToTab(key: typeof activeTab.value) {
                 <span class="w-10 text-center text-sm font-medium text-ink tabular-nums">{{ quantity }}</span>
                 <button @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink disabled:opacity-40" aria-label="增加数量">+</button>
               </div>
-              <span class="text-xs text-muted">
-                {{ stockLabel(book.stock) }}
-                <template v-if="book.stock !== null && book.stock > 0 && quantity >= book.stock">（已达当前库存上限 {{ book.stock }} 本）</template>
-                <template v-else-if="book.stock !== null && book.stock > 0">（最多可购 {{ maxQuantity }} 本）</template>
+              <!-- 库存状态只在上方 StockBadge 标一处，这里只留可购上限提示 -->
+              <span v-if="book.stock !== null && book.stock > 0" class="text-xs text-muted">
+                <template v-if="quantity >= book.stock">已达当前库存上限 {{ book.stock }} 本</template>
+                <template v-else>最多可购 {{ maxQuantity }} 本</template>
               </span>
             </div>
 
@@ -342,7 +343,7 @@ function scrollToTab(key: typeof activeTab.value) {
 
         <!-- 右：同类推荐（复用 related 接口） -->
         <aside class="lg:col-span-3" aria-label="同类推荐">
-          <div>
+          <div class="lg:sticky lg:top-20">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-bold text-ink">同类推荐</h2>
               <button type="button" @click="scrollToTab('related')" class="text-xs text-muted hover:text-brand-text">更多 →</button>
@@ -365,16 +366,16 @@ function scrollToTab(key: typeof activeTab.value) {
 
             <p v-else-if="!related.length" class="mt-4 text-xs text-muted py-4 text-center">暂时没有更多同类推荐</p>
 
-            <ul v-else class="mt-3">
+            <ul v-else class="mt-2 divide-y divide-line/60">
               <li v-for="item in related.slice(0, 4)" :key="item.id">
-                <RouterLink :to="`/books/${item.id}`" class="group py-2.5 first:pt-1 flex items-start gap-2.5">
-                  <div class="w-14 shrink-0">
+                <RouterLink :to="`/books/${item.id}`" class="group py-3 flex items-start gap-3">
+                  <div class="w-16 shrink-0">
                     <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
                   </div>
                   <div class="min-w-0 flex-1">
-                    <p class="text-[13px] font-medium text-ink line-clamp-2 leading-snug group-hover:text-brand-text transition">{{ item.name }}</p>
+                    <p class="text-sm font-medium text-ink line-clamp-2 leading-snug group-hover:text-brand-text transition">{{ item.name }}</p>
                     <p class="text-[11px] text-muted mt-1 truncate">{{ reasonText(item.reason) }} · {{ item.author }}</p>
-                    <p class="text-sm font-bold text-brand-text tabular-nums mt-0.5">¥{{ formatPrice(item.price) }}</p>
+                    <p class="text-[15px] font-bold text-brand-text tabular-nums mt-1">¥{{ formatPrice(item.price) }}</p>
                   </div>
                 </RouterLink>
               </li>
@@ -404,7 +405,7 @@ function scrollToTab(key: typeof activeTab.value) {
         <h2 class="text-base font-bold text-ink">
           商品详情
         </h2>
-        <div class="mt-4 text-sm leading-7 text-ink/90 whitespace-pre-wrap">{{ cleanDescription || '暂无内容简介。' }}</div>
+        <div class="mt-4 max-w-3xl text-sm leading-7 text-ink/90 whitespace-pre-wrap">{{ cleanDescription || '暂无内容简介。' }}</div>
         <p class="mt-4 text-xs text-muted leading-relaxed max-w-3xl">
           试读口径说明：公开试读上限为本书全部试读章节总字数的 10%（向下取整），跨界章节正文精确截断到上限；目录展示全部试读章节标题，未进入上限的章节仅显示「购买后解锁」，公开页面不会返回其正文。
         </p>
@@ -504,7 +505,7 @@ function scrollToTab(key: typeof activeTab.value) {
           <p v-else-if="related.length === 0" class="mt-6 text-center text-sm text-muted py-6">店里目前可推荐的其他书不多，欢迎回首页书目看看。</p>
 
           <div v-else class="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            <article v-for="item in related" :key="item.id" class="group rounded-xl p-3 flex flex-col bg-surface">
+            <article v-for="item in related" :key="item.id" class="group rounded-xl p-3 flex flex-col bg-surface border border-line hover:border-brand-text/40 transition-colors">
               <RouterLink :to="`/books/${item.id}`" class="relative block overflow-hidden rounded-md">
                 <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
               </RouterLink>

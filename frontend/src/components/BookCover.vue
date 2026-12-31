@@ -35,7 +35,7 @@ const isDemo = computed(() => (props.seed || props.image || '').startsWith('demo
 </script>
 
 <template>
-  <div class="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-surface">
+  <div class="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-surface ring-1 ring-line">
     <img
       v-if="src"
       :src="src"
