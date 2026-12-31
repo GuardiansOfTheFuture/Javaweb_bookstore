@@ -316,7 +316,7 @@ onMounted(() => { void loadAll() })
           <h2 class="font-display text-lg font-semibold">已创建的活动</h2>
           <span class="text-xs text-muted">{{ seckillList.length }} 场</span>
         </div>
-        <div v-if="!seckillList.length" class="mt-4 rounded-xl border border-line bg-surface px-5 py-8 text-sm text-muted">
+        <div v-if="!seckillList.length" class="mt-2 py-5 text-sm text-muted">
           还没有秒杀活动。左侧创建后会立即出现在前台「限时秒杀」。
         </div>
         <div v-else class="mt-3 space-y-2.5">
@@ -404,7 +404,7 @@ onMounted(() => { void loadAll() })
           <h2 class="font-display text-lg font-semibold">已发放的优惠券</h2>
           <span class="text-xs text-muted">{{ couponList.length }} 种</span>
         </div>
-        <div v-if="!couponList.length" class="mt-4 rounded-xl border border-line bg-surface px-5 py-8 text-sm text-muted">
+        <div v-if="!couponList.length" class="mt-2 py-5 text-sm text-muted">
           还没有优惠券模板。左侧创建后会立即开放领取。
         </div>
         <div v-else class="mt-3 space-y-2.5">

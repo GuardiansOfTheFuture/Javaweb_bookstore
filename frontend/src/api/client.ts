@@ -873,7 +873,7 @@ export function orderStatusLabel(order: { state?: boolean; status?: string | nul
 /** 四态徽标配色：墨石冷灰体系（雾灰底、冷银描边、墨黑实底、弱化描边），深浅色模式通用。 */
 export function orderBadgeClass(status: OrderStatus): string {
   switch (status) {
-      case 'PENDING': return 'bg-mist text-secondary border border-mist'
+      case 'PENDING': return 'bg-accent-soft text-accent-muted border border-accent-muted/30'
       case 'SHIPPED': return 'bg-surface text-ink border border-accent/50'
       case 'COMPLETED': return 'bg-primary text-on-primary border border-primary'
       case 'CANCELLED': return 'bg-transparent text-muted border border-line'

@@ -125,8 +125,8 @@ const overviewError = ref('')
 const chartMetric = ref<'orderCount' | 'revenue'>('orderCount')
 const overviewStatuses: OrderStatus[] = ['PENDING', 'SHIPPED', 'COMPLETED', 'CANCELLED']
 const statusBarClasses: Record<OrderStatus, string> = {
-  PENDING: 'bg-accent-muted/40',
-  SHIPPED: 'bg-accent-muted/70',
+  PENDING: 'bg-accent-muted',
+  SHIPPED: 'bg-accent-muted/60',
   COMPLETED: 'bg-primary',
   CANCELLED: 'bg-mist',
 }
@@ -1766,7 +1766,7 @@ async function confirmOrdersBatch() {
 
     <div v-else-if="!auth.isAdmin" class="mt-8">
       <div class="card-surface px-6 py-9 text-center">
-        <p class="text-3xl mb-3">🔐</p>
+        <svg class="mx-auto mb-3 h-8 w-8 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>
         <h2 class="font-display text-lg font-semibold">需要管理员权限</h2>
         <p class="text-xs text-muted mt-2">请使用配置在 BOOKSTORE_ADMIN_USERS 中的管理员账号登录。</p>
         <RouterLink to="/login" class="btn-primary mt-6">去登录</RouterLink>
@@ -1849,8 +1849,9 @@ async function confirmOrdersBatch() {
                     :title="`${day.date}：${formatCount(day.orderCount)} 单 · 未取消营收 ${formatCurrency(day.revenue)}`">
                     <span class="text-xs text-muted mb-1.5 whitespace-nowrap">{{ chartBarLabel(day[chartMetric]) }}</span>
                     <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line">
-                      <div class="w-full max-w-[36px] rounded-t bg-accent-muted/80 hover:bg-primary transition-all"
-                        :style="{ height: `${barHeightPercent(day[chartMetric])}%` }"></div>
+                      <div class="w-full max-w-[36px] rounded-t transition-all"
+                        :class="day[chartMetric] > 0 ? 'bg-accent-muted/80 hover:bg-primary' : 'bg-mist/60'"
+                        :style="{ height: day[chartMetric] > 0 ? `${barHeightPercent(day[chartMetric])}%` : '2px' }"></div>
                     </div>
                     <span class="text-xs text-muted mt-2">{{ day.date.slice(5) }}</span>
                     <span class="text-xs text-muted mt-0.5">{{ formatCount(day.orderCount) }} 单</span>
@@ -1990,8 +1991,8 @@ async function confirmOrdersBatch() {
             <p v-if="!sidebarCollapsed" class="hidden lg:block text-xs text-muted mb-1.5 px-3">{{ group.label }}</p>
             <div class="flex lg:flex-col gap-1">
               <button v-for="t in group.items" :key="t.key" @click="tab = t.key"
-                class="nav-motion nav-motion--link h-9 px-3 rounded-md text-sm text-left whitespace-nowrap transition border-l-2"
-                :class="tab === t.key ? 'bg-brand-soft/80 text-ink font-semibold border-brand rounded-full' : 'border-transparent text-muted hover:text-ink rounded-full'"
+                class="nav-motion nav-motion--link h-9 px-3 text-sm text-left whitespace-nowrap transition rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
+                :class="tab === t.key ? 'bg-brand-soft/80 text-ink font-semibold' : 'text-muted hover:text-ink'"
                 :data-tip="sidebarCollapsed ? t.label : undefined">
                 <span :class="sidebarCollapsed ? 'lg:hidden' : ''">{{ t.label }}</span>
                 <span v-if="sidebarCollapsed" class="hidden lg:inline">{{ t.label.slice(0, 1) }}</span>
@@ -2000,10 +2001,10 @@ async function confirmOrdersBatch() {
               </button>
             </div>
           </div>
+          <button type="button" class="hidden lg:block w-full border-t border-line/60 pt-3 px-3 text-left text-xs text-muted hover:text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 rounded-md" @click="sidebarCollapsed = !sidebarCollapsed">
+            {{ sidebarCollapsed ? '展开 ›' : '‹ 折叠' }}
+          </button>
         </div>
-        <button type="button" class="hidden lg:block mt-2 px-3 text-xs text-muted hover:text-ink" @click="sidebarCollapsed = !sidebarCollapsed">
-          {{ sidebarCollapsed ? '展开 ›' : '‹ 折叠' }}
-        </button>
       </aside>
       <div class="flex-1 min-w-0 lg:[&>*]:mt-0">
 
@@ -2566,7 +2567,7 @@ async function confirmOrdersBatch() {
         <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mb-5" @submit.prevent="submitOrderSearch">
           <label for="admin-order-search-input" class="sr-only">搜索订单号、书名或用户名</label>
           <input id="admin-order-search-input" v-model="orderKeywordInput" type="search"
-            placeholder="搜索订单号、书名或用户名…" class="input-field !border-brand flex-1 min-w-0" />
+            placeholder="搜索订单号、书名或用户名…" class="input-field flex-1 min-w-0" />
           <button type="submit" :disabled="orderLoading" class="btn-primary !px-6 shrink-0">搜索</button>
           <button v-if="orderKeywordInput || orderAppliedQ" type="button" :disabled="orderLoading"
             class="btn-ghost shrink-0" @click="clearOrderSearch">清除</button>
@@ -2999,7 +3000,7 @@ async function confirmOrdersBatch() {
 
         <div class="card-surface overflow-x-auto">
           <table v-if="auditLogs.length" class="w-full min-w-[720px] text-left text-sm">
-            <thead class="border-b border-line text-xs uppercase tracking-wider text-muted">
+            <thead class="border-b border-line text-xs text-muted">
               <tr>
                 <th class="px-4 py-3 font-medium">时间</th>
                 <th class="px-4 py-3 font-medium">管理员</th>
