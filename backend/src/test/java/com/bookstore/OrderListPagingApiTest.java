@@ -46,17 +46,17 @@ class OrderListPagingApiTest {
     private final List<String> createdOrderIds = new ArrayList<>();
     private final List<String> createdBookIds = new ArrayList<>();
     private final List<String> createdUserIds = new ArrayList<>();
-    private boolean orderItemBookFkDropped = false;
+    private String droppedOrderItemBookFkName = null;
 
     @AfterEach
     void tearDown() {
         for (String orderId : createdOrderIds) {
             jdbcTemplate.update("delete from orderitem where order_id = ?", orderId);
         }
-        if (orderItemBookFkDropped) {
-            jdbcTemplate.execute("alter table orderitem add constraint book_id_FK "
-                    + "foreign key (book_id) references book(id)");
-            orderItemBookFkDropped = false;
+        if (droppedOrderItemBookFkName != null) {
+            jdbcTemplate.execute("alter table orderitem add constraint \""
+                    + droppedOrderItemBookFkName + "\" foreign key (book_id) references book(id)");
+            droppedOrderItemBookFkName = null;
         }
         for (String orderId : createdOrderIds) {
             jdbcTemplate.update("delete from orders where id = ?", orderId);
@@ -397,9 +397,14 @@ class OrderListPagingApiTest {
         String book = createBook("DeletedBook-" + tok);
         String orderId = insertOrder(user[0], LocalDateTime.of(2026, 12, 12, 10, 0),
                 "PENDING", false, List.of(book));
-        // 模拟图书被删：摘掉 orderitem.book_id 外键后删书，留下悬空引用（与复购测试同法，清理时恢复）
-        jdbcTemplate.execute("alter table orderitem drop constraint book_id_FK");
-        orderItemBookFkDropped = true;
+        // 模拟图书被删：摘掉 orderitem.book_id 外键后删书，留下悬空引用（与复购测试同法，清理时恢复）。
+        // 外键名由 Hibernate 生成、全新库里不是固定名，必须动态查，不能硬编码（否则依赖其它测试先跑并改名恢复，CI 顺序不同就红）。
+        String fkName = jdbcTemplate.queryForObject(
+                "select constraint_name from information_schema.key_column_usage "
+                        + "where table_name = 'orderitem' and column_name = 'book_id'", String.class);
+        assertTrue(fkName != null && !fkName.isBlank(), "orderitem.book_id 外键应存在");
+        jdbcTemplate.execute("alter table orderitem drop constraint \"" + fkName + "\"");
+        droppedOrderItemBookFkName = fkName;
         jdbcTemplate.update("delete from book where id = ?", book);
         createdBookIds.remove(book);
 

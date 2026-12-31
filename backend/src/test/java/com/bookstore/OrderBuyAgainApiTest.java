@@ -70,7 +70,7 @@ class OrderBuyAgainApiTest {
     private final Set<String> cartTokens = new LinkedHashSet<>();
     private final Map<String, Integer> originalStocks = new HashMap<>();
     private final Map<String, Double> originalPrices = new HashMap<>();
-    private boolean orderItemBookFkDropped = false;
+    private String droppedOrderItemBookFkName = null;
 
     @BeforeEach
     void snapshotBooks() {
@@ -87,10 +87,10 @@ class OrderBuyAgainApiTest {
             jdbcTemplate.update("delete from orderitem where order_id = ?", orderId);
         }
         // 再恢复 orderitem.book_id 外键（此前已删完测试产生的悬空引用）
-        if (orderItemBookFkDropped) {
-            jdbcTemplate.execute("alter table orderitem add constraint book_id_FK "
-                    + "foreign key (book_id) references book(id)");
-            orderItemBookFkDropped = false;
+        if (droppedOrderItemBookFkName != null) {
+            jdbcTemplate.execute("alter table orderitem add constraint \""
+                    + droppedOrderItemBookFkName + "\" foreign key (book_id) references book(id)");
+            droppedOrderItemBookFkName = null;
         }
         for (String orderId : createdOrderIds) {
             jdbcTemplate.update("delete from orders where id = ?", orderId);
@@ -424,7 +424,7 @@ class OrderBuyAgainApiTest {
                         + "where table_name = 'orderitem' and column_name = 'book_id'", String.class);
         assertNotNull(fkName);
         jdbcTemplate.execute("alter table orderitem drop constraint \"" + fkName + "\"");
-        orderItemBookFkDropped = true;
+        droppedOrderItemBookFkName = fkName;
         jdbcTemplate.update("delete from book where id = ?", delBook);
         assertFalse(bookRepository.existsById(delBook));
 
