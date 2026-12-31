@@ -20,6 +20,8 @@ import com.bookstore.repository.AdminAuditLogRepository;
 import com.bookstore.repository.AuthSessionRepository;
 import com.bookstore.repository.BookRepository;
 import com.bookstore.repository.CategoryRepository;
+import com.bookstore.repository.OrderItemRepository;
+import com.bookstore.repository.OrderRepository;
 import com.bookstore.repository.StockAlertSubscriptionRepository;
 import com.bookstore.repository.UserNotificationRepository;
 import com.bookstore.repository.UserRepository;
@@ -62,6 +64,9 @@ class StockAlertSubscriptionApiTest {
     @Autowired private UserRepository userRepository;
     @Autowired private AuthSessionRepository sessionRepository;
     @Autowired private AdminAuditLogRepository auditRepository;
+    @Autowired private OrderRepository orderRepository;
+    @Autowired private OrderItemRepository orderItemRepository;
+    private final List<String> createdOrderIds = new ArrayList<>();
 
     private final List<String> createdUserIds = new ArrayList<>();
     private final List<String> createdBookIds = new ArrayList<>();
@@ -89,6 +94,11 @@ class StockAlertSubscriptionApiTest {
                 bookRepository.save(b);
             });
         }
+        for (String orderId : createdOrderIds) {
+            orderItemRepository.deleteAll(orderItemRepository.findByOrderIdOrderById(orderId));
+            orderRepository.findById(orderId).ifPresent(orderRepository::delete);
+        }
+        createdOrderIds.clear();
         createdBookIds.forEach(id -> bookRepository.findById(id).ifPresent(bookRepository::delete));
         sessionRepository.findAll().stream()
                 .filter(s -> createdUserIds.contains(s.getUserId()))
@@ -564,5 +574,80 @@ class StockAlertSubscriptionApiTest {
         mvc.perform(get("/api/books/" + DEMO_BOOK_OUT_OF_STOCK + "/stock-alert")
                         .header("Authorization", user.auth()))
                 .andExpect(jsonPath("$.data.subscribed").value(false));
+    }
+
+    /** 取消订单回补库存使图书由缺货变有货时，同样触发到货提醒（不只后台编辑/补货）。 */
+    @Test
+    void cancelOrderRestoringOutOfStockBookNotifiesSubscribersOnce() throws Exception {
+        TestUser buyer = registerUser("sa-cancel-buyer");
+        TestUser watcher = registerUser("sa-cancel-watcher");
+        BookEntity book = newBook("取消回补到货测试书", 1);
+
+        // 买家买走最后一本，库存 1→0；订阅者在缺货时订阅到货提醒。
+        String orderId = placeOrder(buyer, book.getId(), 1);
+        assertEquals(0, bookRepository.findById(book.getId()).orElseThrow().getStock());
+        mvc.perform(post("/api/books/" + book.getId() + "/stock-alert")
+                        .header("Authorization", watcher.auth()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.notified").value(false));
+        assertTrue(arrivalNotifications(watcher.auth()).isEmpty());
+
+        // 买家取消订单回补 0→1：订阅者收到到货通知、notified_at 置位。
+        mvc.perform(post("/api/orders/" + orderId + "/cancel")
+                        .header("Authorization", buyer.auth()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+        assertEquals(1, bookRepository.findById(book.getId()).orElseThrow().getStock());
+        List<JsonNode> notices = arrivalNotifications(watcher.auth());
+        assertEquals(1, notices.size(), "取消回补由缺货变有货应发一条到货通知");
+        assertTrue(notices.get(0).path("content").asText().contains(book.getName()));
+        StockAlertSubscriptionEntity row = subscriptionRepository
+                .findByUserIdAndBookId(watcher.userId(), book.getId()).orElseThrow();
+        assertNotNull(row.getNotifiedAt(), "到货通知发出后 notified_at 应置位");
+
+        // 重复取消幂等：不重复回补、不重复发通知。
+        mvc.perform(post("/api/orders/" + orderId + "/cancel")
+                        .header("Authorization", buyer.auth()))
+                .andExpect(status().isOk());
+        assertEquals(1, bookRepository.findById(book.getId()).orElseThrow().getStock());
+        assertEquals(1, arrivalNotifications(watcher.auth()).size());
+
+        // 本来有货时取消不触发：库存 3 的书买 1 本再取消（回补前 2>0），新订阅者无通知。
+        BookEntity inStock = newBook("有货取消不通知书", 3);
+        TestUser watcher2 = registerUser("sa-cancel-watcher2");
+        String order2 = placeOrder(buyer, inStock.getId(), 1);
+        StockAlertSubscriptionEntity pending = new StockAlertSubscriptionEntity();
+        pending.setId(UUID.randomUUID().toString());
+        pending.setUserId(watcher2.userId());
+        pending.setBookId(inStock.getId());
+        pending.setCreatedAt(LocalDateTime.now(clock));
+        subscriptionRepository.save(pending);
+        mvc.perform(post("/api/orders/" + order2 + "/cancel")
+                        .header("Authorization", buyer.auth()))
+                .andExpect(status().isOk());
+        assertEquals(3, bookRepository.findById(inStock.getId()).orElseThrow().getStock());
+        assertTrue(arrivalNotifications(watcher2.auth()).isEmpty(),
+                "回补前本来有货不应发到货通知");
+        assertNull(subscriptionRepository
+                .findByUserIdAndBookId(watcher2.userId(), inStock.getId())
+                .orElseThrow().getNotifiedAt());
+    }
+
+    private String placeOrder(TestUser buyer, String bookId, int qty) throws Exception {
+        MvcResult cart = mvc.perform(post("/api/cart/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("bookId", bookId, "quantity", qty))))
+                .andExpect(status().isOk()).andReturn();
+        String cartToken = data(cart).path("cartToken").asText();
+        JsonNode order = data(mvc.perform(post("/api/orders")
+                        .header("Authorization", buyer.auth())
+                        .header("X-Cart-Token", cartToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andReturn());
+        createdOrderIds.add(order.path("id").asText());
+        return order.path("id").asText();
     }
 }

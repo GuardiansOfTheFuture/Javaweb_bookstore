@@ -81,6 +81,12 @@ public class OrderService {
      * Spring 容器总会注入，活动进行中库存与限购额度归还活动池。
      */
     private SeckillOrderCancelService seckillOrderCancelService;
+    /**
+     * 缺货到货提醒触发器（可选 setter 注入，同 couponService 模式）：
+     * 旧单测直接 new OrderService 时为 null，取消回补不触发通知、行为不变；
+     * Spring 容器总会注入，取消回补使图书由缺货变有货时通知订阅者。
+     */
+    private StockAlertSubscriptionService stockAlertSubscriptionService;
 
     private static final Pattern IDEMPOTENCY_KEY_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
 
@@ -134,6 +140,12 @@ public class OrderService {
     @Autowired(required = false)
     public void setSeckillOrderCancelService(SeckillOrderCancelService seckillOrderCancelService) {
         this.seckillOrderCancelService = seckillOrderCancelService;
+    }
+
+    @Autowired(required = false)
+    public void setStockAlertSubscriptionService(
+            StockAlertSubscriptionService stockAlertSubscriptionService) {
+        this.stockAlertSubscriptionService = stockAlertSubscriptionService;
     }
 
     /**
@@ -673,11 +685,28 @@ public class OrderService {
                 && "SECKILL".equals(order.getSource())
                 && seckillOrderCancelService.restoreAfterOrderCancel(order, LocalDateTime.now(clock));
         if (!returnedToSeckillPool) {
+            // 按图书聚合回补数量（同单同书多行只回补/触发一次），并在回补前记录旧库存，
+            // 供回补后判定「缺货→有货」触发到货提醒；旧库存取回补前实查值，不用明细关联实体。
+            Map<String, Integer> restoreQtyByBookId = new LinkedHashMap<>();
+            Map<String, BookEntity> bookById = new LinkedHashMap<>();
             for (OrderItemEntity item : items) {
                 Integer qty = item.getQuantity();
                 if (item.getBook() != null && qty != null && qty > 0) {
-                    // stock=null 或图书行不存在时 UPDATE 命中 0 行不动；同事务内要么全回补要么整体回滚。
-                    bookRepository.restoreStock(item.getBook().getId(), qty);
+                    restoreQtyByBookId.merge(item.getBook().getId(), qty, Integer::sum);
+                    bookById.putIfAbsent(item.getBook().getId(), item.getBook());
+                }
+            }
+            Map<String, Integer> oldStockByBookId = new LinkedHashMap<>();
+            for (String bookId : restoreQtyByBookId.keySet()) {
+                bookRepository.findById(bookId)
+                        .ifPresent(book -> oldStockByBookId.put(bookId, book.getStock()));
+            }
+            for (Map.Entry<String, Integer> entry : restoreQtyByBookId.entrySet()) {
+                // stock=null 或图书行不存在时 UPDATE 命中 0 行不动；同事务内要么全回补要么整体回滚。
+                int restored = bookRepository.restoreStock(entry.getKey(), entry.getValue());
+                if (restored > 0) {
+                    notifyStockArrivedAfterCancelRestore(bookById.get(entry.getKey()),
+                            oldStockByBookId.get(entry.getKey()), entry.getValue());
                 }
             }
         }
@@ -691,6 +720,28 @@ public class OrderService {
         // 仅 cancelIfPending 命中 1 行（真正 PENDING→CANCELLED）且库存回补完成才通知；重复取消在上面已幂等返回
         notifyOrderEvent(fresh.getUserId(), NotificationType.ORDER_CANCELLED, orderId);
         return toDto(fresh, items);
+    }
+
+    /**
+     * 取消订单回补库存后的到货提醒触发：仅旧库存非 null 且 <=0、回补后 >0 才通知订阅者
+     * （本来有货 / 库存未知不触发，与后台编辑/补货同一口径）。restoreStock 不清一级缓存，
+     * 回补后重查会拿到旧库存实体，故用「旧库存+回补数量」组装图书快照传给触发方法，
+     * 触发方法只用 id/书名/库存判定。任何异常只 warn，绝不回滚取消订单事务。
+     */
+    private void notifyStockArrivedAfterCancelRestore(BookEntity book, Integer oldStock, int restoredQty) {
+        if (stockAlertSubscriptionService == null || book == null || oldStock == null || oldStock > 0) {
+            return;
+        }
+        try {
+            BookEntity snapshot = new BookEntity();
+            snapshot.setId(book.getId());
+            snapshot.setName(book.getName());
+            snapshot.setStock(oldStock + restoredQty);
+            stockAlertSubscriptionService.notifyStockArrivedOnRestock(snapshot, oldStock);
+        } catch (Exception e) {
+            log.warn("取消订单回补到货提醒触发异常（不影响订单取消）：bookId={}, error={}",
+                    book.getId(), e.toString());
+        }
     }
 
     /** 用户确认收货：仅本人订单（他人/不存在 404）；仅 SHIPPED→COMPLETED 写 completed_at；已 COMPLETED 幂等；其余 409。 */
