@@ -153,7 +153,6 @@ function fillDemo() {
           还没有账号？注册
         </RouterLink>
       </div>
-      <p class="mt-4 text-xs leading-relaxed text-muted">演示数据均为 demo 假数据，口令以 PBKDF2 哈希存储。</p>
     </form>
   </AuthShell>
 </template>

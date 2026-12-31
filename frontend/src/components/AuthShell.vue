@@ -23,25 +23,26 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="auth-split mx-auto grid w-full max-w-[1240px] overflow-hidden md:grid-cols-[1.12fr_1fr]">
+  <div class="auth-split mx-auto grid w-full max-w-[1180px] overflow-hidden md:grid-cols-[1.12fr_1fr]">
     <!-- 左：艺术面板，流动+书封，戏剧在此 -->
-    <section class="auth-art relative hidden min-h-[520px] md:block" aria-hidden="true">
+    <section class="auth-art relative hidden min-h-[500px] md:block" aria-hidden="true">
       <FlowGradient :variant="variant" />
       <div class="auth-art-shade" />
-      <div class="relative z-10 flex h-full flex-col justify-between p-10 text-white lg:p-11">
+      <div class="relative z-10 flex h-full flex-col p-10 text-white lg:p-11">
         <div class="flex items-center gap-3">
           <BrandLogo variant="glass" :size="44" />
           <span class="text-[15px] font-semibold tracking-wide">纸间书店</span>
         </div>
-        <div>
+        <!-- 说明与书封同一流内排布（mt-auto 贴底），封面再高也不压说明文字 -->
+        <div class="mt-auto pt-10">
           <p class="auth-statement">先翻开，<br />再决定带不带走。</p>
           <p class="mt-4 max-w-xs text-sm leading-relaxed text-white/75">每本书可试读前 10%。AI 荐书只查店内书目与 FAQ，查不到的，不瞎编。</p>
-          <div v-if="covers.length" class="mt-8 flex items-end">
+          <div v-if="covers.length" class="mt-7 flex items-end">
             <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy"
-              class="auth-cover" :style="{ height: `${138 + (i % 2) * 26}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
+              class="auth-cover" :style="{ height: `${124 + (i % 2) * 24}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
           </div>
+          <p class="mt-5 text-xs text-white/60">店内在售书目 · 登录后可试读、下单与收藏</p>
         </div>
-        <p class="text-xs text-white/55">店内在售书目 · 登录后可试读、下单与收藏</p>
       </div>
     </section>
 

@@ -286,10 +286,11 @@
   }
   /* 空表单弱化但可点：点击触发字段校验，不用 disabled 把用户挡在门外 */
   .auth-submit.is-incomplete {
-    background: rgba(21, 22, 24, 0.45);
+    /* 弱化但可点且对比度达标：白字/混合底实算约 5.3:1（0.45 时仅 3.0:1 发灰像禁用） */
+    background: rgba(21, 22, 24, 0.62);
   }
   .auth-submit.is-incomplete:hover:not(:disabled) {
-    background: rgba(21, 22, 24, 0.6);
+    background: rgba(21, 22, 24, 0.72);
   }
   .auth-spinner {
     @apply h-4 w-4 shrink-0 animate-spin rounded-full;
@@ -329,8 +330,8 @@
   .dark .auth-error { color: rgb(195 206 218); }
   .dark .auth-submit { background: #EDF2F7; color: #0A1018; }
   .dark .auth-submit:hover:not(:disabled) { background: #8FB4CC; color: #0A1018; }
-  .dark .auth-submit.is-incomplete { background: rgba(237, 242, 247, 0.45); }
-  .dark .auth-submit.is-incomplete:hover:not(:disabled) { background: rgba(237, 242, 247, 0.6); }
+  .dark .auth-submit.is-incomplete { background: rgba(237, 242, 247, 0.58); } /* 墨字对比度实算 6.4:1，0.45 时 4.4:1 不达标 */
+  .dark .auth-submit.is-incomplete:hover:not(:disabled) { background: rgba(237, 242, 247, 0.68); }
   .dark .auth-spinner { border-color: rgba(10, 16, 24, 0.3); border-top-color: #0A1018; }
   /* 筛选签：选中墨黑字+墨黑下划线 */
   .pill {
