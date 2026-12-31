@@ -132,7 +132,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
     <div class="mt-6 flex items-center gap-7 border-b border-line">
       <button
         type="button"
-        class="relative pb-3 text-sm font-medium transition"
+        class="relative pb-3 text-sm font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
         :class="mainTab === 'center' ? 'text-ink' : 'text-muted hover:text-ink'"
         @click="mainTab = 'center'"
       >
@@ -141,7 +141,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
       </button>
       <button
         type="button"
-        class="relative pb-3 text-sm font-medium transition"
+        class="relative pb-3 text-sm font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
         :class="mainTab === 'mine' ? 'text-ink' : 'text-muted hover:text-ink'"
         @click="mainTab = 'mine'"
       >
@@ -155,11 +155,11 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
       <div v-if="loading" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div v-for="n in 4" :key="n" class="skeleton h-40 rounded-xl"></div>
       </div>
-      <div v-else-if="loadError" class="rounded-xl border border-line bg-surface px-5 py-8 text-center">
+      <div v-else-if="loadError" class="py-5">
         <p class="text-sm text-muted">{{ loadError }}</p>
         <button type="button" class="btn-ghost mt-4" @click="loadAvailable">重新加载</button>
       </div>
-      <div v-else-if="!coupons.length" class="rounded-xl border border-line bg-surface px-5 py-10 text-center">
+      <div v-else-if="!coupons.length" class="py-5">
         <p class="text-sm text-muted">暂时没有可领取的优惠券，稍后再来看看。</p>
       </div>
       <div v-else class="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -197,7 +197,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
 
     <!-- 我的券包 -->
     <div v-else class="mt-6">
-      <div v-if="!auth.isAuthenticated" class="rounded-xl border border-line bg-surface px-5 py-10 text-center">
+      <div v-if="!auth.isAuthenticated" class="py-5">
         <p class="text-sm text-muted">登录后查看已领取的优惠券。</p>
         <RouterLink :to="{ path: '/login', query: { redirect: '/coupons' } }" class="btn-primary mt-4">登录查看</RouterLink>
       </div>
@@ -207,7 +207,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
             v-for="f in mineFilters"
             :key="f.key"
             type="button"
-            class="pb-1.5 transition"
+            class="pb-1.5 transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             :class="mineFilter === f.key ? 'font-semibold text-ink underline decoration-brand decoration-2 underline-offset-4' : 'text-muted hover:text-ink'"
             @click="mineFilter = f.key"
           >{{ f.label }}</button>
@@ -216,7 +216,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
         <div v-if="mineLoading" class="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div v-for="n in 2" :key="n" class="skeleton h-36 rounded-xl"></div>
         </div>
-        <div v-else-if="!filteredMine.length" class="mt-5 rounded-xl border border-line bg-surface px-5 py-10 text-center">
+        <div v-else-if="!filteredMine.length" class="mt-5 py-5">
           <p class="text-sm text-muted">{{ mineFilter === 'ALL' ? '券包还是空的，去领券中心看看。' : '这个分类下暂时没有优惠券。' }}</p>
           <button v-if="mineFilter === 'ALL'" type="button" class="btn-ghost mt-4" @click="mainTab = 'center'">去领券中心</button>
         </div>

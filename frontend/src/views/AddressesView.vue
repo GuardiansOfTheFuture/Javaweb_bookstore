@@ -320,7 +320,7 @@ watch(() => auth.token, (token) => {
         <span class="text-xs text-muted">设为默认地址（同账号至多一个默认；第一个地址自动默认）</span>
       </div>
 
-      <p v-if="formError" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ formError }}</p>
+      <p v-if="formError" role="alert" class="w-fit max-w-full rounded-full bg-accent-muted/10 px-4 py-2 text-xs leading-relaxed break-words text-accent-muted">{{ formError }}</p>
 
       <div class="flex flex-wrap gap-3">
         <button type="submit" :disabled="saving" class="btn-primary">{{ saving ? '保存中…' : '保存地址' }}</button>
@@ -389,7 +389,7 @@ watch(() => auth.token, (token) => {
           <p class="text-sm text-muted mt-1.5 leading-relaxed break-words">{{ fullAddress(a) }}</p>
         </div>
 
-        <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 border border-accent-muted/20 px-4 py-3 flex flex-wrap items-center gap-3">
+        <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 px-4 py-3 flex flex-wrap items-center gap-3">
           <span class="text-xs text-accent-muted flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
           <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-on-primary bg-primary rounded-md px-3 py-1.5 disabled:opacity-50">确认删除</button>
           <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent-muted">取消</button>

@@ -219,7 +219,7 @@ watch(() => route.params.id, load)
       <div class="card-surface p-6 sm:p-8">
         <h2 class="font-display text-lg font-semibold">订单进度</h2>
 
-        <div v-if="currentStatus === 'CANCELLED'" class="mt-4 rounded-md bg-camel/15 border border-camel/50 p-5">
+        <div v-if="currentStatus === 'CANCELLED'" class="mt-4 rounded-md bg-accent-muted/10 p-5">
           <div class="flex flex-wrap items-center gap-3">
             <span class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="orderBadgeClass('CANCELLED')">已取消</span>
             <span v-if="order.cancelledAt" class="text-xs text-muted">取消时间 {{ formatDateTime(order.cancelledAt) }}</span>
