@@ -37,7 +37,7 @@ async function searchKeyword(keyword: string) {
       @click="searchKeyword(item.keyword)"
     >
       <span class="truncate">{{ item.keyword }}</span>
-      <span class="text-[11px] text-muted tabular-nums shrink-0">{{ item.count }}</span>
+      <span class="text-xs text-muted tabular-nums shrink-0">{{ item.count }}</span>
     </button>
   </div>
 </template>

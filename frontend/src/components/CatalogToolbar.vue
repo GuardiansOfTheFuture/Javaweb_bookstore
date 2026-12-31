@@ -82,7 +82,7 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
         aria-label="最高价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs" />
       <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="applyPrice">应用</button>
       <button v-if="hasPrice()" class="pill text-xs !px-3 !py-1.5" @click="clearPrice">清除</button>
-      <span v-if="filters.minPrice !== undefined || filters.maxPrice !== undefined" class="text-[11px]">
+      <span v-if="filters.minPrice !== undefined || filters.maxPrice !== undefined" class="text-xs">
         已筛选 ¥{{ filters.minPrice ?? 0 }} — {{ filters.maxPrice === undefined ? '不限' : '¥' + filters.maxPrice }}
       </span>
     </div>

@@ -326,7 +326,7 @@ function changePage(p: number) {
                 搜索书名、作者快速找书，支持试读的图书可先读再决定。右下角 AI 助手只按店内真实书目、FAQ 与公开试读作答。
               </p>
               <form class="mt-6 flex flex-col sm:flex-row gap-2.5 max-w-lg" @submit.prevent="submitSearch">
-                <input v-model="query" type="search" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field !border-brand flex-1 min-w-0" />
+                <input v-model="query" type="search" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field flex-1 min-w-0" />
                 <button type="submit" class="btn-primary !px-6 shrink-0">搜索</button>
               </form>
               <HotSearchKeywords />
@@ -345,7 +345,7 @@ function changePage(p: number) {
       </div>
       <form class="flex flex-col sm:flex-row gap-2.5" @submit.prevent="submitSearch">
         <label for="filter-search-input" class="sr-only">搜索书名、作者或关键词</label>
-        <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field !border-brand flex-1 min-w-0" />
+        <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field flex-1 min-w-0" />
         <button type="submit" class="btn-primary shrink-0">搜索</button>
       </form>
       <HotSearchKeywords />
@@ -423,9 +423,9 @@ function changePage(p: number) {
             @click="changeFilters({ sort: rankMode === 'rating' ? 'ratingDesc' : 'reviewCountDesc' })"
           >按此排序查看全部 →</button>
         </div>
-        <ol class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+        <ol class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-x-6 gap-y-1">
           <li v-for="(book, i) in rankBooks" :key="book.id">
-            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 py-2 transition h-full">
+            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 border-t border-line/60 py-3 transition h-full">
               <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-brand-text' : 'text-muted'">
                 {{ i + 1 }}
               </span>
@@ -434,10 +434,10 @@ function changePage(p: number) {
               </div>
               <div class="flex-1 min-w-0">
                 <p class="text-sm font-medium text-ink truncate group-hover:text-brand-text transition">{{ book.name }}</p>
-                <p class="text-[11px] text-muted mt-0.5 truncate">{{ book.author }}</p>
+                <p class="text-xs text-muted mt-0.5 truncate">{{ book.author }}</p>
                 <div class="flex items-baseline justify-between gap-2 mt-1">
-                  <span class="text-sm font-bold text-brand-text tabular-nums">¥{{ formatPrice(book.price) }}</span>
-                  <span v-if="rankMode === 'rating' && book.averageRating !== null" class="text-[11px] text-muted shrink-0">{{ book.averageRating.toFixed(1) }} 分</span>
+                  <span class="text-base font-bold text-brand-text tabular-nums">¥{{ formatPrice(book.price) }}</span>
+                  <span v-if="rankMode === 'rating' && book.averageRating !== null" class="text-xs text-muted shrink-0 tabular-nums">{{ book.averageRating.toFixed(1) }} 分</span>
                 </div>
               </div>
             </RouterLink>
@@ -469,13 +469,13 @@ function changePage(p: number) {
           <article v-for="topic in topics" :key="topic.category.id" class="flex flex-col">
             <div class="flex items-baseline justify-between gap-2">
               <h3 class="text-base font-semibold text-ink">{{ topic.category.name }}</h3>
-              <span class="text-[11px] text-muted">共 {{ topic.total }} 本</span>
+              <span class="text-xs text-muted shrink-0">共 {{ topic.total }} 本</span>
             </div>
             <p class="mt-1 text-xs text-muted leading-relaxed line-clamp-1">
               {{ topic.category.description || '本店在架分类图书。' }}
             </p>
 
-            <div class="mt-3 grid grid-cols-3 gap-3">
+            <div class="mt-3 grid gap-3" :class="topic.books.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'">
               <RouterLink
                 v-for="book in topic.books.slice(0, 3)"
                 :key="book.id"
