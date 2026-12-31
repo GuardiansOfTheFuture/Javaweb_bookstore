@@ -410,7 +410,7 @@ watch(
         <div>
           <label class="label-text" for="account-username">用户名（不可修改）</label>
           <input id="account-username" :value="username" disabled class="input-field opacity-60 cursor-not-allowed" />
-          <p class="text-[11px] text-muted mt-1.5">用户名会写入订单与登录会话，修改会影响订单归属和会话记录，因此保持不变。</p>
+          <p class="text-xs text-muted mt-1.5">用户名会写入订单与登录会话，修改会影响订单归属和会话记录，因此保持不变。</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -432,8 +432,8 @@ watch(
           </div>
         </div>
 
-        <p v-if="profileSuccess" class="rounded-md bg-accent-soft text-accent-muted border border-accent-muted/25 px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileSuccess }}</p>
-        <p v-if="profileError" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileError }}</p>
+        <p v-if="profileSuccess" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileSuccess }}</p>
+        <p v-if="profileError" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileError }}</p>
 
         <button type="submit" :disabled="savingProfile" class="btn-primary w-full !py-3">
           {{ savingProfile ? '保存中…' : '保存资料' }}
@@ -460,14 +460,14 @@ watch(
           <input id="confirm-password" v-model="passwordForm.confirmPassword" type="password" required minlength="6" maxlength="100" class="input-field" placeholder="再输入一次新密码" autocomplete="new-password" />
         </div>
 
-        <p v-if="passwordSuccess" class="rounded-md bg-accent-soft text-accent-muted border border-accent-muted/25 px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordSuccess }}</p>
-        <p v-if="passwordError" class="rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordError }}</p>
+        <p v-if="passwordSuccess" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordSuccess }}</p>
+        <p v-if="passwordError" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordError }}</p>
 
         <button type="submit" :disabled="changingPassword" class="btn-primary w-full !py-3">
           {{ changingPassword ? '修改中…' : '修改密码' }}
         </button>
 
-        <div class="text-[11px] text-muted space-y-1.5 pt-1 border-t border-line/70">
+        <div class="text-xs text-muted space-y-1.5 pt-1 border-t border-line/70">
           <p>改密成功后，除当前设备外的其他登录会话会失效，当前设备保持登录；口令继续以 PBKDF2 哈希存储。</p>
           <p>当前版本没有自助找回密码功能，忘记密码请联系店主重置。</p>
         </div>
@@ -492,7 +492,7 @@ watch(
           v-model="alertsKeywordInput"
           type="search"
           placeholder="搜索书名或作者…"
-          class="input-field !border-brand flex-1 min-w-0"
+          class="input-field flex-1 min-w-0"
         />
         <button type="submit" :disabled="alertsLoading" class="btn-primary !px-6 shrink-0">搜索</button>
         <button
@@ -504,7 +504,7 @@ watch(
         >清除</button>
       </form>
 
-      <p v-if="alertsError && alertsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
+      <p v-if="alertsError && alertsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
         {{ alertsError }}（已保留上次加载的列表）
         <button type="button" class="underline underline-offset-2 ml-1" @click="loadStockAlerts">重新加载</button>
       </p>
@@ -513,25 +513,25 @@ watch(
         <div v-for="n in 2" :key="n" class="skeleton h-20 rounded-xl"></div>
       </div>
 
-      <div v-else-if="alertsError && !alertsLoadedOnce" class="mt-5 rounded-xl bg-canvas px-5 py-6 text-center">
+      <div v-else-if="alertsError && !alertsLoadedOnce" class="mt-5 py-5 text-center">
         <p class="text-sm text-muted">{{ alertsError }}</p>
         <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadStockAlerts">重新加载</button>
       </div>
 
-      <div v-else-if="showAlertsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
+      <div v-else-if="showAlertsEmptyNoMatch" class="mt-5 py-5 text-center">
         <p class="text-sm font-medium text-ink">没有匹配的到货提醒</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">订阅里没有书名或作者包含「{{ alertsAppliedQ }}」的书，换个关键词试试。</p>
         <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearAlertsSearch">清除搜索</button>
       </div>
 
-      <div v-else-if="showAlertsEmptyNoSubscriptions" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
+      <div v-else-if="showAlertsEmptyNoSubscriptions" class="mt-5 py-5 text-center">
         <p class="text-sm font-medium text-ink">还没有订阅任何到货提醒</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">遇到暂时缺货的书，在图书详情页购买区点「到货提醒我」，补货后就能在这里和消息通知里看到。</p>
         <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>
       </div>
 
-      <ul v-else-if="stockAlerts.length" class="mt-5 divide-y divide-line border border-line rounded-xl overflow-hidden">
-        <li v-for="item in stockAlerts" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 p-3.5 sm:p-4 bg-surface">
+      <ul v-else-if="stockAlerts.length" class="mt-5 divide-y divide-line/60">
+        <li v-for="item in stockAlerts" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 py-4">
           <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block">
             <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
           </RouterLink>
@@ -543,10 +543,10 @@ watch(
               <StockBadge :stock="item.stock" />
               <span
                 class="inline-flex items-center text-xs font-medium"
-                :class="item.notified ? 'bg-brand-soft text-brand-text border-brand/25' : 'bg-mist text-muted border-line'"
+                :class="item.notified ? 'bg-brand-soft text-brand-text' : 'bg-mist text-muted'"
               >{{ item.notified ? '已通知' : '等待中' }}</span>
             </div>
-            <p class="text-[11px] text-muted mt-1.5 leading-relaxed">
+            <p class="text-xs text-muted mt-1.5 leading-relaxed">
               订阅于 {{ formatAlertTime(item.createdAt) || item.createdAt }}
               <template v-if="item.notifiedAt && formatAlertTime(item.notifiedAt)"> · 通知于 {{ formatAlertTime(item.notifiedAt) }}</template>
             </p>
@@ -590,7 +590,7 @@ watch(
           v-model="reviewsKeywordInput"
           type="search"
           placeholder="搜索书名、作者或评价内容…"
-          class="input-field !border-brand flex-1 min-w-0"
+          class="input-field flex-1 min-w-0"
         />
         <button type="submit" :disabled="reviewsLoading" class="btn-primary !px-6 shrink-0">搜索</button>
         <button
@@ -602,7 +602,7 @@ watch(
         >清除</button>
       </form>
 
-      <p v-if="reviewsError && reviewsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 border border-accent-muted/25 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
+      <p v-if="reviewsError && reviewsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
         {{ reviewsError }}（已保留上次加载的列表）
         <button type="button" class="underline underline-offset-2 ml-1" @click="loadMyReviews">重新加载</button>
       </p>
@@ -611,25 +611,25 @@ watch(
         <div v-for="n in 2" :key="n" class="skeleton h-20 rounded-xl"></div>
       </div>
 
-      <div v-else-if="reviewsError && !reviewsLoadedOnce" class="mt-5 rounded-xl bg-canvas px-5 py-6 text-center">
+      <div v-else-if="reviewsError && !reviewsLoadedOnce" class="mt-5 py-5 text-center">
         <p class="text-sm text-muted">{{ reviewsError }}</p>
         <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadMyReviews">重新加载</button>
       </div>
 
-      <div v-else-if="showReviewsEmptyNoMatch" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
+      <div v-else-if="showReviewsEmptyNoMatch" class="mt-5 py-5 text-center">
         <p class="text-sm font-medium text-ink">没有匹配的评价</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">你的评价里没有书名、作者或内容包含「{{ reviewsAppliedQ }}」的，换个关键词试试。</p>
         <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearReviewsSearch">清除搜索</button>
       </div>
 
-      <div v-else-if="showReviewsEmptyNone" class="mt-5 rounded-xl border border-dashed border-line bg-canvas px-6 py-7 text-center">
+      <div v-else-if="showReviewsEmptyNone" class="mt-5 py-5 text-center">
         <p class="text-sm font-medium text-ink">还没有写过评价</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">读完一本书后，在图书详情页的「读者评价」里写下你的看法，就会收在这里。</p>
         <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>
       </div>
 
-      <ul v-else-if="myReviews.length" class="mt-5 divide-y divide-line border border-line rounded-xl overflow-hidden">
-        <li v-for="item in myReviews" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-start gap-3 sm:gap-4 p-3.5 sm:p-4 bg-surface">
+      <ul v-else-if="myReviews.length" class="mt-5 divide-y divide-line/60">
+        <li v-for="item in myReviews" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-start gap-3 sm:gap-4 py-4">
           <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block">
             <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
           </RouterLink>
@@ -637,13 +637,13 @@ watch(
             <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-brand-text transition line-clamp-2 break-words">
               {{ item.bookName }}
             </RouterLink>
-            <p class="text-[11px] text-muted mt-0.5">{{ item.author }}</p>
+            <p class="text-xs text-muted mt-0.5">{{ item.author }}</p>
             <p class="mt-1.5 text-sm tracking-wide" :aria-label="`评分 ${item.rating} 星`">
               <span class="text-brand-text">{{ '★'.repeat(item.rating) }}</span><span class="text-line">{{ '★'.repeat(5 - item.rating) }}</span>
               <span class="text-xs text-muted ml-1.5">{{ item.rating }} 星</span>
             </p>
             <p class="text-sm text-ink mt-1.5 leading-relaxed break-words">{{ item.content }}</p>
-            <p class="text-[11px] text-muted mt-1.5 leading-relaxed">
+            <p class="text-xs text-muted mt-1.5 leading-relaxed">
               发表于 {{ formatAlertTime(item.createdAt) || item.createdAt }}
               <template v-if="item.updatedAt !== item.createdAt"> · 更新于 {{ formatAlertTime(item.updatedAt) || item.updatedAt }}</template>
             </p>

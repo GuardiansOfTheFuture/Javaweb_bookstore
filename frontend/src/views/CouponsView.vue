@@ -176,7 +176,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
             </div>
             <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{{ c.description || '结算时满足使用门槛即可抵扣' }}</p>
             <div class="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
-              <div class="text-[11px] leading-relaxed text-muted">
+              <div class="text-xs leading-relaxed text-muted">
                 <p>有效期至 {{ formatDate(c.validUntil) }} · 剩 {{ c.remainingCount }} 张</p>
                 <p>每人限领 {{ c.perUserLimit }} 张</p>
               </div>
@@ -238,7 +238,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
               </div>
               <p class="mt-1.5 text-xs leading-relaxed text-muted">有效期至 {{ formatDate(u.expiresAt) }}</p>
               <div class="mt-auto flex items-center justify-between gap-3 pt-3">
-                <span class="text-[11px] text-muted">领于 {{ formatDate(u.receivedAt) }}</span>
+                <span class="text-xs text-muted">领于 {{ formatDate(u.receivedAt) }}</span>
                 <RouterLink v-if="u.usable" to="/cart" class="btn-primary !px-4 !py-2 !text-xs">去使用</RouterLink>
                 <RouterLink v-else-if="u.status === 'USED' && u.orderId" :to="`/orders/${u.orderId}`" class="text-xs text-accent-muted hover:underline">查看订单</RouterLink>
               </div>

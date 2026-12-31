@@ -266,7 +266,7 @@ watch(
             v-model="keywordInput"
             type="search"
             placeholder="搜索订单号或书名…"
-            class="input-field !border-brand flex-1 min-w-0"
+            class="input-field flex-1 min-w-0"
           />
           <button type="submit" :disabled="loading" class="btn-primary !px-6 shrink-0">搜索</button>
           <button
@@ -316,7 +316,7 @@ watch(
             <RouterLink :to="`/orders/${order.id}`" class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-3">
                 <span class="font-display font-semibold text-sm truncate">订单 {{ order.id.slice(0, 14) }}…</span>
-                <span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">
+                <span class="rounded-full px-2.5 py-0.5 text-xs font-medium shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">
                   {{ orderStatusLabel(order) }}
                 </span>
               </div>
@@ -325,7 +325,7 @@ watch(
             </RouterLink>
             <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5">
               <RouterLink :to="`/orders/${order.id}`" class="text-right">
-                <p class="text-[11px] text-muted">订单金额</p>
+                <p class="text-xs text-muted">订单金额</p>
                 <p class="font-display text-xl font-semibold text-ink">¥{{ formatPrice(order.price) }}</p>
               </RouterLink>
               <div class="flex items-center gap-3">

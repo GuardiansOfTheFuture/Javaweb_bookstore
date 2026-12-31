@@ -310,12 +310,12 @@ onMounted(() => {
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-sm sm:text-base break-words" :class="!n.isRead ? 'font-semibold text-ink' : 'font-medium text-ink/90'">{{ n.title }}</h2>
-                <span v-if="!n.isRead" class="inline-flex items-center gap-1 text-[11px] text-accent-muted font-medium shrink-0">
+                <span v-if="!n.isRead" class="inline-flex items-center gap-1 text-xs text-accent-muted font-medium shrink-0">
                   <span class="w-1.5 h-1.5 rounded-full bg-accent-muted"></span>未读
                 </span>
               </div>
               <p class="text-xs sm:text-sm text-muted mt-1.5 leading-relaxed break-words">{{ n.content }}</p>
-              <p class="text-[11px] sm:text-xs text-muted mt-2" :title="formatDateTime(n.createdAt)">
+              <p class="text-xs sm:text-xs text-muted mt-2" :title="formatDateTime(n.createdAt)">
                 {{ relativeTime(n.createdAt) }}<span class="hidden sm:inline"> · {{ formatDateTime(n.createdAt) }}</span>
               </p>
             </div>

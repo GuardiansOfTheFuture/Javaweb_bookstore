@@ -165,7 +165,7 @@ watch(() => route.params.id, load)
             {{ orderStatusLabel(order) }}
           </span>
           <p class="font-display text-3xl font-semibold text-ink mt-3">¥{{ formatPrice(order.price) }}</p>
-          <p v-if="order.discountAmount > 0" class="text-[11px] text-preview-teal-text mt-1">已优惠 ¥{{ formatPrice(order.discountAmount) }}</p>
+          <p v-if="order.discountAmount > 0" class="text-xs text-preview-teal-text mt-1">已优惠 ¥{{ formatPrice(order.discountAmount) }}</p>
           <div class="mt-4 flex flex-wrap sm:justify-end gap-2">
             <button
               type="button"
@@ -221,7 +221,7 @@ watch(() => route.params.id, load)
 
         <div v-if="currentStatus === 'CANCELLED'" class="mt-4 rounded-md bg-camel/15 border border-camel/50 p-5">
           <div class="flex flex-wrap items-center gap-3">
-            <span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium" :class="orderBadgeClass('CANCELLED')">已取消</span>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="orderBadgeClass('CANCELLED')">已取消</span>
             <span v-if="order.cancelledAt" class="text-xs text-muted">取消时间 {{ formatDateTime(order.cancelledAt) }}</span>
           </div>
           <p class="text-xs text-muted mt-3 leading-relaxed">
@@ -236,7 +236,7 @@ watch(() => route.params.id, load)
               ? 'border-accent-muted/40 bg-canvas/60'
               : 'border-line bg-transparent opacity-60'">
             <div class="flex items-center gap-2.5">
-              <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+              <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
                 :class="i <= activeStepIndex
                   ? 'bg-primary text-on-primary'
                   : 'bg-line text-muted'">
@@ -267,7 +267,7 @@ watch(() => route.params.id, load)
             <span class="text-muted w-16 shrink-0">收货地址</span>
             <span class="min-w-0 break-words">{{ order.shippingAddress || '未记录' }}</span>
           </div>
-          <p class="text-[11px] text-muted pt-2 leading-relaxed">
+          <p class="text-xs text-muted pt-2 leading-relaxed">
             这是下单当时保存的收货快照；之后修改或删除地址簿地址不影响本订单。运费与发货时效以订单页面和店主确认为准。
           </p>
         </div>

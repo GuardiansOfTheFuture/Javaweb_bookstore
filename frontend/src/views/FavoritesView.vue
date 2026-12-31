@@ -171,7 +171,7 @@ watch(
         v-model="keywordInput"
         type="search"
         placeholder="搜索书名或作者…"
-        class="input-field !border-brand flex-1 min-w-0"
+        class="input-field flex-1 min-w-0"
       />
       <button type="submit" :disabled="loading" class="btn-primary !px-6 shrink-0">搜索</button>
       <button
@@ -219,7 +219,7 @@ watch(
         <div v-for="f in items" :key="f.book.id" class="space-y-2">
           <BookCard :book="f.book" />
           <div class="flex items-center justify-between gap-2 px-1">
-            <span class="text-[11px] text-muted">{{ favoritedAtText(f.favoritedAt) ? `收藏于 ${favoritedAtText(f.favoritedAt)}` : '已收藏' }}</span>
+            <span class="text-xs text-muted">{{ favoritedAtText(f.favoritedAt) ? `收藏于 ${favoritedAtText(f.favoritedAt)}` : '已收藏' }}</span>
             <button
               type="button"
               class="text-xs text-muted hover:text-accent-muted transition"
@@ -229,7 +229,7 @@ watch(
               取消收藏
             </button>
           </div>
-          <p v-if="f.book.stock === 0" class="text-[11px] text-accent-muted px-1 leading-relaxed">
+          <p v-if="f.book.stock === 0" class="text-xs text-accent-muted px-1 leading-relaxed">
             《{{ f.book.name }}》暂时缺货，暂时无法加入购物车，等补货后再来。
           </p>
         </div>

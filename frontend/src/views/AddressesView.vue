@@ -263,7 +263,7 @@ watch(() => auth.token, (token) => {
       </button>
     </div>
 
-    <p class="text-[11px] text-muted mb-6 leading-relaxed">
+    <p class="text-xs text-muted mb-6 leading-relaxed">
       最多保存 10 条地址；第一个地址自动设为默认，默认地址在列表中排第一，删除默认地址后由创建时间最早的一条自动升为默认。
       本店运费、发货时效与退换货规则以订单页面和店主确认为准，地址簿不承诺任何时效。
     </p>
@@ -378,10 +378,10 @@ watch(() => auth.token, (token) => {
       <div v-for="a in addresses" :key="a.id" class="card-surface p-5 sm:p-6 flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-2 flex-wrap min-w-0">
-            <span v-if="a.label" class="rounded-sm bg-mist text-secondary px-2.5 py-0.5 text-[11px] font-medium tracking-wider truncate max-w-[8rem]">{{ a.label }}</span>
-            <span v-if="a.isDefault" class="rounded-full border border-accent-muted/30 bg-accent-soft text-accent-muted px-2.5 py-0.5 text-[11px] font-medium">默认</span>
+            <span v-if="a.label" class="rounded-sm bg-mist text-secondary px-2.5 py-0.5 text-xs font-medium tracking-wider truncate max-w-[8rem]">{{ a.label }}</span>
+            <span v-if="a.isDefault" class="rounded-full border border-accent-muted/30 bg-accent-soft text-accent-muted px-2.5 py-0.5 text-xs font-medium">默认</span>
           </div>
-          <span class="text-[11px] text-muted shrink-0">共 {{ totalElements }} 条 · 至多 10 条</span>
+          <span class="text-xs text-muted shrink-0">共 {{ totalElements }} 条 · 至多 10 条</span>
         </div>
 
         <div class="min-w-0">
