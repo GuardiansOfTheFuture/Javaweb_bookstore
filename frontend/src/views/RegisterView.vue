@@ -175,7 +175,7 @@ async function submit() {
             <input
               id="cellphone"
               v-model="form.cellphone"
-              class="auth-input"
+              class="auth-input tabular-nums"
               placeholder="11 位手机号"
               autocomplete="tel"
               inputmode="tel"
@@ -213,7 +213,7 @@ async function submit() {
             <input
               id="phone"
               v-model="form.phone"
-              class="auth-input"
+              class="auth-input tabular-nums"
               placeholder="例如 010-00000000"
               autocomplete="tel"
               inputmode="tel"
@@ -263,7 +263,7 @@ async function submit() {
 
       <p class="mt-5 text-[13px] text-muted">
         已有账号？
-        <RouterLink to="/login" class="font-medium text-ink underline decoration-line underline-offset-4 transition hover:decoration-ink">
+        <RouterLink to="/login" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
           去登录
         </RouterLink>
       </p>

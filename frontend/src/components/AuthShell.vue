@@ -14,11 +14,12 @@ import FlowGradient from '@/components/FlowGradient.vue'
 
 withDefaults(defineProps<{ heading: string; subheading: string; variant?: number }>(), { variant: 1 })
 const covers = ref<Book[]>([])
+const coversLoading = ref(true)
 onMounted(async () => {
   try {
     const page = await api.books({ page: 0, size: 12 })
     covers.value = (page.items ?? []).filter((b) => coverUrl(b.image)).slice(0, 4)
-  } catch { covers.value = [] }
+  } catch { covers.value = [] } finally { coversLoading.value = false }
 })
 </script>
 
@@ -37,11 +38,18 @@ onMounted(async () => {
         <div class="mt-auto pt-10">
           <p class="auth-statement">先翻开，<br />再决定带不带走。</p>
           <p class="mt-4 max-w-xs text-sm leading-relaxed text-white/75">每本书可试读前 10%。AI 荐书只查店内书目与 FAQ，查不到的，不瞎编。</p>
-          <div v-if="covers.length" class="mt-7 flex items-end">
-            <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy"
+          <!-- 书封条预留 148px：接口回来前骨架占位，说明文字不跳版；无封面整条收起且不留误导说明 -->
+          <div v-if="coversLoading || covers.length" class="mt-7 flex h-[148px] items-end">
+            <template v-if="coversLoading">
+              <div v-for="i in 4" :key="i" class="auth-cover animate-pulse bg-white/10"
+                :style="{ height: `${124 + ((i - 1) % 2) * 24}px`, transform: `rotate(${(i - 2.5) * 2.2}deg)`, marginLeft: i > 1 ? '-14px' : '0' }" />
+            </template>
+            <template v-else>
+              <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy"
               class="auth-cover" :style="{ height: `${124 + (i % 2) * 24}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
+            </template>
           </div>
-          <p class="mt-5 text-xs text-white/60">店内在售书目 · 登录后可试读、下单与收藏</p>
+          <p v-if="covers.length" class="mt-5 text-xs text-white/75">店内在售书目 · 登录后可试读、下单与收藏</p>
         </div>
       </div>
     </section>

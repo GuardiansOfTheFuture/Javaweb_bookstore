@@ -146,10 +146,10 @@ function fillDemo() {
       </button>
 
       <div class="mt-5 flex items-center justify-between text-[13px]">
-        <button type="button" class="text-muted underline decoration-line underline-offset-4 transition hover:text-ink hover:decoration-ink" @click="fillDemo">
+        <button type="button" class="rounded text-muted underline decoration-line underline-offset-4 outline-none transition hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="fillDemo">
           填入演示账号 demo
         </button>
-        <RouterLink to="/register" class="font-medium text-ink underline decoration-line underline-offset-4 transition hover:decoration-ink">
+        <RouterLink to="/register" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
           还没有账号？注册
         </RouterLink>
       </div>
