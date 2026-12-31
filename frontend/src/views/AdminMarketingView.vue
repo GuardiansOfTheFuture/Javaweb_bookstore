@@ -295,7 +295,7 @@ onMounted(() => { void loadAll() })
             <input id="seckill-limit" v-model="seckillForm.perUserLimit" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
         </div>
-        <p v-if="selectedBook" class="text-[11px] leading-relaxed text-muted">
+        <p v-if="selectedBook" class="text-xs leading-relaxed text-muted">
           图书当前库存 {{ selectedBook.stock ?? '未知' }} 本，本次预占 {{ seckillPreviewStock }} 本后剩余 {{ Math.max(0, (selectedBook.stock ?? 0) - seckillPreviewStock) }} 本可按原价购买。
         </p>
         <div class="grid grid-cols-1 gap-3">
@@ -327,7 +327,7 @@ onMounted(() => { void loadAll() })
                 <span class="text-xs" :class="a.status === 'ONGOING' || a.status === 'UPCOMING' ? 'text-preview-teal-text' : 'text-muted'">{{ a.statusLabel }}</span>
               </div>
               <p class="mt-1 text-xs text-muted">《{{ a.bookName }}》 · 原价 ¥{{ formatPrice(a.originalPrice) }} → 秒杀价 <span class="font-semibold text-brand-text">¥{{ formatPrice(a.seckillPrice) }}</span></p>
-              <p class="mt-1.5 text-[11px] leading-relaxed text-muted">
+              <p class="mt-1.5 text-xs leading-relaxed text-muted">
                 库存 {{ a.stockLeft }} / {{ a.totalStock }} · 已售 {{ a.soldCount }} · 每人限购 {{ a.perUserLimit }} 本<br>
                 {{ formatDateTime(a.startsAt) }} 至 {{ formatDateTime(a.endsAt) }}
               </p>
@@ -417,7 +417,7 @@ onMounted(() => { void loadAll() })
               <p class="mt-1 text-xs text-muted">
                 {{ c.type === 'PERCENT' ? '折扣券' : '满减券' }} · {{ couponValueLabel(c) }} · {{ c.thresholdAmount > 0 ? `满 ¥${formatPrice(c.thresholdAmount)} 可用` : '无门槛' }}
               </p>
-              <p class="mt-1.5 text-[11px] leading-relaxed text-muted">
+              <p class="mt-1.5 text-xs leading-relaxed text-muted">
                 已领 {{ c.issuedCount }} / {{ c.totalCount }} 张 · 每人限领 {{ c.perUserLimit }} 张<br>
                 {{ formatDateTime(c.validFrom) }} 至 {{ formatDateTime(c.validUntil) }}
               </p>
