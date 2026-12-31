@@ -467,9 +467,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 容器：高度收紧消灭虚空带，圆角 16 与商品网格对齐 */
+/* 容器：高度收紧让首屏露商品流（2026-12-31 首页轮转：移动 512/桌面 ≤440），圆角与商品网格对齐 */
 .hero-section {
-  height: 560px;
+  height: 512px;
   border-radius: 28px;
   background: #0B1220;
 }
@@ -527,7 +527,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   height: 100%;
-  padding: 14px 0 142px;
+  padding: 12px 0 132px;
 }
 .hero-copy-card {
   align-self: center;
@@ -806,7 +806,7 @@ onBeforeUnmount(() => {
 /* 指示点：底部居中玻璃胶囊条，当前点拉长 26x6 冷白 */
 .hero-dots {
   position: absolute;
-  bottom: 148px;
+  bottom: 138px;
   right: 16px;
   z-index: 30;
   display: flex;
@@ -850,14 +850,14 @@ onBeforeUnmount(() => {
 /* 桌面 / 平板横屏（≥768px）：左右双栏，文案卡左边缘 ≥96px 避开左箭头，书封区右留白避开右箭头 */
 @media (min-width: 768px) {
   .hero-section {
-    height: clamp(448px, 54vh, 500px);
+    height: clamp(400px, 46vh, 440px);
   }
   .hero-slide-body {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: 32px;
-    padding: 24px 0 92px;
+    padding: 18px 0 80px;
   }
   .hero-copy-card {
     flex: 1 1 0;
@@ -865,7 +865,7 @@ onBeforeUnmount(() => {
     width: auto;
     max-width: 500px;
     margin: 0 0 0 clamp(72px, 6vw, 96px);
-    padding: clamp(20px, 2vw, 24px) clamp(22px, 2.6vw, 32px);
+    padding: clamp(18px, 1.8vw, 22px) clamp(20px, 2.4vw, 28px);
   }
   .hero-visual {
     flex: 0 0 auto;
@@ -936,7 +936,7 @@ onBeforeUnmount(() => {
     color: rgba(203, 213, 225, 0.88);
   }
   .book-cover-card {
-    width: clamp(190px, 18vw, 248px);
+    width: clamp(170px, 16vw, 216px);
     padding: 10px;
     border-radius: 12px;
   }
@@ -969,7 +969,7 @@ onBeforeUnmount(() => {
     right: 20px;
   }
   .hero-dots {
-    bottom: 82px;
+    bottom: 76px;
     right: 28px;
   }
 }
@@ -1027,7 +1027,7 @@ onBeforeUnmount(() => {
 .hero-stats { display: flex; gap: 22px; margin: 0; }
 .hero-stat dd {
   margin: 0;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 650;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -1057,9 +1057,9 @@ onBeforeUnmount(() => {
 }
 .hero-entry:hover { text-decoration: underline; text-underline-offset: 4px; }
 @media (min-width: 768px) {
-  .hero-strip { padding: 14px 32px 16px; flex-wrap: nowrap; }
-  .hero-shelf { right: 82%; bottom: -16px; }
-  .hero-shelf-book { width: 88px; margin-left: -22px; }
+  .hero-strip { padding: 12px 32px 13px; flex-wrap: nowrap; }
+  .hero-shelf { right: 82%; bottom: -12px; }
+  .hero-shelf-book { width: 76px; margin-left: -18px; }
   .hero-desc { font-size: 14px; }
 }
 @media (max-width: 767px) {
@@ -1068,7 +1068,8 @@ onBeforeUnmount(() => {
   .hero-stat dd { font-size: 18px; }
   .hero-entries { margin-left: 0; gap: 16px; }
   .hero-entry { font-size: 12px; max-width: 180px; }
-  .hero-shelf { right: 58%; bottom: -10px; }
+  .hero-shelf { right: 58%; bottom: 18px; }
+  .hero-shelf-book { width: 46px; margin-left: -14px; }
 }
 
 /* reduced-motion：关闭背景推近、轨道滑动与悬浮过渡 */

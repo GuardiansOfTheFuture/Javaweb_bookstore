@@ -20,8 +20,8 @@ const hasRating = computed(() =>
 </script>
 
 <template>
-  <!-- 京东/淘宝式白卡：封面、两行截断标题、大号红价格、真实评分/评价数、真实库存与分类标签、可试读标签 -->
-  <article class="group bg-surface rounded-xl p-3.5 flex flex-col">
+  <!-- 电商商品卡：封面、两行截断标题、冷白大号价格（深色默认）、真实评分/评价数、真实库存与分类纯文字、可试读只标一次 -->
+  <article class="group bg-surface border border-line hover:border-brand-text/40 transition-colors rounded-xl p-3.5 flex flex-col">
     <div class="relative">
       <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)]">
         <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />

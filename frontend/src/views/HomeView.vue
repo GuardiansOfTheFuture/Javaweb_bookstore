@@ -352,7 +352,7 @@ function changePage(p: number) {
     </section>
 
     <!-- 核心商品流：桌面 5~6 列白卡，移动双列，紧跟轮播/搜索区 -->
-    <section id="catalog" class="mt-7 scroll-mt-20">
+    <section id="catalog" class="mt-5 scroll-mt-20">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
           <h2 class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
