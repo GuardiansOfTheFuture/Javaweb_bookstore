@@ -311,7 +311,7 @@ watch(() => auth.token, (token) => {
           type="button"
           @click="form.isDefault = !form.isDefault"
           :class="form.isDefault ? 'bg-primary' : 'bg-accent'"
-          class="relative w-11 h-6 shrink-0 rounded-full transition-colors"
+          class="relative w-11 h-6 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
           :aria-pressed="form.isDefault"
           aria-label="设为默认地址"
         >
@@ -351,9 +351,9 @@ watch(() => auth.token, (token) => {
       <div v-for="n in 2" :key="n" class="skeleton h-44 rounded-2xl"></div>
     </div>
 
-    <div v-else-if="loadError" class="card-surface p-8 text-center">
+    <div v-else-if="loadError" class="py-5">
       <p class="text-sm text-muted">{{ loadError }}</p>
-      <button type="button" @click="load" class="btn-primary mt-5">重新加载</button>
+      <button type="button" @click="load" class="btn-ghost mt-4">重新加载</button>
     </div>
 
     <EmptyState
@@ -381,25 +381,25 @@ watch(() => auth.token, (token) => {
             <span v-if="a.label" class="rounded-sm bg-mist text-secondary px-2.5 py-0.5 text-xs font-medium tracking-wider truncate max-w-[8rem]">{{ a.label }}</span>
             <span v-if="a.isDefault" class="rounded-full border border-accent-muted/30 bg-accent-soft text-accent-muted px-2.5 py-0.5 text-xs font-medium">默认</span>
           </div>
-          <span class="text-xs text-muted shrink-0">共 {{ totalElements }} 条 · 至多 10 条</span>
+          <span class="text-xs text-muted shrink-0 tabular-nums">共 {{ totalElements }} 条 · 至多 10 条</span>
         </div>
 
         <div class="min-w-0">
-          <p class="font-display text-base font-semibold break-words">{{ a.receiver }} <span class="text-sm font-sans font-normal text-muted">{{ a.phone }}</span></p>
+          <p class="font-display text-base font-semibold break-words">{{ a.receiver }} <span class="text-sm font-sans font-normal text-muted tabular-nums">{{ a.phone }}</span></p>
           <p class="text-sm text-muted mt-1.5 leading-relaxed break-words">{{ fullAddress(a) }}</p>
         </div>
 
         <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 px-4 py-3 flex flex-wrap items-center gap-3">
           <span class="text-xs text-accent-muted flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
-          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-on-primary bg-primary rounded-md px-3 py-1.5 disabled:opacity-50">确认删除</button>
-          <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent-muted">取消</button>
+          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-on-primary bg-primary rounded-md px-3 py-1.5 disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">确认删除</button>
+          <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">取消</button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-4 pt-1 border-t border-line text-xs">
-          <button type="button" @click="openEdit(a)" class="text-muted hover:text-accent-muted transition">编辑</button>
-          <button v-if="!a.isDefault" type="button" @click="makeDefault(a)" :disabled="workingId === a.id" class="text-muted hover:text-accent-muted transition disabled:opacity-50">设为默认</button>
-          <button type="button" @click="confirmingId = a.id" class="text-muted hover:text-accent-muted transition">删除</button>
-          <RouterLink to="/cart" class="text-muted hover:text-accent-muted transition ml-auto">去购物车结算 →</RouterLink>
+        <div class="flex flex-wrap items-center gap-4 pt-1 border-t border-line/60 text-xs">
+          <button type="button" @click="openEdit(a)" class="text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
+          <button v-if="!a.isDefault" type="button" @click="makeDefault(a)" :disabled="workingId === a.id" class="text-muted hover:text-accent-muted transition disabled:opacity-50 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">设为默认</button>
+          <button type="button" @click="confirmingId = a.id" class="text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
+          <RouterLink to="/cart" class="text-muted hover:text-accent-muted transition ml-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去购物车结算 →</RouterLink>
         </div>
       </div>
     </div>

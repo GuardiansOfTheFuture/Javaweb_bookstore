@@ -416,11 +416,11 @@ watch(
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label class="label-text" for="account-phone">联系电话 *</label>
-            <input id="account-phone" v-model="profile.phone" required maxlength="40" class="input-field" placeholder="例如 010-00000000" />
+            <input id="account-phone" v-model="profile.phone" required maxlength="40" class="input-field tabular-nums" placeholder="例如 010-00000000" />
           </div>
           <div>
             <label class="label-text" for="account-cellphone">手机号 *</label>
-            <input id="account-cellphone" v-model="profile.cellphone" required maxlength="40" class="input-field" placeholder="请输入手机号" />
+            <input id="account-cellphone" v-model="profile.cellphone" required maxlength="40" class="input-field tabular-nums" placeholder="请输入手机号" />
           </div>
           <div class="sm:col-span-2">
             <label class="label-text" for="account-email">邮箱 *</label>
@@ -467,7 +467,7 @@ watch(
           {{ changingPassword ? '修改中…' : '修改密码' }}
         </button>
 
-        <div class="text-xs text-muted space-y-1.5 pt-1 border-t border-line/70">
+        <div class="text-xs text-muted space-y-1.5 pt-1 border-t border-line/60">
           <p>改密成功后，除当前设备外的其他登录会话会失效，当前设备保持登录；口令继续以 PBKDF2 哈希存储。</p>
           <p>当前版本没有自助找回密码功能，忘记密码请联系店主重置。</p>
         </div>
@@ -481,7 +481,7 @@ watch(
           <h2 class="font-display text-xl font-semibold">到货提醒</h2>
           <p class="text-xs text-muted mt-1">订阅的缺货图书补货后会在这里更新为「已通知」，并在「消息通知」中留下到货提醒。</p>
         </div>
-        <span v-if="alertsLoadedOnce" class="text-xs text-muted">共 {{ alertsTotalElements }} 本</span>
+        <span v-if="alertsLoadedOnce" class="text-xs text-muted tabular-nums">共 {{ alertsTotalElements }} 本</span>
       </div>
 
       <!-- 关键词搜索：书名/作者，搜索回第 1 页，状态同步 URL query（alertQ/alertPage） -->
@@ -506,7 +506,7 @@ watch(
 
       <p v-if="alertsError && alertsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
         {{ alertsError }}（已保留上次加载的列表）
-        <button type="button" class="underline underline-offset-2 ml-1" @click="loadStockAlerts">重新加载</button>
+        <button type="button" class="underline underline-offset-2 ml-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadStockAlerts">重新加载</button>
       </p>
 
       <div v-if="alertsLoading && !alertsLoadedOnce" class="mt-5 space-y-3">
@@ -532,21 +532,21 @@ watch(
 
       <ul v-else-if="stockAlerts.length" class="mt-5 divide-y divide-line/60">
         <li v-for="item in stockAlerts" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 py-4">
-          <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block">
+          <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
             <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
           </RouterLink>
           <div class="flex-1 min-w-0 basis-48">
-            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-brand-text transition line-clamp-2 break-words">
+            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-brand-text transition line-clamp-2 break-words rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
               {{ item.bookName }}
             </RouterLink>
             <div class="mt-1.5 flex flex-wrap items-center gap-2">
               <StockBadge :stock="item.stock" />
               <span
-                class="inline-flex items-center text-xs font-medium"
+                class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
                 :class="item.notified ? 'bg-brand-soft text-brand-text' : 'bg-mist text-muted'"
               >{{ item.notified ? '已通知' : '等待中' }}</span>
             </div>
-            <p class="text-xs text-muted mt-1.5 leading-relaxed">
+            <p class="text-xs text-muted mt-1.5 leading-relaxed tabular-nums">
               订阅于 {{ formatAlertTime(item.createdAt) || item.createdAt }}
               <template v-if="item.notifiedAt && formatAlertTime(item.notifiedAt)"> · 通知于 {{ formatAlertTime(item.notifiedAt) }}</template>
             </p>
@@ -579,7 +579,7 @@ watch(
           <h2 class="font-display text-xl font-semibold">我的评价</h2>
           <p class="text-xs text-muted mt-1">集中查看自己写过的全部评价，点书名或封面可回到图书详情修改。</p>
         </div>
-        <span v-if="reviewsLoadedOnce" class="text-xs text-muted">共 {{ reviewsTotalElements }} 条</span>
+        <span v-if="reviewsLoadedOnce" class="text-xs text-muted tabular-nums">共 {{ reviewsTotalElements }} 条</span>
       </div>
 
       <!-- 关键词搜索：书名/作者/评价内容，搜索回第 1 页，状态同步 URL query（reviewQ/reviewPage） -->
@@ -604,7 +604,7 @@ watch(
 
       <p v-if="reviewsError && reviewsLoadedOnce" class="mt-4 rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">
         {{ reviewsError }}（已保留上次加载的列表）
-        <button type="button" class="underline underline-offset-2 ml-1" @click="loadMyReviews">重新加载</button>
+        <button type="button" class="underline underline-offset-2 ml-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadMyReviews">重新加载</button>
       </p>
 
       <div v-if="reviewsLoading && !reviewsLoadedOnce" class="mt-5 space-y-3">
@@ -630,20 +630,20 @@ watch(
 
       <ul v-else-if="myReviews.length" class="mt-5 divide-y divide-line/60">
         <li v-for="item in myReviews" :key="item.id" class="flex flex-wrap sm:flex-nowrap items-start gap-3 sm:gap-4 py-4">
-          <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block">
+          <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="w-12 shrink-0 block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
             <BookCover :image="item.image" :title="item.bookName" :seed="item.bookId" />
           </RouterLink>
           <div class="flex-1 min-w-0 basis-48">
-            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-brand-text transition line-clamp-2 break-words">
+            <RouterLink :to="`/books/${encodeURIComponent(item.bookId)}`" class="text-sm font-medium text-ink hover:text-brand-text transition line-clamp-2 break-words rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
               {{ item.bookName }}
             </RouterLink>
             <p class="text-xs text-muted mt-0.5">{{ item.author }}</p>
             <p class="mt-1.5 text-sm tracking-wide" :aria-label="`评分 ${item.rating} 星`">
               <span class="text-brand-text">{{ '★'.repeat(item.rating) }}</span><span class="text-line">{{ '★'.repeat(5 - item.rating) }}</span>
-              <span class="text-xs text-muted ml-1.5">{{ item.rating }} 星</span>
+              <span class="text-xs text-muted ml-1.5 tabular-nums">{{ item.rating }} 星</span>
             </p>
             <p class="text-sm text-ink mt-1.5 leading-relaxed break-words">{{ item.content }}</p>
-            <p class="text-xs text-muted mt-1.5 leading-relaxed">
+            <p class="text-xs text-muted mt-1.5 leading-relaxed tabular-nums">
               发表于 {{ formatAlertTime(item.createdAt) || item.createdAt }}
               <template v-if="item.updatedAt !== item.createdAt"> · 更新于 {{ formatAlertTime(item.updatedAt) || item.updatedAt }}</template>
             </p>

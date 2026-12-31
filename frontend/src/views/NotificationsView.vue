@@ -196,7 +196,7 @@ onMounted(() => {
           订单提交、发货、确认收货或取消，订阅的缺货图书到货、收藏图书降价时也会在这里留下提醒；点击通知可查看对应订单或图书。
         </p>
       </div>
-      <span class="text-xs text-muted shrink-0">未读 {{ unreadStore.unreadCount }} 条</span>
+      <span class="text-xs text-muted shrink-0 tabular-nums">未读 {{ unreadStore.unreadCount }} 条</span>
     </div>
 
     <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -290,7 +290,7 @@ onMounted(() => {
         <li v-for="n in items" :key="n.id">
           <button
             type="button"
-            class="w-full text-left card-surface p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition hover:border-accent-muted/50 disabled:opacity-70"
+            class="w-full text-left card-surface p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition hover:border-accent-muted/50 disabled:opacity-70 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             :class="!n.isRead ? 'border-accent-muted/50 bg-canvas/50' : ''"
             :disabled="openingId === n.id"
             @click="openNotification(n)"
@@ -315,7 +315,7 @@ onMounted(() => {
                 </span>
               </div>
               <p class="text-xs sm:text-sm text-muted mt-1.5 leading-relaxed break-words">{{ n.content }}</p>
-              <p class="text-xs sm:text-xs text-muted mt-2" :title="formatDateTime(n.createdAt)">
+              <p class="text-xs text-muted mt-2 tabular-nums" :title="formatDateTime(n.createdAt)">
                 {{ relativeTime(n.createdAt) }}<span class="hidden sm:inline"> · {{ formatDateTime(n.createdAt) }}</span>
               </p>
             </div>
@@ -337,7 +337,7 @@ onMounted(() => {
         :disabled="loading"
         @change="goPage"
       />
-      <p v-if="loadedOnce && totalPages <= 1" class="text-xs text-muted mt-6">共 {{ totalElements }} 条通知</p>
+      <p v-if="loadedOnce && totalPages <= 1" class="text-xs text-muted mt-6 tabular-nums">共 {{ totalElements }} 条通知</p>
     </template>
   </div>
 </template>

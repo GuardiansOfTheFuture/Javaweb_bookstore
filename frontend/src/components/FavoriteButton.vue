@@ -18,7 +18,7 @@ const busy = ref(false)
 
 const active = computed(() => favorites.isFavorited(props.bookId))
 const rootClass = computed(() => [
-  'transition-all duration-200 active:scale-95',
+  'transition-all duration-200 active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50',
   props.variant === 'icon'
     ? 'w-9 h-9 rounded-full backdrop-blur inline-flex items-center justify-center shadow-sm'
     : 'inline-flex items-center justify-center gap-2 rounded-md border px-5 py-2.5 text-sm font-medium tracking-wide',
@@ -26,7 +26,7 @@ const rootClass = computed(() => [
     ? 'text-ink border-accent-muted/50 bg-accent-soft'
     : props.variant === 'icon'
       ? 'text-muted bg-surface/90 hover:text-ink'
-      : 'text-muted border-line bg-transparent hover:text-accent-muted hover:border-accent-muted/50',
+      : 'text-muted border-line/60 bg-transparent hover:text-accent-muted hover:border-accent-muted/50',
 ])
 
 async function onClick() {

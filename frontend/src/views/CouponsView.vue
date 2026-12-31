@@ -126,10 +126,10 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
         <h1 class="text-2xl font-semibold tracking-tight">领券中心</h1>
         <p class="mt-1 text-sm text-muted">先领券，再挑书；结算时自动按最优可用券重算。</p>
       </div>
-      <p v-if="auth.isAuthenticated && unusedCount" class="text-xs text-muted">你有 {{ unusedCount }} 张券可使用</p>
+      <p v-if="auth.isAuthenticated && unusedCount" class="text-xs text-muted tabular-nums">你有 {{ unusedCount }} 张券可使用</p>
     </div>
 
-    <div class="mt-6 flex items-center gap-7 border-b border-line">
+    <div class="mt-6 flex items-center gap-7 border-b border-line/60">
       <button
         type="button"
         class="relative pb-3 text-sm font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
@@ -164,7 +164,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
       </div>
       <div v-else class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <article v-for="c in coupons" :key="c.id" class="card-surface flex min-h-[164px] overflow-hidden">
-          <div class="flex w-[112px] shrink-0 flex-col items-center justify-center border-r border-dashed border-line bg-brand-soft/60 px-3 text-center sm:w-[136px]">
+          <div class="flex w-[112px] shrink-0 flex-col items-center justify-center border-r border-dashed border-line/60 bg-brand-soft/60 px-3 text-center sm:w-[136px]">
             <span v-if="c.type === 'FIXED'" class="font-display text-[32px] font-bold leading-none tracking-tight text-brand-text tabular-nums">{{ valueText(c) }}</span>
             <span v-else class="font-display text-[30px] font-bold leading-none tracking-tight text-brand-text tabular-nums">{{ valueText(c) }}</span>
             <span class="mt-2 text-xs text-muted">{{ thresholdText(c) }}</span>
@@ -176,7 +176,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
             </div>
             <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{{ c.description || '结算时满足使用门槛即可抵扣' }}</p>
             <div class="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
-              <div class="text-xs leading-relaxed text-muted">
+              <div class="text-xs leading-relaxed text-muted tabular-nums">
                 <p>有效期至 {{ formatDate(c.validUntil) }} · 剩 {{ c.remainingCount }} 张</p>
                 <p>每人限领 {{ c.perUserLimit }} 张</p>
               </div>
@@ -227,7 +227,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
             class="card-surface flex min-h-[150px] overflow-hidden"
             :class="{ 'opacity-60': !u.usable }"
           >
-            <div class="flex w-[112px] shrink-0 flex-col items-center justify-center border-r border-dashed border-line bg-canvas px-3 text-center sm:w-[130px]">
+            <div class="flex w-[112px] shrink-0 flex-col items-center justify-center border-r border-dashed border-line/60 bg-canvas px-3 text-center sm:w-[130px]">
               <span class="font-display text-[28px] font-bold leading-none tracking-tight text-brand-text tabular-nums">{{ valueText(u) }}</span>
               <span class="mt-2 text-xs text-muted">{{ thresholdText(u) }}</span>
             </div>
@@ -236,11 +236,11 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
                 <h2 class="font-display text-base font-semibold leading-snug text-ink">{{ u.name }}</h2>
                 <span class="shrink-0 text-xs" :class="u.usable ? 'text-preview-teal-text' : 'text-muted'">{{ u.statusLabel }}</span>
               </div>
-              <p class="mt-1.5 text-xs leading-relaxed text-muted">有效期至 {{ formatDate(u.expiresAt) }}</p>
+              <p class="mt-1.5 text-xs leading-relaxed text-muted tabular-nums">有效期至 {{ formatDate(u.expiresAt) }}</p>
               <div class="mt-auto flex items-center justify-between gap-3 pt-3">
-                <span class="text-xs text-muted">领于 {{ formatDate(u.receivedAt) }}</span>
+                <span class="text-xs text-muted tabular-nums">领于 {{ formatDate(u.receivedAt) }}</span>
                 <RouterLink v-if="u.usable" to="/cart" class="btn-primary !px-4 !py-2 !text-xs">去使用</RouterLink>
-                <RouterLink v-else-if="u.status === 'USED' && u.orderId" :to="`/orders/${u.orderId}`" class="text-xs text-accent-muted hover:underline">查看订单</RouterLink>
+                <RouterLink v-else-if="u.status === 'USED' && u.orderId" :to="`/orders/${u.orderId}`" class="text-xs text-accent-muted hover:underline underline-offset-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">查看订单</RouterLink>
               </div>
             </div>
           </article>

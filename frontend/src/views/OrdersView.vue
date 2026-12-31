@@ -251,7 +251,7 @@ watch(
             :class="statusFilter === tab.key ? 'pill-active' : ''"
             @click="selectStatus(tab.key)"
           >{{ tab.label }}</button>
-          <span v-if="loadedOnce" class="text-xs text-muted ml-1">共 {{ totalElements }} 笔</span>
+          <span v-if="loadedOnce" class="text-xs text-muted ml-1 tabular-nums">共 {{ totalElements }} 笔</span>
           <button
             type="button"
             :disabled="exporting"
@@ -313,20 +313,20 @@ watch(
             :key="order.id"
             class="card-surface p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4 hover:border-accent-muted/50 transition"
           >
-            <RouterLink :to="`/orders/${order.id}`" class="flex-1 min-w-0">
+            <RouterLink :to="`/orders/${order.id}`" class="flex-1 min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
               <div class="flex flex-wrap items-center gap-3">
-                <span class="font-display font-semibold text-sm truncate">订单 {{ order.id.slice(0, 14) }}…</span>
+                <span class="font-display font-semibold text-sm truncate tabular-nums">订单 {{ order.id.slice(0, 14) }}…</span>
                 <span class="rounded-full px-2.5 py-0.5 text-xs font-medium shrink-0" :class="orderBadgeClass(orderEffectiveStatus(order))">
                   {{ orderStatusLabel(order) }}
                 </span>
               </div>
-              <p class="text-xs text-muted mt-2">{{ formatDateTime(order.ordertime) }} · 共 {{ order.items.reduce((n, i) => n + i.quantity, 0) }} 本</p>
+              <p class="text-xs text-muted mt-2 tabular-nums">{{ formatDateTime(order.ordertime) }} · 共 {{ order.items.reduce((n, i) => n + i.quantity, 0) }} 本</p>
               <p class="text-xs text-muted mt-1 truncate">{{ order.items.map(i => `《${i.bookName}》`).join('、') }}</p>
             </RouterLink>
             <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5">
-              <RouterLink :to="`/orders/${order.id}`" class="text-right">
+              <RouterLink :to="`/orders/${order.id}`" class="text-right rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
                 <p class="text-xs text-muted">订单金额</p>
-                <p class="font-display text-xl font-semibold text-ink">¥{{ formatPrice(order.price) }}</p>
+                <p class="font-display text-xl font-semibold text-ink tabular-nums">¥{{ formatPrice(order.price) }}</p>
               </RouterLink>
               <div class="flex items-center gap-3">
                 <button
@@ -336,7 +336,7 @@ watch(
                   @click="buyAgain(order)"
                   class="btn-wine-line"
                 >{{ buyingAgainOrderId === order.id ? '加入中…' : '再次购买' }}</button>
-                <RouterLink :to="`/orders/${order.id}`" class="text-xs text-accent-muted">查看详情 →</RouterLink>
+                <RouterLink :to="`/orders/${order.id}`" class="text-xs text-accent-muted hover:underline underline-offset-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">查看详情 →</RouterLink>
               </div>
             </div>
           </div>

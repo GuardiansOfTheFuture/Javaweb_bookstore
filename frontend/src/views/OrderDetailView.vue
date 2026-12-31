@@ -139,7 +139,7 @@ watch(() => route.params.id, load)
 
 <template>
   <div>
-    <RouterLink to="/orders" class="print:hidden text-xs text-muted hover:text-accent-muted transition">← 返回我的订单</RouterLink>
+    <RouterLink to="/orders" class="print:hidden text-xs text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">← 返回我的订单</RouterLink>
 
     <div v-if="loading" class="print:hidden mt-5 space-y-4">
       <div class="skeleton h-24 rounded-2xl"></div>
@@ -154,31 +154,31 @@ watch(() => route.params.id, load)
       <div class="card-surface p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
           <h1 class="font-display text-2xl font-semibold mt-2">订单明细</h1>
-          <p class="text-xs text-muted mt-2 break-all">
+          <p class="text-xs text-muted mt-2 break-all tabular-nums">
             订单号 {{ order.id }}
             <span v-if="order.source === 'SECKILL'" class="ml-2 text-preview-teal-text">秒杀订单</span>
           </p>
-          <p class="text-xs text-muted mt-1">下单时间 {{ formatDateTime(order.ordertime) }} · 账号 {{ order.username }}</p>
+          <p class="text-xs text-muted mt-1 tabular-nums">下单时间 {{ formatDateTime(order.ordertime) }} · 账号 {{ order.username }}</p>
         </div>
         <div class="text-left sm:text-right shrink-0">
           <span class="rounded-full px-3 py-1 text-xs font-medium" :class="orderBadgeClass(currentStatus)">
             {{ orderStatusLabel(order) }}
           </span>
-          <p class="font-display text-3xl font-semibold text-ink mt-3">¥{{ formatPrice(order.price) }}</p>
-          <p v-if="order.discountAmount > 0" class="text-xs text-preview-teal-text mt-1">已优惠 ¥{{ formatPrice(order.discountAmount) }}</p>
+          <p class="font-display text-3xl font-semibold text-ink mt-3 tabular-nums">¥{{ formatPrice(order.price) }}</p>
+          <p v-if="order.discountAmount > 0" class="text-xs text-preview-teal-text mt-1 tabular-nums">已优惠 ¥{{ formatPrice(order.discountAmount) }}</p>
           <div class="mt-4 flex flex-wrap sm:justify-end gap-2">
             <button
               type="button"
               :disabled="loading || !order"
               @click="printOrderSheet"
-              class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50"
+              class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             >打印清单</button>
             <button
               v-if="currentStatus === 'PENDING'"
               type="button"
               :disabled="acting"
               @click="cancelCurrentOrder"
-              class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50"
+              class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             >{{ acting ? '处理中…' : '取消订单' }}</button>
             <button
               v-if="currentStatus === 'SHIPPED'"
@@ -198,13 +198,13 @@ watch(() => route.params.id, load)
             <RouterLink
               v-if="buyAgainResult && buyAgainResult.addedTotalQuantity > 0"
               to="/cart"
-              class="self-center text-xs text-brand-text hover:underline"
+              class="self-center text-xs text-brand-text hover:underline underline-offset-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             >去购物车 →</RouterLink>
           </div>
         </div>
       </div>
 
-      <p v-if="actionError" class="rounded-md border border-accent-muted/30 bg-accent-muted/10 px-5 py-3 text-sm text-accent-muted break-words">
+      <p v-if="actionError" role="alert" class="rounded-md bg-accent-muted/10 px-5 py-3 text-sm text-accent-muted break-words">
         {{ actionError }}
       </p>
 
@@ -234,17 +234,17 @@ watch(() => route.params.id, load)
             class="rounded-md border p-4 transition"
             :class="i <= activeStepIndex
               ? 'border-accent-muted/40 bg-canvas/60'
-              : 'border-line bg-transparent opacity-60'">
+              : 'border-line/60 bg-transparent opacity-60'">
             <div class="flex items-center gap-2.5">
               <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
                 :class="i <= activeStepIndex
                   ? 'bg-primary text-on-primary'
-                  : 'bg-line text-muted'">
+                  : 'bg-mist text-muted tabular-nums'">
                 {{ i < activeStepIndex ? '✓' : i + 1 }}
               </span>
               <span class="font-display font-semibold text-sm">{{ step.title }}</span>
             </div>
-            <p class="text-xs text-muted mt-2.5 pl-8">
+            <p class="text-xs text-muted mt-2.5 pl-8 tabular-nums">
               {{ i <= activeStepIndex ? (step.time || '已到达该状态（历史订单未记录具体时间）') : '尚未到达' }}
             </p>
           </div>
@@ -261,7 +261,7 @@ watch(() => route.params.id, load)
           </div>
           <div class="flex gap-2">
             <span class="text-muted w-16 shrink-0">联系电话</span>
-            <span class="min-w-0 break-words">{{ order.receiverPhone || '未记录' }}</span>
+            <span class="min-w-0 break-words tabular-nums">{{ order.receiverPhone || '未记录' }}</span>
           </div>
           <div class="flex gap-2">
             <span class="text-muted w-16 shrink-0">收货地址</span>
@@ -282,18 +282,18 @@ watch(() => route.params.id, load)
         <p class="text-sm mt-3 whitespace-pre-line break-words leading-relaxed">{{ order.buyerRemark }}</p>
       </div>
 
-      <div class="card-surface divide-y divide-line">
+      <div class="card-surface divide-y divide-line/60">
         <div v-for="item in order.items" :key="item.id" class="p-5 flex gap-4 items-center">
           <div class="w-14 h-[4.6rem] rounded-md overflow-hidden bg-canvas shrink-0">
             <img v-if="coverUrl(item.image)" :src="coverUrl(item.image)" :alt="item.bookName" class="w-full h-full object-cover" />
             <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted">书</div>
           </div>
           <div class="flex-1 min-w-0">
-            <RouterLink v-if="item.bookId" :to="`/books/${item.bookId}`" class="font-display font-medium hover:text-accent-muted transition truncate block">{{ item.bookName }}</RouterLink>
+            <RouterLink v-if="item.bookId" :to="`/books/${item.bookId}`" class="font-display font-medium hover:text-accent-muted transition truncate block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">{{ item.bookName }}</RouterLink>
             <p v-else class="font-display font-medium truncate">{{ item.bookName }}</p>
-            <p class="text-xs text-muted mt-1">{{ item.author }} · ¥{{ formatPrice(item.unitPrice) }} × {{ item.quantity }}</p>
+            <p class="text-xs text-muted mt-1 tabular-nums">{{ item.author }} · ¥{{ formatPrice(item.unitPrice) }} × {{ item.quantity }}</p>
           </div>
-          <p class="font-display font-semibold text-ink shrink-0">¥{{ formatPrice(item.subtotal) }}</p>
+          <p class="font-display font-semibold text-ink shrink-0 tabular-nums">¥{{ formatPrice(item.subtotal) }}</p>
         </div>
         <div v-if="order.discountAmount > 0" class="px-5 py-3.5 flex items-center justify-between gap-3 text-sm">
           <span class="text-muted">优惠券{{ order.couponName ? `「${order.couponName}」` : '' }}</span>

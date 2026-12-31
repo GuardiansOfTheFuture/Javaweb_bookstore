@@ -157,7 +157,7 @@ watch(
   <div>
     <div class="flex items-end justify-between gap-4 mt-2">
       <h1 class="text-xl font-semibold">我的收藏</h1>
-      <span v-if="loadedOnce" class="text-xs text-muted shrink-0">共 {{ totalElements }} 本</span>
+      <span v-if="loadedOnce" class="text-xs text-muted shrink-0 tabular-nums">共 {{ totalElements }} 本</span>
     </div>
     <p class="text-sm text-muted mt-3 leading-relaxed">
       想买又暂时不下单的书先放这里；收藏会保存在账号里，换设备或刷新页面后依然在。
@@ -219,10 +219,10 @@ watch(
         <div v-for="f in items" :key="f.book.id" class="space-y-2">
           <BookCard :book="f.book" />
           <div class="flex items-center justify-between gap-2 px-1">
-            <span class="text-xs text-muted">{{ favoritedAtText(f.favoritedAt) ? `收藏于 ${favoritedAtText(f.favoritedAt)}` : '已收藏' }}</span>
+            <span class="text-xs text-muted tabular-nums">{{ favoritedAtText(f.favoritedAt) ? `收藏于 ${favoritedAtText(f.favoritedAt)}` : '已收藏' }}</span>
             <button
               type="button"
-              class="text-xs text-muted hover:text-accent-muted transition"
+              class="text-xs text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
               :aria-label="`取消收藏《${f.book.name}》`"
               @click="cancel(f.book)"
             >
