@@ -2605,7 +2605,7 @@ async function confirmOrdersBatch() {
         </div>
 
         <div class="bg-surface rounded-lg px-4">
-          <div v-for="order in filteredOrders" :key="order.id" class="py-3 border-b border-[#EEF0F2] last:border-0 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div v-for="order in filteredOrders" :key="order.id" class="py-3 border-b border-line last:border-0 flex flex-col sm:flex-row sm:items-center gap-3">
             <input v-if="orderEffectiveStatus(order) === 'PENDING'"
               v-model="selectedOrderIds" type="checkbox" :value="order.id" :disabled="batchConfirming"
               class="accent-primary h-4 w-4 shrink-0 mt-1 sm:mt-0" :aria-label="`选择订单 ${order.id}`" />

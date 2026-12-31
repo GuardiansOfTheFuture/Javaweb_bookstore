@@ -471,7 +471,7 @@ onBeforeUnmount(() => {
 .hero-section {
   height: 560px;
   border-radius: 28px;
-  background: #141A22;
+  background: #0B1220;
 }
 .hero-section:focus-visible {
   outline: 2px solid rgba(148, 163, 184, 0.85);
@@ -483,12 +483,12 @@ onBeforeUnmount(() => {
   transition-timing-function: ease-out;
 }
 .hero-slide {
-  background: #141A22;
+  background: #0B1220;
 }
 
 /* 全幅模糊氛围底：额外 overscan 防止 blur 边缘透明露底；激活 slide 缓慢推近 1.12 → 1.18 */
 .hero-bg {
-  background: #141A22;
+  background: #0B1220;
 }
 .hero-bg-img {
   position: absolute;

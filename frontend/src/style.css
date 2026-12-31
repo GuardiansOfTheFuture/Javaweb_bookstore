@@ -72,55 +72,63 @@
   --space-card: 16px;
 }
 
+/* 深色沉浸定版（浩哥 2026-12-31 选定 D 深色沉浸书房风 + F3 蓝黑商品网格，默认深色）：
+   蓝黑墨黑画布 #070B12、深蓝黑卡面 #101722、钢蓝灰次级、冷青蓝试读点缀；
+   价格冷白大数字、主钮冷白底墨黑字、封面为唯一彩色、无红色。
+   对比度（WCAG 相对亮度实算）：正文/画布 17.5、正文/卡面 16.0、次级 #A7B4C4/卡面 8.5、
+   价格 #F2F6FA/卡面 16.6、主钮墨字/冷白底 17.0、试读字 #6FD3DE/卡面 10.3，均 ≥4.5:1。 */
 .dark {
-  --bg: 20 22 26;                /* #14161A 深底画布 */
-  --card: 30 33 39;              /* #1E2127 深底白卡替代面板 */
-  --surface-dark: 20 22 26;
-  --card-dark: 30 33 39;
-  --secondary: 210 214 220;
-  --muted: 165 171 180;
-  --text: 238 240 243;
-  --text-secondary: 165 171 180;
-  --text-on-dark: 238 240 243;
-  --border: 55 60 68;
-  --mist: 43 47 54;
+  --bg: 7 11 18;                 /* #070B12 蓝黑墨黑画布 */
+  --card: 16 23 34;              /* #101722 深蓝黑卡面 */
+  --surface-dark: 5 8 14;        /* #05080E 页脚/深块 */
+  --card-dark: 16 23 34;
+  --secondary: 195 206 218;      /* #C3CEDA 钢蓝灰次级 */
+  --muted: 167 180 196;          /* #A7B4C4 次级文字（卡面对比度 8.5:1） */
+  --text: 237 242 247;           /* #EDF2F7 冷白正文 */
+  --text-secondary: 167 180 196;
+  --text-on-dark: 237 242 247;
+  --border: 34 48 68;            /* #223044 蓝黑 hairline */
+  --mist: 22 32 46;              /* #16202E 标签/选中深底 */
 
-  --brand: 238 240 243;          /* 深底主 CTA 反白墨字，避免融色 */
-  --brand-text: 238 240 243;     /* 深底价格冷白大数字 */
-  --brand-hover: 127 163 181;    /* #7FA3B5 钢蓝灰提亮 */
-  --brand-soft: 43 54 64;        /* 深底选中浅底（冷灰蓝） */
-  --on-brand: 21 22 24;          /* 反白底上墨字 */
-  --preview-teal: 14 124 134;
-  --preview-teal-text: 92 210 220;
-  --preview-teal-soft: 24 50 55;
+  --brand: 237 242 247;          /* 主 CTA 冷白实底 */
+  --brand-text: 242 246 250;     /* #F2F6FA 价格冷白大数字 */
+  --brand-hover: 143 180 204;    /* #8FB4CC 钢蓝提亮（hover/链接，卡面 8.2:1） */
+  --brand-soft: 27 42 61;        /* #1B2A3D 选中深蓝底 */
+  --on-brand: 10 16 24;          /* #0A1018 冷白底上墨黑字 */
+  --preview-teal: 14 124 134;    /* 试读实底（白字 4.95:1） */
+  --preview-teal-text: 111 211 222; /* #6FD3DE 试读冷青字 */
+  --preview-teal-soft: 18 48 58; /* #12303A 试读深青底 */
 
-  --canvas: 20 22 26;
-  --surface: 30 33 39;
-  --ink: 238 240 243;
-  --line: 55 60 68;
-  --camel: 55 60 68;
-  --primary: 20 22 26;           /* 页脚保持深墨色 */
-  --primary-deep: 42 46 54;
-  --accent: 141 146 149;
-  --accent-silver: 168 176 180;
-  --accent-muted: 176 184 196;
-  --accent-soft: 38 42 50;
-  --on-primary: 238 240 243;
+  --canvas: 7 11 18;
+  --surface: 16 23 34;
+  --ink: 237 242 247;
+  --line: 34 48 68;
+  --camel: 34 48 68;
+  --primary: 5 8 14;             /* 页脚蓝黑墨黑 */
+  --primary-deep: 22 32 46;
+  --accent: 159 179 196;         /* #9FB3C4 冷银蓝 */
+  --accent-silver: 159 179 196;
+  --accent-muted: 169 188 203;   /* #A9BCCB 链接次级（画布 10.1:1） */
+  --accent-soft: 20 30 44;       /* #141E2C */
+  --on-primary: 237 242 247;
 
-  /* 品牌 LOGO 深底配色 + 深色玻璃底托（深灰蓝半透明 + 低透明白描边） */
-  --logo-stroke: #EEF3F6;
-  --logo-inner: #A9BCC7;
-  --logo-glass-from: #33424F;
-  --logo-glass-from-opacity: 0.86;
-  --logo-glass-to: #222C36;
-  --logo-glass-to-opacity: 0.58;
-  --logo-glass-border: rgba(255, 255, 255, 0.22);
-  --logo-glass-highlight: rgba(255, 255, 255, 0.18);
-  --liquid-bg: rgba(38, 46, 56, 0.52);
-  --liquid-bg-strong: rgba(44, 54, 66, 0.68);
-  --liquid-border: rgba(255, 255, 255, 0.22);
-  --liquid-highlight: rgba(255, 255, 255, 0.28);
-  --liquid-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.55);
+  /* 品牌 LOGO 深底配色 + 深蓝黑玻璃底托 */
+  --logo-stroke: #EDF2F7;
+  --logo-inner: #8FB4CC;
+  --logo-glass-from: #1C2A3C;
+  --logo-glass-from-opacity: 0.88;
+  --logo-glass-to: #101722;
+  --logo-glass-to-opacity: 0.6;
+  --logo-glass-border: rgba(143, 180, 204, 0.28);
+  --logo-glass-highlight: rgba(237, 242, 247, 0.2);
+  --liquid-bg: rgba(16, 23, 34, 0.55);
+  --liquid-bg-strong: rgba(20, 30, 44, 0.74);
+  --liquid-border: rgba(143, 180, 204, 0.24);
+  --liquid-highlight: rgba(237, 242, 247, 0.22);
+  --liquid-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.65);
+  --glass-bg: rgba(16, 23, 34, 0.42);
+  --glass-bg-strong: rgba(20, 30, 44, 0.58);
+  --glass-border: rgba(143, 180, 204, 0.32);
 }
 
 @layer base {
@@ -135,7 +143,7 @@
   }
   ::selection {
     background: rgb(var(--mist) / 0.85);
-    color: rgb(21 22 24);
+    color: rgb(var(--ink));
   }
 }
 
@@ -292,6 +300,38 @@
     .auth-spinner { animation-duration: 2.4s; }
     .auth-submit { transition: none; }
   }
+  /* 深色默认下认证面与蓝黑沉浸衔接：表单列深蓝黑玻璃、不再突兀白卡（浅色模式仍白卡） */
+  .dark .auth-glass {
+    --ink: 237 242 247;
+    --muted: 167 180 196;
+    --surface: 16 23 34;
+    --line: 52 72 96;
+    --accent-muted: 143 180 204;
+    --brand: 237 242 247;
+    --brand-hover: 143 180 204;
+  }
+  .dark .auth-input {
+    background: rgba(7, 11, 18, 0.55); box-shadow: inset 0 1px 2px rgba(0,0,0,.35);
+  }
+  .dark .auth-input:hover:not(:focus) { border-color: rgb(90 116 144); }
+  .dark .auth-input:focus {
+    border-color: rgb(143 180 204);
+    box-shadow: 0 0 0 2px rgba(143, 180, 204, 0.35);
+    background: rgba(7, 11, 18, 0.8);
+  }
+  .dark .auth-input[aria-invalid="true"] {
+    border-color: rgb(120 140 162);
+    box-shadow: inset 3px 0 0 rgb(143 180 204);
+  }
+  .dark .auth-input[aria-invalid="true"]:focus {
+    box-shadow: inset 3px 0 0 rgb(143 180 204), 0 0 0 2px rgba(143, 180, 204, 0.35);
+  }
+  .dark .auth-error { color: rgb(195 206 218); }
+  .dark .auth-submit { background: #EDF2F7; color: #0A1018; }
+  .dark .auth-submit:hover:not(:disabled) { background: #8FB4CC; color: #0A1018; }
+  .dark .auth-submit.is-incomplete { background: rgba(237, 242, 247, 0.45); }
+  .dark .auth-submit.is-incomplete:hover:not(:disabled) { background: rgba(237, 242, 247, 0.6); }
+  .dark .auth-spinner { border-color: rgba(10, 16, 24, 0.3); border-top-color: #0A1018; }
   /* 筛选签：选中墨黑字+墨黑下划线 */
   .pill {
     @apply inline-flex items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2.5 py-1 text-[13px] text-ink transition-colors duration-200 hover:text-brand-text;
@@ -340,19 +380,19 @@
 
 /* 深色模式主 CTA 反白实底墨字；试读描边按钮在深底上提亮 */
 .dark .btn-primary {
-  border-color: #EEF0F3;
-  background-color: #EEF0F3;
-  color: #151618;
+  border-color: #EDF2F7;
+  background-color: #EDF2F7;
+  color: #0A1018;
 }
 .dark .btn-primary:hover:not(:disabled) {
-  border-color: #7FA3B5;
-  background-color: #7FA3B5;
-  color: #10161B;
+  border-color: #8FB4CC;
+  background-color: #8FB4CC;
+  color: #0A1018;
 }
 .dark .btn-preview {
-  border-color: #38B8C4;
+  border-color: #2E9AA8;
   background-color: rgb(var(--surface));
-  color: #5CD2DC;
+  color: #6FD3DE;
 }
 .dark .btn-preview:hover:not(:disabled) {
   background-color: rgb(var(--preview-teal-soft));
@@ -363,8 +403,8 @@
   color: rgb(var(--ink));
 }
 .dark .btn-wine-line:hover:not(:disabled) {
-  border-color: #7FA3B5;
-  color: #A9BCC7;
+  border-color: #8FB4CC;
+  color: #C3CEDA;
 }
 
 
@@ -382,9 +422,9 @@
 }
 .dark .skeleton {
   background: linear-gradient(90deg,
-    rgb(60 68 73 / 0.35) 25%,
-    rgb(60 68 73 / 0.7) 50%,
-    rgb(60 68 73 / 0.35) 75%);
+    rgb(34 48 68 / 0.45) 25%,
+    rgb(52 72 96 / 0.7) 50%,
+    rgb(34 48 68 / 0.45) 75%);
   background-size: 800px 100%;
 }
 
@@ -471,7 +511,7 @@
   line-height: 1.65;
 }
 .dark .ai-markdown pre.ai-code {
-  background: #101216;
+  background: #070B12;
   border: 1px solid rgb(var(--line));
 }
 .ai-markdown pre.ai-code code {
@@ -489,7 +529,7 @@
   text-underline-offset: 4px;
 }
 .dark a.text-accent-muted:hover {
-  color: #EEF0F1;
+  color: #EDF2F7;
   text-decoration-line: underline;
   text-decoration-color: #A8B0B4;
   text-underline-offset: 4px;
