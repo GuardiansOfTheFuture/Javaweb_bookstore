@@ -149,8 +149,8 @@ async function handleLogout() {
   <header class="fixed top-0 inset-x-0 z-50 glass-nav">
     <div class="site-container">
       <div class="h-16 flex items-center gap-2.5 sm:gap-5">
-        <RouterLink to="/" class="flex items-center shrink-0 min-w-0" aria-label="纸间书店首页">
-          <BrandLogo variant="glass" :size="32" show-text text-class="text-[16px] sm:text-[17px] text-ink font-semibold" />
+        <RouterLink to="/" class="nav-motion nav-motion--link flex items-center shrink-0 min-w-0 px-1 py-1" aria-label="纸间书店首页">
+          <span class="nav-ico nav-ico--logo"><BrandLogo variant="glass" :size="32" show-text text-class="text-[16px] sm:text-[17px] text-ink font-semibold" /></span>
         </RouterLink>
 
         <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-2xl relative" @submit.prevent="submitSearch">
@@ -171,8 +171,8 @@ async function handleLogout() {
               @keydown.enter="onEnterKey"
               @keydown.esc.prevent="closeSuggestions"
             />
-            <button type="submit" class="shrink-0 bg-brand hover:bg-brand-hover text-on-brand text-sm font-medium px-4 lg:px-5 transition flex items-center gap-1.5" aria-label="搜索">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <button type="submit" class="nav-motion shrink-0 bg-brand hover:bg-brand-hover text-on-brand text-sm font-medium px-4 lg:px-5 transition flex items-center gap-1.5" aria-label="搜索">
+              <svg class="nav-ico nav-ico--search w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
               <span class="hidden lg:inline">搜索</span>
             </button>
           </div>
@@ -211,22 +211,22 @@ async function handleLogout() {
         </form>
 
         <nav class="hidden lg:flex items-center gap-0.5 text-sm ml-auto shrink-0">
-          <RouterLink to="/" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/' ? 'text-brand-text font-medium' : 'text-ink'">书目</RouterLink>
-          <RouterLink to="/seckill" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/seckill' ? 'text-brand-text font-medium' : 'text-ink'">秒杀</RouterLink>
-          <RouterLink to="/coupons" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/coupons' ? 'text-brand-text font-medium' : 'text-ink'">领券</RouterLink>
-          <RouterLink to="/ai" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path === '/ai' ? 'text-brand-text font-medium' : 'text-ink'">AI 问书</RouterLink>
-          <RouterLink to="/orders" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path.startsWith('/orders') ? 'text-brand-text font-medium' : 'text-ink'">我的订单</RouterLink>
-          <RouterLink v-if="auth.isAdmin" to="/admin" class="px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap" :class="route.path.startsWith('/admin') ? 'text-brand-text font-medium' : 'text-ink'">运营台</RouterLink>
+          <RouterLink to="/" class="nav-motion nav-motion--link px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap inline-flex items-center gap-1.5" :class="route.path === '/' ? 'text-brand-text font-medium' : 'text-ink'"><svg class="nav-ico nav-ico--book w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>书目</RouterLink>
+          <RouterLink to="/seckill" class="nav-motion nav-motion--link px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap inline-flex items-center gap-1.5" :class="route.path === '/seckill' ? 'text-brand-text font-medium' : 'text-ink'"><svg class="nav-ico nav-ico--bolt w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg>秒杀</RouterLink>
+          <RouterLink to="/coupons" class="nav-motion nav-motion--link px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap inline-flex items-center gap-1.5" :class="route.path === '/coupons' ? 'text-brand-text font-medium' : 'text-ink'"><svg class="nav-ico nav-ico--ticket w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6Z"/><path d="M13 5v2m0 4v2m0 4v2"/></svg>领券</RouterLink>
+          <RouterLink to="/ai" class="nav-motion nav-motion--link px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap inline-flex items-center gap-1.5" :class="route.path === '/ai' ? 'text-brand-text font-medium' : 'text-ink'"><svg class="nav-ico w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z"/><circle class="nav-ai-dot" cx="8.5" cy="11.5" r="0.6" fill="currentColor"/><circle class="nav-ai-dot" cx="12" cy="11.5" r="0.6" fill="currentColor"/><circle class="nav-ai-dot" cx="15.5" cy="11.5" r="0.6" fill="currentColor"/></svg>AI 问书</RouterLink>
+          <RouterLink to="/orders" class="nav-motion nav-motion--link px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap inline-flex items-center gap-1.5" :class="route.path.startsWith('/orders') ? 'text-brand-text font-medium' : 'text-ink'"><svg class="nav-ico nav-ico--order w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>我的订单</RouterLink>
+          <RouterLink v-if="auth.isAdmin" to="/admin" class="nav-motion nav-motion--link px-2 py-2 rounded-md transition hover:text-brand-text whitespace-nowrap inline-flex items-center gap-1.5" :class="route.path.startsWith('/admin') ? 'text-brand-text font-medium' : 'text-ink'"><svg class="nav-ico nav-ico--grid w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>运营台</RouterLink>
         </nav>
 
         <div class="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0 shrink-0">
-          <button @click="theme.toggle()" class="liquid-circle w-10 h-10 flex items-center justify-center text-muted hover:text-ink transition" :aria-label="theme.isDark ? '切换浅色' : '切换深色'">
-            <svg v-if="theme.isDark" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-            <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <button @click="theme.toggle()" class="nav-motion nav-motion--icon liquid-circle w-10 h-10 flex items-center justify-center text-muted hover:text-ink transition" :data-tip="theme.isDark ? '浅色' : '深色'" :aria-label="theme.isDark ? '切换浅色' : '切换深色'">
+            <svg v-if="theme.isDark" class="nav-ico nav-ico--theme w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg v-else class="nav-ico nav-ico--theme w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
           </button>
 
-          <RouterLink to="/cart" class="relative h-10 px-2.5 flex items-center justify-center gap-1.5 text-ink hover:text-brand-text transition shrink-0" aria-label="购物车" title="购物车">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
+          <RouterLink to="/cart" class="nav-motion nav-motion--icon relative h-10 w-10 xl:w-auto px-2.5 rounded-full flex items-center justify-center gap-1.5 text-ink hover:text-brand-text transition shrink-0" aria-label="购物车" data-tip="购物车">
+            <svg class="nav-ico nav-ico--cart w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
             <span class="hidden xl:inline text-xs font-medium">购物车</span>
             <span v-if="cart.totalQuantity" class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[11px] font-bold flex items-center justify-center">{{ cart.totalQuantity }}</span>
           </RouterLink>
@@ -234,12 +234,11 @@ async function handleLogout() {
           <RouterLink
             v-if="auth.isAuthenticated"
             to="/notifications"
-            class="liquid-circle relative w-10 h-10 flex items-center justify-center transition shrink-0"
+            class="nav-motion nav-motion--icon liquid-circle relative w-10 h-10 flex items-center justify-center transition shrink-0" data-tip="消息通知"
             :class="route.path === '/notifications' ? 'border-accent-muted/60 text-accent-muted bg-accent-soft' : 'border-line text-muted hover:text-ink'"
             :aria-label="notifications.unreadCount > 0 ? `消息通知，${notifications.unreadCount} 条未读` : '消息通知'"
-            title="消息通知"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+            >
+            <svg class="nav-ico nav-ico--bell w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
             <span v-if="notifications.unreadCount > 0" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[11px] font-bold flex items-center justify-center leading-none">{{ notifications.badgeText }}</span>
           </RouterLink>
 
@@ -248,18 +247,18 @@ async function handleLogout() {
               <button
                 type="button"
                 @click="userMenuOpen = !userMenuOpen"
-                class="flex items-center gap-2 text-sm text-ink hover:text-accent-muted transition"
+                class="nav-motion nav-motion--link flex items-center gap-2 text-sm text-ink hover:text-accent-muted transition px-1.5 py-1"
                 aria-haspopup="menu"
                 :aria-expanded="userMenuOpen"
               >
-                <span class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-semibold">{{ (auth.user?.username || '我').slice(0, 1).toUpperCase() }}</span>
+                <span class="nav-ico nav-ico--user w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-semibold">{{ (auth.user?.username || '我').slice(0, 1).toUpperCase() }}</span>
                 <span class="max-w-[80px] truncate">{{ auth.user?.username || '我的账号' }}</span>
-                <svg class="w-3 h-3 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                <svg class="nav-ico nav-ico--chevron w-3 h-3 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div v-if="userMenuOpen" class="absolute right-0 top-full mt-2 w-44 card-surface p-1.5 flex flex-col gap-0.5 animate-in" role="menu">
                 <span class="px-3 py-2 text-[11px] text-muted border-b border-line mb-0.5 truncate">{{ auth.user?.username || '我的账号' }}</span>
                 <RouterLink to="/orders" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition">我的订单</RouterLink>
-                <RouterLink to="/favorites" class="px-3 py-2 rounded-md text-sm hover:text-ink hover:bg-canvas transition" :class="route.path === '/favorites' ? 'text-brand-text font-medium' : 'text-muted'">我的收藏</RouterLink>
+                <RouterLink to="/favorites" class="nav-motion nav-motion--link px-3 py-2 rounded-md text-sm hover:text-ink hover:bg-canvas transition" :class="route.path === '/favorites' ? 'text-brand-text font-medium' : 'text-muted'"><svg class="nav-ico nav-ico--heart w-4 h-4 inline-block align-[-2px] mr-1.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z"/></svg>我的收藏</RouterLink>
                 <RouterLink to="/notifications" class="flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm hover:text-ink hover:bg-canvas transition" :class="route.path === '/notifications' ? 'text-brand-text font-medium' : 'text-muted'">
                   <span>消息通知</span>
                   <span v-if="notifications.unreadCount > 0" class="px-1.5 py-0.5 rounded-full bg-brand text-on-brand text-[11px] font-bold leading-none">{{ notifications.badgeText }}</span>
@@ -273,8 +272,8 @@ async function handleLogout() {
           </template>
           <RouterLink v-else to="/login" class="btn-primary !px-3.5 !py-2 !text-xs">登录</RouterLink>
 
-          <button @click="mobileOpen = !mobileOpen" class="lg:hidden w-9 h-9 rounded-lg border border-line flex items-center justify-center text-muted" aria-label="菜单">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <button @click="mobileOpen = !mobileOpen" class="nav-motion nav-motion--icon lg:hidden w-9 h-9 rounded-full border border-line flex items-center justify-center text-muted" aria-label="菜单" data-tip="菜单">
+            <svg class="nav-ico nav-ico--menu w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
         </div>
       </div>
@@ -298,7 +297,7 @@ async function handleLogout() {
               @keydown.enter="onEnterKey"
               @keydown.esc.prevent="closeSuggestions"
             />
-            <button type="submit" class="shrink-0 bg-brand text-on-brand text-sm font-medium px-4" aria-label="搜索">搜索</button>
+            <button type="submit" class="nav-motion shrink-0 bg-brand text-on-brand text-sm font-medium px-4 flex items-center gap-1.5" aria-label="搜索"><svg class="nav-ico nav-ico--search w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索</button>
           </div>
 
           <div

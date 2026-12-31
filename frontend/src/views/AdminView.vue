@@ -1990,9 +1990,9 @@ async function confirmOrdersBatch() {
             <p v-if="!sidebarCollapsed" class="hidden lg:block text-[11px] text-muted mb-1.5 px-3">{{ group.label }}</p>
             <div class="flex lg:flex-col gap-1">
               <button v-for="t in group.items" :key="t.key" @click="tab = t.key"
-                class="h-9 px-3 rounded-md text-sm text-left whitespace-nowrap transition border-l-2"
+                class="nav-motion nav-motion--link h-9 px-3 rounded-md text-sm text-left whitespace-nowrap transition border-l-2"
                 :class="tab === t.key ? 'bg-brand-soft/80 text-ink font-semibold border-brand rounded-full' : 'border-transparent text-muted hover:text-ink rounded-full'"
-                :title="sidebarCollapsed ? t.label : undefined">
+                :data-tip="sidebarCollapsed ? t.label : undefined">
                 <span :class="sidebarCollapsed ? 'lg:hidden' : ''">{{ t.label }}</span>
                 <span v-if="sidebarCollapsed" class="hidden lg:inline">{{ t.label.slice(0, 1) }}</span>
                 <span v-if="t.key === 'stock' && lowStockCount > 0"

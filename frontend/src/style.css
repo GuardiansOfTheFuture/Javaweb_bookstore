@@ -717,3 +717,107 @@
     text-align: center;
   }
 }
+
+/* 导航语义微动效放 unlayered：components 层会被 utilities 层 transition 覆盖 transform，实测悬停缩放不生效，故置于文件末尾。 */
+/* 导航语义微动效（浩哥 2026-12-31 定版，借 Muse 左侧栏划过图标会动）：
+   三层反馈——容器玻璃圆底淡入轻放大、图标按语义动一次、纯图标 tooltip 滑入。
+   参数令牌：240ms 轻弹性过冲、幅度 1-2px/几度、只 transform/opacity/filter、不循环。 */
+.nav-motion {
+  --nav-motion-dur: 240ms;
+  --nav-motion-ease: cubic-bezier(0.34, 1.45, 0.64, 1);
+  position: relative;
+  transition: transform var(--nav-motion-dur) var(--nav-motion-ease),
+    background-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
+  will-change: transform;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-motion:hover { transform: scale(1.06); }
+}
+.nav-motion:focus-visible {
+  transform: scale(1.06);
+  outline: 2px solid rgb(var(--brand-hover) / 0.65);
+  outline-offset: 2px;
+}
+.nav-motion:active { transform: scale(0.96); transition-duration: 90ms; }
+/* 纯图标容器：悬停玻璃圆底提亮 + 钢蓝微光（深色冷白/钢蓝，无红无霓虹） */
+.nav-motion--icon:hover, .nav-motion--icon:focus-visible {
+  background-color: rgb(var(--brand-soft) / 0.85);
+  box-shadow: inset 0 1px 0 var(--liquid-highlight),
+    0 0 0 1px rgb(var(--brand-hover) / 0.35),
+    0 6px 18px -8px rgb(var(--brand-hover) / 0.55);
+}
+/* 文字链容器：只放大图标与底色淡入，不整行蹦跳 */
+.nav-motion--link { border-radius: 8px; }
+.nav-motion--link:hover, .nav-motion--link:focus-visible {
+  transform: none;
+  background-color: rgb(var(--brand-soft) / 0.55);
+}
+.nav-motion .nav-ico {
+  display: inline-flex; flex-shrink: 0;
+  transition: transform var(--nav-motion-dur) var(--nav-motion-ease);
+  transform-origin: center;
+}
+/* 语义动作：各动各的，不全员同款 */
+@media (hover: hover) and (pointer: fine) {
+  .nav-motion:hover .nav-ico--search { transform: rotate(-14deg) scale(1.12); }
+  .nav-motion:hover .nav-ico--cart { animation: nav-cart-wiggle 300ms var(--nav-motion-ease) 1; }
+  .nav-motion:hover .nav-ico--bell { animation: nav-bell-swing 300ms var(--nav-motion-ease) 1; transform-origin: 50% 12%; }
+  .nav-motion:hover .nav-ico--theme { transform: rotate(28deg) scale(1.1); }
+  .nav-motion:hover .nav-ico--heart { animation: nav-heart-pulse 300ms var(--nav-motion-ease) 1; }
+  .nav-motion:hover .nav-ico--book { transform: rotateY(-18deg) rotate(-3deg); }
+  .nav-motion:hover .nav-ico--bolt { transform: translateY(-1.5px) rotate(6deg) scale(1.1); }
+  .nav-motion:hover .nav-ico--ticket { transform: rotate(-8deg) translateY(-1px); }
+  .nav-motion:hover .nav-ico--order { transform: translateY(-1.5px); }
+  .nav-motion:hover .nav-ico--grid { transform: rotate(6deg) scale(1.08); }
+  .nav-motion:hover .nav-ico--menu { transform: scaleX(1.14); }
+  .nav-motion:hover .nav-ico--user { animation: nav-user-nod 300ms var(--nav-motion-ease) 1; }
+  .nav-motion:hover .nav-ico--chevron { transform: translateY(1.5px); }
+  .nav-motion:hover .nav-ico--logo { transform: rotateY(-14deg) scale(1.05); }
+  .nav-motion:hover .nav-ai-dot { animation: nav-ai-dot 300ms var(--nav-motion-ease) 1; }
+  .nav-motion:hover .nav-ai-dot:nth-child(2) { animation-delay: 55ms; }
+  .nav-motion:hover .nav-ai-dot:nth-child(3) { animation-delay: 110ms; }
+}
+.nav-motion:focus-visible .nav-ico--search { transform: rotate(-14deg) scale(1.12); }
+.nav-motion:focus-visible .nav-ico--theme { transform: rotate(28deg) scale(1.1); }
+.nav-motion:focus-visible .nav-ico--cart { animation: nav-cart-wiggle 300ms var(--nav-motion-ease) 1; }
+.nav-motion:focus-visible .nav-ico--bell { animation: nav-bell-swing 300ms var(--nav-motion-ease) 1; transform-origin: 50% 12%; }
+.nav-ai-dot { display: inline-block; }
+@keyframes nav-cart-wiggle {
+  0% { transform: rotate(0); } 35% { transform: rotate(-7deg) translateX(-1px); }
+  70% { transform: rotate(5deg) translateX(1px); } 100% { transform: rotate(0); }
+}
+@keyframes nav-bell-swing {
+  0% { transform: rotate(0); } 30% { transform: rotate(11deg); }
+  65% { transform: rotate(-8deg); } 100% { transform: rotate(0); }
+}
+@keyframes nav-heart-pulse {
+  0% { transform: scale(1); } 45% { transform: scale(1.22); } 100% { transform: scale(1.08); }
+}
+@keyframes nav-user-nod {
+  0% { transform: translateY(0); } 45% { transform: translateY(1.6px); } 100% { transform: translateY(0); }
+}
+@keyframes nav-ai-dot {
+  0% { transform: translateY(0); } 45% { transform: translateY(-2.4px); } 100% { transform: translateY(0); }
+}
+/* 纯图标 tooltip：下方滑入小标签（有 data-tip 才出，不替代 aria-label） */
+.nav-motion[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; left: 50%; top: calc(100% + 8px);
+  transform: translate(-50%, -3px);
+  padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+  font-size: 11px; line-height: 1.4; pointer-events: none; z-index: 60;
+  color: rgb(var(--ink)); background: rgb(var(--surface) / 0.94);
+  border: 1px solid rgb(var(--line));
+  box-shadow: 0 8px 20px -10px rgba(2, 6, 23, 0.5);
+  opacity: 0; transition: opacity 160ms ease, transform 200ms var(--nav-motion-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-motion[data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); }
+}
+.nav-motion[data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) {
+  .nav-motion, .nav-motion .nav-ico, .nav-motion[data-tip]::after { transition: none; }
+  .nav-motion:hover, .nav-motion:focus-visible, .nav-motion:active,
+  .nav-motion:hover .nav-ico, .nav-motion:focus-visible .nav-ico { transform: none; animation: none; }
+  .nav-motion:hover .nav-ai-dot { animation: none; }
+}

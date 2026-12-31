@@ -281,10 +281,10 @@ watch(() => auth.user?.id ?? null, () => resetChat())
 
     <button
       @click="toggle"
-      class="mt-3 flex items-center gap-2 rounded-full bg-primary text-on-primary px-5 py-3 shadow-lg hover:bg-primary-deep active:scale-[0.99] transition"
+      class="nav-motion mt-3 flex items-center gap-2 rounded-full bg-primary text-on-primary px-5 py-3 shadow-lg hover:bg-primary-deep transition"
       :aria-label="open ? '关闭 AI 助手' : '打开 AI 助手'"
     >
-      <span class="font-display text-sm font-semibold tracking-wide">{{ open ? '收起' : 'AI 荐书' }}</span>
+      <svg class="nav-ico w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z"/><circle class="nav-ai-dot" cx="8.5" cy="11.5" r="0.7" fill="currentColor"/><circle class="nav-ai-dot" cx="12" cy="11.5" r="0.7" fill="currentColor"/><circle class="nav-ai-dot" cx="15.5" cy="11.5" r="0.7" fill="currentColor"/></svg><span class="font-display text-sm font-semibold tracking-wide">{{ open ? '收起' : 'AI 荐书' }}</span>
     </button>
   </div>
 </template>
