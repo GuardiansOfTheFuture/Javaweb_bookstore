@@ -330,8 +330,9 @@ function changePage(p: number) {
               <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed max-w-lg">
                 搜索书名、作者快速找书，支持试读的图书可先读再决定。右下角 AI 助手只按店内真实书目、FAQ 与公开试读作答。
               </p>
-              <form class="mt-6 flex flex-col sm:flex-row gap-2.5 max-w-lg" @submit.prevent="submitSearch">
-                <input v-model="query" type="search" maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="搜索书名、作者或关键词" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field flex-1 min-w-0" />
+              <form class="mt-6 flex flex-col sm:flex-row gap-2.5 max-w-lg" role="search" aria-label="搜索图书" @submit.prevent="submitSearch">
+                <label for="home-search-input" class="sr-only">搜索书名、作者或关键词</label>
+                <input id="home-search-input" name="q" v-model="query" type="search" maxlength="100" autocomplete="off" enterkeyhint="search" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field flex-1 min-w-0" />
                 <button type="submit" class="btn-primary !px-6 shrink-0">搜索</button>
               </form>
               <HotSearchKeywords />
@@ -348,9 +349,9 @@ function changePage(p: number) {
         <h1 class="text-lg sm:text-xl font-bold text-ink">搜索与分类筛选</h1>
         <button type="button" class="btn-ghost !py-1.5 !px-3.5 text-xs self-start sm:self-auto" @click="clearFilters">返回完整首页</button>
       </div>
-      <form class="flex flex-col sm:flex-row gap-2.5" @submit.prevent="submitSearch">
+      <form class="flex flex-col sm:flex-row gap-2.5" role="search" aria-label="搜索图书" @submit.prevent="submitSearch">
         <label for="filter-search-input" class="sr-only">搜索书名、作者或关键词</label>
-        <input id="filter-search-input" v-model="query" type="search" maxlength="100" autocomplete="off" enterkeyhint="search" placeholder="搜索书名、作者或关键词…" class="input-field flex-1 min-w-0" />
+        <input id="filter-search-input" name="q" v-model="query" type="search" maxlength="100" autocomplete="off" enterkeyhint="search" placeholder="搜索书名、作者或关键词…" class="input-field flex-1 min-w-0" />
         <button type="submit" class="btn-primary shrink-0">搜索</button>
       </form>
       <HotSearchKeywords />
@@ -393,8 +394,8 @@ function changePage(p: number) {
         </EmptyState>
 
         <!-- 搜索零结果兜底推荐：全部来自现有 GET /api/books?sort=ratingDesc 真实图书，失败或无书整区隐藏 -->
-        <section v-if="emptySearchQuery && zeroResultBooks.length" class="mt-8" aria-label="评分靠前的书">
-          <h3 class="text-base font-semibold text-ink mb-3">评分靠前的书</h3>
+        <section v-if="emptySearchQuery && zeroResultBooks.length" class="mt-8" aria-labelledby="zero-result-heading">
+          <h3 id="zero-result-heading" class="text-base font-semibold text-ink mb-3">评分靠前的书</h3>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
             <BookCard v-for="book in zeroResultBooks" :key="book.id" :book="book" />
           </div>

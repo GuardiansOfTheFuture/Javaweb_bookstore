@@ -77,11 +77,13 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
     <!-- 价格区间：两个数字输入 + 应用 / 清除，移动端自动换行 -->
     <div class="flex flex-wrap items-center gap-2 text-xs text-muted" role="group" aria-labelledby="price-range-label">
       <span id="price-range-label" class="mr-1 shrink-0">价格区间</span>
-      <input v-model="minDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最低价"
-        aria-label="最低价" enterkeyhint="done" @keydown.enter="applyPrice" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
+      <label for="price-min-input" class="sr-only">最低价</label>
+      <input id="price-min-input" name="minPrice" v-model="minDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最低价"
+        enterkeyhint="done" @keydown.enter="applyPrice" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
       <span aria-hidden="true">—</span>
-      <input v-model="maxDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最高价"
-        aria-label="最高价" enterkeyhint="done" @keydown.enter="applyPrice" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
+      <label for="price-max-input" class="sr-only">最高价</label>
+      <input id="price-max-input" name="maxPrice" v-model="maxDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最高价"
+        enterkeyhint="done" @keydown.enter="applyPrice" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
       <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" aria-label="应用价格区间筛选" @click="applyPrice">应用</button>
       <button v-if="hasPrice()" type="button" class="pill text-xs !px-3 !py-1.5" aria-label="清除价格区间筛选" @click="clearPrice">清除</button>
       <span v-if="filters.minPrice !== undefined || filters.maxPrice !== undefined" class="text-xs tabular-nums" aria-live="polite">

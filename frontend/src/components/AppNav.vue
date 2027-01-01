@@ -153,19 +153,22 @@ async function handleLogout() {
           <span class="nav-ico nav-ico--logo"><BrandLogo variant="glass" :size="32" show-text text-class="text-[16px] sm:text-[17px] text-ink font-semibold" /></span>
         </RouterLink>
 
-        <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-2xl relative" @submit.prevent="submitSearch">
+        <form ref="desktopSearchForm" class="hidden md:flex flex-1 min-w-0 max-w-2xl relative" role="search" aria-label="搜索图书" @submit.prevent="submitSearch">
+          <label for="desktop-search-input" class="sr-only">搜索书名、作者或主题</label>
           <div class="liquid-capsule flex w-full items-stretch overflow-hidden focus-within:ring-2 focus-within:ring-brand/20">
             <input
+              id="desktop-search-input"
+              name="q"
               v-model="search"
               type="search"
               placeholder="搜索书名、作者或主题，如「算法」「三体」…"
               maxlength="100"
               enterkeyhint="search"
-              aria-label="搜索书名、作者或主题"
               autocomplete="off"
               role="combobox"
               aria-autocomplete="list"
               aria-controls="desktop-suggest-list"
+              :aria-activedescendant="suggestOpen && suggestScope === 'desktop' && activeIndex >= 0 ? `desktop-suggest-option-${activeIndex}` : undefined"
               :aria-expanded="suggestOpen && suggestScope === 'desktop'"
               class="flex-1 min-w-0 bg-transparent pl-3.5 pr-2 py-2 text-sm text-ink placeholder:text-muted/80 outline-none"
               @focus="focusSearch('desktop')"
@@ -185,7 +188,7 @@ async function handleLogout() {
             class="card-surface shadow-lg absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden"
           >
             <ul v-if="suggestions.length" id="desktop-suggest-list" role="listbox" class="py-1.5 max-h-80 overflow-y-auto">
-              <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
+              <li v-for="(item, index) in suggestions" :key="item.id" :id="`desktop-suggest-option-${index}`" role="option" :aria-selected="index === activeIndex">
                 <button
                   type="button"
                   class="w-full flex items-center gap-3 px-3 py-2 text-left transition focus-visible:ring-2 ring-inset ring-accent-muted/50 outline-none"
@@ -282,19 +285,22 @@ async function handleLogout() {
       </div>
 
       <div v-if="mobileOpen" id="mobile-menu" class="lg:hidden pb-3 pt-1 border-t border-line/60 space-y-3 animate-in">
-        <form ref="mobileSearchForm" class="relative" @submit.prevent="submitSearch">
+        <form ref="mobileSearchForm" class="relative" role="search" aria-label="搜索图书" @submit.prevent="submitSearch">
+          <label for="mobile-search-input" class="sr-only">搜索书名、作者或主题</label>
           <div class="liquid-capsule flex items-stretch overflow-hidden">
             <input
+              id="mobile-search-input"
+              name="q"
               v-model="search"
               type="search"
               placeholder="搜索书名、作者或主题…"
               maxlength="100"
               enterkeyhint="search"
-              aria-label="搜索书名、作者或主题"
               autocomplete="off"
               role="combobox"
               aria-autocomplete="list"
               aria-controls="mobile-suggest-list"
+              :aria-activedescendant="suggestOpen && suggestScope === 'mobile' && activeIndex >= 0 ? `mobile-suggest-option-${activeIndex}` : undefined"
               :aria-expanded="suggestOpen && suggestScope === 'mobile'"
               class="flex-1 min-w-0 bg-transparent pl-3.5 pr-2 py-2 text-sm text-ink outline-none"
               @focus="focusSearch('mobile')"
@@ -311,7 +317,7 @@ async function handleLogout() {
             class="card-surface shadow-lg absolute left-0 right-0 top-full mt-2 z-50 overflow-hidden"
           >
             <ul v-if="suggestions.length" id="mobile-suggest-list" role="listbox" class="py-1.5 max-h-72 overflow-y-auto">
-              <li v-for="(item, index) in suggestions" :key="item.id" role="option" :aria-selected="index === activeIndex">
+              <li v-for="(item, index) in suggestions" :key="item.id" :id="`mobile-suggest-option-${index}`" role="option" :aria-selected="index === activeIndex">
                 <button
                   type="button"
                   class="w-full flex items-center gap-3 px-3 py-2 text-left transition focus-visible:ring-2 ring-inset ring-accent-muted/50 outline-none"
