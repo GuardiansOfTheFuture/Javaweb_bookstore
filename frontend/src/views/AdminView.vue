@@ -2042,14 +2042,14 @@ async function confirmOrdersBatch() {
           <p v-if="!coverCheckResult && !coverCheckLoading" class="text-xs text-muted mt-3">尚未检查，点击「封面检查」生成报告。</p>
           <p v-else-if="coverCheckLoading && !coverCheckResult" class="text-xs text-muted mt-3" aria-busy="true">正在逐本检查封面…</p>
 
-          <div v-if="coverCheckResult" class="mt-4 pt-4 border-t border-line min-w-0">
-            <p class="text-xs text-ink font-medium break-words">
+          <div v-if="coverCheckResult" class="mt-4 pt-4 border-t border-line/60 min-w-0">
+            <p class="text-xs text-ink font-medium break-words tabular-nums">
               共 {{ coverCheckResult.totalBooks }} 本 · 正常 {{ coverCheckResult.okCount }} · 未设置 {{ coverCheckResult.missingCount }} · 文件缺失 {{ coverCheckResult.fileMissingCount }} · 文件名不合法 {{ coverCheckResult.invalidCount }}
             </p>
             <p v-if="coverCheckResult.issues.length === 0" class="text-sm text-ink mt-3">全部图书封面正常</p>
             <ul v-else class="mt-3 space-y-2">
               <li v-for="item in coverCheckResult.issues" :key="item.bookId"
-                class="rounded-lg border border-line px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 min-w-0">
+                class="rounded-lg border border-line/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 min-w-0">
                 <div class="flex-1 min-w-0">
                   <p class="text-xs font-semibold text-ink break-words">《{{ item.bookName }}》</p>
                   <p class="text-xs text-muted mt-1 break-words">{{ item.message }}</p>
@@ -2100,7 +2100,7 @@ async function confirmOrdersBatch() {
           </div>
           <div>
             <label class="label-text">封面文件（可选）</label>
-            <input type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
+            <input type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line/60 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
             <p v-if="bookForm.image" class="text-xs text-muted mt-1">当前封面：{{ bookForm.image }}</p>
           </div>
           <div class="flex gap-2">
@@ -2170,7 +2170,7 @@ async function confirmOrdersBatch() {
             </form>
             <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
               <label class="flex items-center gap-2 text-xs text-ink cursor-pointer">
-                <input :checked="bookLowStockOnly" type="checkbox" class="accent-primary h-4 w-4"
+                <input :checked="bookLowStockOnly" type="checkbox" class="accent-accent-muted h-4 w-4 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/60"
                   :disabled="booksLoading" @change="onBookLowStockChange" />
                 <span>仅看低库存（≤5）</span>
               </label>
@@ -2242,7 +2242,7 @@ async function confirmOrdersBatch() {
             </div>
           </div>
 
-          <div class="mt-4 rounded-lg border border-line bg-canvas/60 p-3.5 space-y-2 text-xs text-muted">
+          <div class="mt-4 rounded-lg border border-line/60 bg-canvas/60 p-3.5 space-y-2 text-xs text-muted">
             <p class="text-ink font-medium">表头（大小写不敏感，可复制第一行）：</p>
             <p class="font-mono text-xs text-ink break-all select-all">{{ CSV_HEADERS.join(',') }}</p>
             <ul class="list-disc pl-4 space-y-1 break-words">
@@ -2259,7 +2259,7 @@ async function confirmOrdersBatch() {
 
           <!-- Excel/CSV 文件拖拽一键导入：液态玻璃拖放区，墨黑钢蓝灰无红 -->
           <div class="mt-4 rounded-3xl border border-dashed p-5 text-center transition-colors"
-            :class="dragOverImport ? 'border-ink bg-mist/70' : 'border-line bg-canvas/50'"
+            :class="dragOverImport ? 'border-ink bg-mist/70' : 'border-line/60 bg-canvas/50'"
             @dragover.prevent="dragOverImport = true" @dragleave="dragOverImport = false"
             @drop.prevent="onImportDrop">
             <p class="text-sm font-medium text-ink">把 Excel（.xlsx）或 CSV 文件拖到这里</p>
@@ -2297,7 +2297,7 @@ async function confirmOrdersBatch() {
           </div>
 
           <!-- 本地 CSV 解析错误：明确提示哪行失败并阻止提交 -->
-          <div v-if="parseErrors.length" class="mt-4 rounded-lg border border-line border-l-2 border-l-accent-muted p-4">
+          <div v-if="parseErrors.length" class="mt-4 rounded-lg border border-line/60 border-l-2 border-l-accent-muted p-4">
             <p class="text-xs font-semibold text-ink">CSV 解析未通过，本次未提交（请修正后重新点击按钮）</p>
             <ul class="mt-2 list-disc pl-5 space-y-1 text-xs text-muted">
               <li v-for="(err, idx) in parseErrors" :key="idx" class="break-words">{{ err }}</li>
@@ -2305,19 +2305,19 @@ async function confirmOrdersBatch() {
           </div>
 
           <!-- 请求级错误（如后端 400：books 空/超 200 等） -->
-          <div v-if="importError" class="mt-4 rounded-lg border border-line border-l-2 border-l-accent-muted p-4">
+          <div v-if="importError" class="mt-4 rounded-lg border border-line/60 border-l-2 border-l-accent-muted p-4">
             <p class="text-xs font-semibold text-ink">批量导入请求未执行：{{ importError }}</p>
           </div>
 
           <!-- 后端逐行结果报告 -->
-          <div v-if="importResult" class="mt-5 pt-5 border-t border-line min-w-0">
+          <div v-if="importResult" class="mt-5 pt-5 border-t border-line/60 min-w-0">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="rounded-full px-2.5 py-0.5 text-xs"
                   :class="importResult.dryRun ? 'bg-mist text-secondary' : 'bg-primary text-on-primary'">
                   {{ importResult.dryRun ? '预检报告（未落库）' : '正式导入报告' }}
                 </span>
-                <span class="text-xs text-ink font-medium">
+                <span class="text-xs text-ink font-medium tabular-nums">
                   共 {{ importResult.total }} 行 · 成功 {{ importResult.successCount }} 行 · 失败/跳过 {{ importResult.failureCount }} 行
                 </span>
               </div>
@@ -2326,7 +2326,7 @@ async function confirmOrdersBatch() {
 
             <ul class="mt-4 space-y-2">
               <li v-for="item in importResult.results" :key="item.index"
-                class="rounded-lg border border-line px-4 py-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 min-w-0">
+                class="rounded-lg border border-line/60 px-4 py-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 min-w-0">
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="text-xs font-mono text-muted">第 {{ item.index }} 行</span>
                   <span class="rounded-full px-2.5 py-0.5 text-xs"
@@ -2520,7 +2520,7 @@ async function confirmOrdersBatch() {
               </div>
               <!-- 合并就地展开区：下拉只列其他分类（含本数），同一时间只展开一个，合并中禁用防重复提交 -->
               <form v-if="mergingCategoryId === c.id"
-                class="rounded-lg border border-line bg-canvas/60 p-4 space-y-3"
+                class="rounded-lg border border-line/60 bg-canvas/60 p-4 space-y-3"
                 @submit.prevent="submitMergeCategory(c)">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <p class="text-xs font-medium text-ink break-words">把「{{ c.name }}」合并到目标分类</p>
@@ -2609,7 +2609,7 @@ async function confirmOrdersBatch() {
           <div v-for="order in filteredOrders" :key="order.id" class="py-3 border-b border-line/60 last:border-0 flex flex-col sm:flex-row sm:items-center gap-3">
             <input v-if="orderEffectiveStatus(order) === 'PENDING'"
               v-model="selectedOrderIds" type="checkbox" :value="order.id" :disabled="batchConfirming"
-              class="accent-primary h-4 w-4 shrink-0 mt-1 sm:mt-0" :aria-label="`选择订单 ${order.id}`" />
+              class="accent-accent-muted h-4 w-4 shrink-0 mt-1 sm:mt-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/60" :aria-label="`选择订单 ${order.id}`" />
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-3">
                 <RouterLink :to="`/orders/${order.id}`" class="font-display font-semibold text-sm hover:text-accent-muted truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">{{ order.id }}</RouterLink>
@@ -2663,7 +2663,7 @@ async function confirmOrdersBatch() {
               <input v-model.number="faqForm.sortOrder" type="number" class="input-field" />
             </div>
             <label class="flex items-center gap-2 pb-3 text-sm cursor-pointer">
-              <input v-model="faqForm.enabled" type="checkbox" class="accent-primary h-4 w-4" />
+              <input v-model="faqForm.enabled" type="checkbox" class="accent-accent-muted h-4 w-4 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/60" />
               <span>启用参与检索</span>
             </label>
           </div>
@@ -2781,14 +2781,14 @@ async function confirmOrdersBatch() {
             </div>
           </div>
 
-          <div v-if="kbOverview?.zeroResultKeywords?.length" class="mt-4 pt-4 border-t border-line">
+          <div v-if="kbOverview?.zeroResultKeywords?.length" class="mt-4 pt-4 border-t border-line/60">
             <p class="text-xs font-medium text-ink mb-2">近期零结果搜索词（点击可直接测检索）：</p>
             <div class="flex flex-wrap gap-2">
               <button
                 v-for="row in kbOverview.zeroResultKeywords"
                 :key="row.keyword"
                 type="button"
-                class="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink hover:border-brand/50 hover:text-brand-text transition"
+                class="rounded-full border border-line/60 bg-surface px-3 py-1 text-xs text-ink hover:border-brand/50 hover:text-brand-text transition"
                 :title="`近 ${kbOverview.zeroResultWindowDays} 天零结果 ${row.count} 次`"
                 @click="runKnowledgeSearch(row.keyword)"
               >{{ row.keyword }} <span class="text-muted">({{ row.count }})</span></button>
@@ -2816,10 +2816,10 @@ async function confirmOrdersBatch() {
             <p class="mt-4 rounded-lg bg-canvas px-4 py-3 text-xs sm:text-sm text-ink">{{ kbTestResult.message }}</p>
             <div class="mt-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
               <!-- 命中图书 -->
-              <div class="rounded-lg border border-line p-4 min-w-0">
+              <div class="rounded-lg border border-line/60 p-4 min-w-0">
                 <h3 class="text-sm font-semibold text-ink mb-3">命中图书（{{ kbTestResult.books.length }}）</h3>
                 <div v-if="kbTestResult.books.length" class="space-y-3">
-                  <div v-for="b in kbTestResult.books" :key="b.id" class="border-b border-line last:border-0 pb-3 last:pb-0">
+                  <div v-for="b in kbTestResult.books" :key="b.id" class="border-b border-line/60 last:border-0 pb-3 last:pb-0">
                     <div class="flex items-center justify-between gap-2">
                       <RouterLink :to="`/books/${b.id}`" class="text-sm font-medium text-ink hover:text-brand-text truncate">《{{ b.name }}》</RouterLink>
                       <StockBadge :stock="b.stock" />
@@ -2831,10 +2831,10 @@ async function confirmOrdersBatch() {
               </div>
 
               <!-- 命中 FAQ -->
-              <div class="rounded-lg border border-line p-4 min-w-0">
+              <div class="rounded-lg border border-line/60 p-4 min-w-0">
                 <h3 class="text-sm font-semibold text-ink mb-3">命中常见问题（{{ kbTestResult.faqs.length }}）</h3>
                 <div v-if="kbTestResult.faqs.length" class="space-y-2.5">
-                  <details v-for="(f, idx) in kbTestResult.faqs" :key="idx" class="rounded-lg border border-line bg-canvas px-3 py-2 text-xs" open>
+                  <details v-for="(f, idx) in kbTestResult.faqs" :key="idx" class="rounded-lg border border-line/60 bg-canvas px-3 py-2 text-xs" open>
                     <summary class="cursor-pointer font-medium text-ink">{{ f.question }}</summary>
                     <p class="text-muted mt-2 leading-relaxed whitespace-pre-line">{{ f.answer }}</p>
                   </details>
@@ -2846,7 +2846,7 @@ async function confirmOrdersBatch() {
               <div class="rounded-lg border border-preview-teal/30 p-4 min-w-0">
                 <h3 class="text-sm font-semibold text-ink mb-3">命中试读章节（{{ kbTestResult.previews?.length || 0 }}）</h3>
                 <div v-if="kbTestResult.previews?.length" class="space-y-3">
-                  <div v-for="(p, idx) in kbTestResult.previews" :key="`${p.bookId}-${p.chapterNo}-${idx}`" class="border-b border-line last:border-0 pb-3 last:pb-0">
+                  <div v-for="(p, idx) in kbTestResult.previews" :key="`${p.bookId}-${p.chapterNo}-${idx}`" class="border-b border-line/60 last:border-0 pb-3 last:pb-0">
                     <div class="flex items-center justify-between gap-2">
                       <p class="text-xs font-medium text-ink truncate">《{{ p.bookName }}》</p>
                       <span class="shrink-0 rounded bg-preview-teal-soft px-1.5 py-0.5 text-xs font-medium text-preview-teal-text">来源 {{ p.source }} · 前{{ p.previewPercent }}%</span>
@@ -2899,7 +2899,7 @@ async function confirmOrdersBatch() {
               </select>
             </div>
 
-            <form class="space-y-3.5 pt-3 border-t border-line" @submit.prevent="savePreviewChapter">
+            <form class="space-y-3.5 pt-3 border-t border-line/60" @submit.prevent="savePreviewChapter">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-semibold text-ink">{{ editingPreviewId ? '编辑试读章节' : '新增试读章节' }}</h3>
                 <span v-if="previewBookTitle" class="text-xs text-muted truncate max-w-[180px]">{{ previewBookTitle }}</span>
@@ -2958,7 +2958,7 @@ async function confirmOrdersBatch() {
                   </div>
                   <div class="flex items-center gap-2 shrink-0">
                     <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="previewSaving" @click="editPreviewChapter(row)">编辑</button>
-                    <button type="button" class="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-brand-text hover:bg-brand-soft transition disabled:opacity-60"
+                    <button type="button" class="rounded-lg border border-line/60 bg-surface px-3 py-1.5 text-xs text-brand-text hover:bg-brand-soft transition disabled:opacity-60"
                       :disabled="previewDeletingId !== null" @click="removePreviewChapter(row)">
                       {{ previewDeletingId === row.id ? '删除中…' : '删除' }}
                     </button>
