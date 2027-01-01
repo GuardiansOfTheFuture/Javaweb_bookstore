@@ -21,12 +21,13 @@ onMounted(async () => {
 async function searchKeyword(keyword: string) {
   await router.push({ path: '/', query: { q: keyword } }).catch(() => undefined)
   await nextTick()
-  document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  document.getElementById('catalog')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 }
 </script>
 
 <template>
-  <div v-if="items.length" class="mt-3 flex flex-wrap items-center gap-2">
+  <div v-if="items.length" class="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="热门搜索">
     <span class="text-xs font-medium text-muted shrink-0">热门搜索</span>
     <button
       v-for="item in items"
@@ -34,6 +35,7 @@ async function searchKeyword(keyword: string) {
       type="button"
       class="inline-flex max-w-full items-center gap-1 text-xs text-secondary underline decoration-line underline-offset-4 transition-colors hover:text-ink rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none"
       :title="`搜索「${item.keyword}」`"
+      :aria-label="`搜索「${item.keyword}」`"
       @click="searchKeyword(item.keyword)"
     >
       <span class="truncate">{{ item.keyword }}</span>

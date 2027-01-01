@@ -37,9 +37,9 @@ const pageItems = computed<Array<number | 'ellipsis'>>(() => {
 
 <template>
   <div v-if="totalPages > 1" class="flex flex-wrap items-center justify-between gap-4 pt-8">
-    <span class="text-xs text-muted tabular-nums">第 {{ page }} / {{ totalPages }} 页 · 共 {{ totalElements }} {{ unit }}</span>
-    <div class="flex items-center gap-2" role="navigation" aria-label="分页">
-      <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="disabled || page <= 1" @click="emit('change', page - 1)">上一页</button>
+    <span class="text-xs text-muted tabular-nums" aria-live="polite">第 {{ page }} / {{ totalPages }} 页 · 共 {{ totalElements }} {{ unit }}</span>
+    <nav class="flex items-center gap-2" aria-label="分页">
+      <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="disabled || page <= 1" :aria-label="`上一页，第 ${page - 1} 页`" @click="emit('change', page - 1)">上一页</button>
       <template v-for="(item, index) in pageItems" :key="`${item}-${index}`">
         <span v-if="item === 'ellipsis'" aria-hidden="true" class="w-8 h-8 inline-flex items-center justify-center text-xs text-muted select-none">…</span>
         <button
@@ -53,7 +53,7 @@ const pageItems = computed<Array<number | 'ellipsis'>>(() => {
           :class="item === page ? 'bg-brand text-on-brand font-semibold' : 'bg-mist/40 text-muted hover:bg-mist/70 hover:text-ink'"
         >{{ item }}</button>
       </template>
-      <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="disabled || page >= totalPages" @click="emit('change', page + 1)">下一页</button>
-    </div>
+      <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" :disabled="disabled || page >= totalPages" :aria-label="`下一页，第 ${page + 1} 页`" @click="emit('change', page + 1)">下一页</button>
+    </nav>
   </div>
 </template>

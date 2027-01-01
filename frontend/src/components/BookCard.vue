@@ -23,7 +23,7 @@ const hasRating = computed(() =>
   <!-- 电商商品卡：封面、两行截断标题、冷白大号价格（深色默认）、真实评分/评价数、真实库存与分类纯文字、可试读只标一次 -->
   <article class="group bg-surface border border-line/60 hover:border-accent-muted/50 transition-colors rounded-xl p-3.5 flex flex-col">
     <div class="relative">
-      <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)] focus-visible:ring-2 ring-accent-muted/50 outline-none">
+      <RouterLink :to="`/books/${book.id}`" :aria-label="`查看《${book.name}》详情`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)] focus-visible:ring-2 ring-accent-muted/50 outline-none">
         <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
       </RouterLink>
       <FavoriteButton :book-id="book.id" :book-name="book.name" class="absolute top-2 right-2" />
@@ -39,7 +39,7 @@ const hasRating = computed(() =>
       </RouterLink>
 
       <!-- 真实评分/评价数（无评价如实「暂无评分」，不编 0 分） -->
-      <div v-if="hasRating" class="mt-1.5 flex items-center gap-1 text-xs">
+      <div v-if="hasRating" class="mt-1.5 flex items-center gap-1 text-xs" role="img" :aria-label="`评分 ${book.averageRating?.toFixed(1)} 分，共 ${book.reviewCount} 条评价`">
         <template>
           <svg class="w-3 h-3 text-brand-text shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" />

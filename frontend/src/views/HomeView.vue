@@ -279,10 +279,15 @@ function submitSearch() {
 
 
 /** 首页发现区跳分类：清空旧搜索词，直接以干净 categoryId 进入书目区并滚动到列表。 */
+function scrollToCatalog() {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  document.getElementById('catalog')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+}
+
 async function goCategory(id: string | null) {
   await router.push({ path: '/', query: id ? { categoryId: id } : {} }).catch(() => undefined)
   await nextTick()
-  document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  scrollToCatalog()
 }
 
 function changeFilters(patch: Partial<CatalogFilters>) {
@@ -298,7 +303,7 @@ function clearFilters() {
 function changePage(p: number) {
   page.value = p
   load()
-  document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  scrollToCatalog()
 }
 </script>
 
@@ -352,16 +357,17 @@ function changePage(p: number) {
     </section>
 
     <!-- 核心商品流：桌面 5~6 列白卡，移动双列，紧跟轮播/搜索区 -->
-    <section id="catalog" class="mt-5 scroll-mt-20" :aria-busy="loading">
+    <section id="catalog" class="mt-5 scroll-mt-20" :aria-busy="loading" aria-labelledby="catalog-heading">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
-          <h2 class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
+          <h2 id="catalog-heading" class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
           <span v-if="result" class="text-xs text-muted tabular-nums" aria-live="polite">共 {{ result.totalElements }} 件商品</span>
         </div>
         <button
           v-if="!isFiltering"
           type="button"
           class="text-xs text-muted hover:text-brand-text transition rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none"
+          :aria-pressed="filters.sort === 'ratingDesc'"
           @click="changeFilters({ sort: filters.sort === 'ratingDesc' ? 'name' : 'ratingDesc' })"
         >{{ filters.sort === 'ratingDesc' ? '返回综合排序' : '按评分排序 →' }}</button>
       </div>
@@ -371,7 +377,8 @@ function changePage(p: number) {
       </div>
 
       <div v-if="loading" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
-        <SkeletonCard v-for="n in 12" :key="n" />
+        <p class="sr-only" role="status">正在加载书目…</p>
+        <SkeletonCard v-for="n in 12" :key="n" aria-hidden="true" />
       </div>
       <template v-else-if="!result || result.items.length === 0">
         <!-- 区分「搜索零结果（URL q 非空）」与「分类/筛选为空」；q 用 Vue 插值天然转义，不用 v-html -->
@@ -382,7 +389,7 @@ function changePage(p: number) {
             : '换个分类、关键词、排序或价格区间试试，也可以清除筛选浏览全部商品。'"
           class="mt-4"
         >
-          <button class="btn-primary" @click="clearFilters">清除筛选</button>
+          <button type="button" class="btn-primary" @click="clearFilters">清除筛选</button>
         </EmptyState>
 
         <!-- 搜索零结果兜底推荐：全部来自现有 GET /api/books?sort=ratingDesc 真实图书，失败或无书整区隐藏 -->
@@ -409,10 +416,10 @@ function changePage(p: number) {
     <!-- 首页补充楼层（墨黑点缀，不大面积铺色） -->
     <template v-if="!isFiltering">
       <!-- 高评分榜（全无真实评价时自动改为「编辑推荐」口径，不编造分数） -->
-      <section v-if="rankBooks.length" class="mt-9 section-surface">
+      <section v-if="rankBooks.length" class="mt-9 section-surface" aria-labelledby="rank-heading">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex items-center gap-2.5">
-              <h2 class="text-lg sm:text-xl font-bold text-ink">{{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}</h2>
+              <h2 id="rank-heading" class="text-lg sm:text-xl font-bold text-ink">{{ rankMode === 'rating' ? '读者高评分榜' : '编辑推荐书单' }}</h2>
             <span class="hidden sm:inline text-xs text-muted">
               {{ rankMode === 'rating' ? '按真实读者平均分排序' : '按真实评价条数整理' }}
             </span>
@@ -425,7 +432,7 @@ function changePage(p: number) {
         </div>
         <ol class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-x-6 gap-y-1">
           <li v-for="(book, i) in rankBooks" :key="book.id">
-            <RouterLink :to="`/books/${book.id}`" class="group flex items-center gap-3 border-t border-line/60 py-3 transition h-full rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none">
+            <RouterLink :to="`/books/${book.id}`" :aria-label="`第 ${i + 1} 名：《${book.name}》，${book.author}，¥${formatPrice(book.price)}`" class="group flex items-center gap-3 border-t border-line/60 py-3 transition h-full rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none">
               <span class="text-xl font-bold w-6 shrink-0 text-center tabular-nums" :class="i < 3 ? 'text-brand-text' : 'text-muted'">
                 {{ i + 1 }}
               </span>
@@ -446,14 +453,14 @@ function changePage(p: number) {
       </section>
 
       <!-- 编辑推荐 / 热门书单：横向滚动书卡行，复用 BookCard -->
-      <section v-if="editorBooks.length" class="mt-9">
+      <section v-if="editorBooks.length" class="mt-9" aria-labelledby="hot-heading">
         <div class="flex items-center justify-between gap-4 mb-3">
           <div class="flex items-center gap-2.5">
-              <h2 class="text-lg sm:text-xl font-bold text-ink">热门书单</h2>
+              <h2 id="hot-heading" class="text-lg sm:text-xl font-bold text-ink">热门书单</h2>
           </div>
           <span class="text-xs text-muted shrink-0">左右滑动浏览 →</span>
         </div>
-        <div class="home-hscroll flex gap-3 sm:gap-4 overflow-x-auto pb-3 -mx-1 px-1 snap-x snap-mandatory">
+        <div class="home-hscroll flex gap-3 sm:gap-4 overflow-x-auto pb-3 -mx-1 px-1 snap-x snap-mandatory rounded-lg focus-visible:ring-2 ring-accent-muted/50 outline-none" role="region" aria-label="热门书单横向列表，可左右滚动" tabindex="0">
           <div v-for="book in editorBooks" :key="book.id" class="w-[190px] sm:w-[228px] shrink-0 snap-start">
             <BookCard :book="book" />
           </div>
@@ -461,9 +468,9 @@ function changePage(p: number) {
       </section>
 
       <!-- 专题书单：按真实分类取书 -->
-      <section v-if="topics.length" class="mt-9">
+      <section v-if="topics.length" class="mt-9" aria-labelledby="topics-heading">
         <div class="flex items-center gap-2.5 mb-3">
-          <h2 class="text-lg sm:text-xl font-bold text-ink">分类精选</h2>
+          <h2 id="topics-heading" class="text-lg sm:text-xl font-bold text-ink">分类精选</h2>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <article v-for="topic in topics" :key="topic.category.id" class="flex flex-col">
@@ -482,6 +489,7 @@ function changePage(p: number) {
                 :to="`/books/${book.id}`"
                 class="block rounded focus-visible:ring-2 ring-accent-muted/50 outline-none"
                 :title="book.name"
+                :aria-label="`查看《${book.name}》详情`"
               >
                 <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
               </RouterLink>
