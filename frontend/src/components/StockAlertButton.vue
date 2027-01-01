@@ -83,6 +83,7 @@ onMounted(loadStatus)
     type="button"
     :class="rootClass"
     :disabled="busy"
+    :aria-busy="busy"
     :aria-pressed="subscribed"
     :aria-label="bookName ? (subscribed ? `取消《${bookName}》到货提醒` : `订阅《${bookName}》到货提醒`) : (subscribed ? '取消到货提醒' : '订阅到货提醒')"
     :title="subscribed ? '已订阅到货提醒，点击取消订阅' : '缺货图书到货时通过站内消息通知你'"

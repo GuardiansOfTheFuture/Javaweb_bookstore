@@ -33,11 +33,11 @@ function setHover(n: number) {
       v-for="n in 5"
       :key="n"
       type="button"
-      class="p-0.5 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+      class="rounded p-0.5 transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
       :class="n <= activeValue ? 'text-accent' : 'text-muted/40'"
       :disabled="disabled"
       :aria-label="`${n} 星`"
-      :aria-pressed="n <= value"
+      :aria-pressed="n === value"
       @click="choose(n)"
       @mouseenter="setHover(n)"
       @mouseleave="setHover(0)"
@@ -52,7 +52,7 @@ function setHover(n: number) {
   </div>
 
   <!-- 只读星级：底层描边星 + 上层按 averageRating 比例裁切的实心星，支持 4.3 这类小数 -->
-  <div v-else class="relative inline-flex shrink-0" :style="{ height: `${px}px` }" :aria-label="`${value} 星`">
+  <div v-else class="relative inline-flex shrink-0" role="img" :style="{ height: `${px}px` }" :aria-label="`${Number.isInteger(value) ? value : value.toFixed(1)} 星`">
     <div class="inline-flex items-center gap-0.5 text-muted/35">
       <svg v-for="n in 5" :key="`o${n}`" :width="px" :height="px" viewBox="0 0 24 24" stroke="currentColor"
         stroke-width="1.6" stroke-linejoin="round" fill="none" aria-hidden="true">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatPrice, stockLabel } from '@/api/client'
 import type { Book, BookPreview, BookPreviewChapter } from '@/api/types'
@@ -21,6 +21,8 @@ const cart = useCartStore()
 const activeChapterNo = ref<number>(1)
 const buying = ref(false)
 const bodyScroller = ref<HTMLElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
+let previouslyFocused: HTMLElement | null = null
 
 const chapters = computed(() => props.preview?.chapters ?? [])
 const activeChapter = computed<BookPreviewChapter | null>(() =>
@@ -65,8 +67,12 @@ const showLimitPurchaseCard = computed(() => {
 
 function selectChapter(ch: BookPreviewChapter) {
   activeChapterNo.value = ch.chapterNo
-  bodyScroller.value?.scrollTo({ top: 0, behavior: 'smooth' })
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  bodyScroller.value?.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
 }
+
+const nextChapter = computed<BookPreviewChapter | null>(() =>
+  activeChapter.value ? chapters.value.find(c => c.chapterNo > activeChapter.value!.chapterNo) ?? null : null)
 
 async function addToCart(goToCart: boolean) {
   if (!props.book || isOutOfStock.value || buying.value) return
@@ -108,8 +114,16 @@ watch(() => [props.open, props.initialChapterNo, props.preview?.bookId], ([isOpe
 watch(() => props.open, (open) => {
   if (typeof document === 'undefined') return
   document.body.style.overflow = open ? 'hidden' : ''
-  if (open) document.addEventListener('keydown', onKeydown)
-  else document.removeEventListener('keydown', onKeydown)
+  if (open) {
+    document.addEventListener('keydown', onKeydown)
+    // 键盘用户打开抽屉时焦点移入关闭钮，关闭后还原到打开前的控件，不丢焦点位置。
+    previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    void nextTick(() => closeButton.value?.focus())
+  } else {
+    document.removeEventListener('keydown', onKeydown)
+    previouslyFocused?.focus()
+    previouslyFocused = null
+  }
 }, { immediate: true })
 
 onBeforeUnmount(() => {
@@ -123,7 +137,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="drawer-fade">
-      <div v-if="open" class="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" :aria-label="book ? `《${book.name}》免费试读` : '图书免费试读'">
+      <div v-if="open" class="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" aria-labelledby="preview-drawer-title">
         <!-- 遮罩 -->
         <div class="absolute inset-0 bg-black/45 backdrop-blur-[1px]" @click="emit('close')"></div>
 
@@ -141,10 +155,11 @@ onBeforeUnmount(() => {
                     演示试读内容
                   </span>
                 </div>
-                <h2 class="mt-2 text-base sm:text-lg font-bold text-ink truncate">{{ book?.name || '图书试读' }}</h2>
+                <h2 id="preview-drawer-title" class="mt-2 text-base sm:text-lg font-bold text-ink truncate">{{ book?.name || '图书试读' }}</h2>
                 <p v-if="book" class="text-xs text-muted mt-0.5">{{ book.author }}</p>
               </div>
               <button
+                ref="closeButton"
                 type="button"
                 @click="emit('close')"
                 class="w-8 h-8 shrink-0 rounded-lg border border-line/60 flex items-center justify-center text-muted hover:text-ink hover:bg-canvas/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
@@ -253,10 +268,10 @@ onBeforeUnmount(() => {
                           <p class="text-xs text-muted mt-0.5">{{ book ? stockLabel(book.stock) : '' }}<span v-if="isOutOfStock" class="ml-1">（暂时缺货）</span></p>
                         </div>
                         <div class="flex gap-2">
-                          <button type="button" class="btn-preview !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="book ? `将《${book.name}》加入购物车` : undefined" @click="addToCart(false)">
+                          <button type="button" class="btn-preview !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="book ? `将《${book.name}》加入购物车` : undefined" @click="addToCart(false)">
                             加入购物车
                           </button>
-                          <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="book ? (isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`) : undefined" @click="addToCart(true)">
+                          <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="book ? (isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`) : undefined" @click="addToCart(true)">
                             {{ isOutOfStock ? '暂时缺货' : '立即购买' }}
                           </button>
                         </div>
@@ -266,9 +281,10 @@ onBeforeUnmount(() => {
                     <!-- 非边界的可读章底部也提供温和「下一章」操作 -->
                     <div v-else class="mt-8 pt-4 border-t border-line/60 flex justify-end">
                       <button
-                        v-if="activeChapter.chapterNo < (chapters[chapters.length - 1]?.chapterNo ?? 0)"
+                        v-if="nextChapter"
                         type="button"
                         class="btn-preview !py-1.5 !px-3 !text-xs"
+                        :aria-label="`继续读第 ${nextChapter.chapterNo} 章 ${nextChapter.title}`"
                         @click="goNextChapter"
                       >
                         继续读下一章 →
@@ -287,8 +303,8 @@ onBeforeUnmount(() => {
               <StockBadge :stock="book.stock" />
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" class="btn-ghost !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="`将《${book.name}》加入购物车`" @click="addToCart(false)">加入购物车</button>
-              <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">{{ isOutOfStock ? '暂时缺货' : '立即购买' }}</button>
+              <button type="button" class="btn-ghost !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="`将《${book.name}》加入购物车`" @click="addToCart(false)">加入购物车</button>
+              <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">{{ isOutOfStock ? '暂时缺货' : '立即购买' }}</button>
             </div>
           </footer>
         </section>

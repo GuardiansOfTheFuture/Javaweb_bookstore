@@ -210,9 +210,9 @@ async function removeMine() {
     <template v-else-if="summary">
       <!-- 写/改自己的评价（回填来自服务端 mine） -->
       <div class="card-surface mt-6 p-5 sm:p-6">
-        <template v-if="auth.isAuthenticated">
+        <form v-if="auth.isAuthenticated" aria-labelledby="review-form-heading" @submit.prevent="submit">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h3 class="text-sm font-medium">{{ myReview ? '我的评价' : '写下你的评价' }}</h3>
+            <h3 id="review-form-heading" class="text-sm font-medium">{{ myReview ? '我的评价' : '写下你的评价' }}</h3>
             <span v-if="myReview" class="flex items-center gap-2">
               <span v-if="myReview.verifiedPurchase"
                 class="rounded bg-brand-soft px-1.5 py-0.5 text-xs font-medium text-brand-text">已购评价</span>
@@ -224,26 +224,30 @@ async function removeMine() {
             <StarRating :value="rating" interactive :disabled="busy" size="lg" @select="rating = $event" />
             <span class="text-xs text-muted" aria-live="polite">{{ rating ? `${rating} 星` : '还未选择' }}</span>
           </div>
+          <label class="sr-only" for="review-content-input">{{ bookName ? `评价《${bookName}》的内容` : '评价内容' }}</label>
           <textarea
+            id="review-content-input"
+            name="content"
             v-model="content"
             class="input-field mt-4 min-h-[104px] resize-y leading-relaxed"
             maxlength="1000"
             :disabled="busy"
             placeholder="说说这本书哪里打动你，或者哪里可以更好（1~1000 字）"
             :aria-label="bookName ? `评价《${bookName}》的内容` : '评价内容'"
+            aria-required="true"
             aria-describedby="review-content-count"
           ></textarea>
           <div class="mt-4 flex flex-wrap items-center gap-3">
-            <button type="button" class="btn-primary" :disabled="busy" :aria-label="bookName ? `${myReview ? '修改' : '发表'}《${bookName}》的评价` : undefined" @click="submit">
+            <button type="submit" class="btn-primary" :disabled="busy" :aria-busy="busy" :aria-label="bookName ? `${myReview ? '修改' : '发表'}《${bookName}》的评价` : undefined" @click="submit">
               {{ busy ? '提交中…' : myReview ? '修改评价' : '发表评价' }}
             </button>
             <button v-if="myReview" type="button" class="rounded text-xs text-muted hover:text-accent-muted transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
-              :disabled="busy" :aria-label="bookName ? `删除我对《${bookName}》的评价` : undefined" @click="removeMine">
+              :disabled="busy" :aria-busy="busy" :aria-label="bookName ? `删除我对《${bookName}》的评价` : undefined" @click="removeMine">
               删除我的评价
             </button>
             <span id="review-content-count" class="text-xs text-muted tabular-nums">{{ content.trim().length }} / 1000 字</span>
           </div>
-        </template>
+        </form>
         <template v-else>
           <h3 class="text-sm font-medium">想说说这本书？</h3>
           <p class="text-sm text-muted mt-2 leading-relaxed">登录后可以给这本书打分、写评价，也能随时修改或删除自己的评价。</p>
@@ -304,7 +308,7 @@ async function removeMine() {
                   class="rounded bg-brand-soft px-1.5 py-0.5 text-xs font-medium text-brand-text">已购评价</span>
                 <StarRating :value="r.rating" size="sm" />
               </div>
-              <span class="text-xs text-muted tabular-nums">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</span>
+              <time class="text-xs text-muted tabular-nums" :datetime="r.updatedAt || r.createdAt">{{ dateText(r.updatedAt) || dateText(r.createdAt) }}</time>
             </div>
             <p class="text-sm leading-7 text-ink/85 mt-3 whitespace-pre-wrap break-words">{{ r.content }}</p>
           </li>

@@ -253,7 +253,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   class="w-12 h-16 rounded-md overflow-hidden border-2 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
                   :class="activeGalleryThumb === 'cover' ? 'border-brand' : 'border-line/60'"
                   :aria-pressed="activeGalleryThumb === 'cover'"
-                  aria-label="查看封面大图"
+                  :aria-label="`查看《${book.name}》封面大图`"
                 >
                   <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
                 </button>
@@ -263,7 +263,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   class="w-12 h-16 rounded-md border-2 flex flex-col items-center justify-center transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
                   :class="activeGalleryThumb === 'preview' ? 'border-preview-teal bg-preview-teal-soft text-preview-teal-text' : 'border-line/60 bg-canvas text-preview-teal-text hover:border-preview-teal'"
                   :aria-pressed="activeGalleryThumb === 'preview'"
-                  aria-label="试读预览"
+                  :aria-label="`试读《${book.name}》预览`"
                 >
                   <span class="text-sm font-bold">读</span>
                   <span class="text-xs mt-0.5">试读</span>
@@ -313,7 +313,7 @@ function scrollToTab(key: typeof activeTab.value) {
               <span class="text-muted w-12 shrink-0">数量</span>
               <div class="flex items-center rounded-lg border border-line/60 bg-surface overflow-hidden" role="group" aria-label="购买数量" :aria-describedby="book.stock !== null && book.stock > 0 ? 'quantity-hint' : undefined">
                 <button type="button" @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock || quantity <= 1" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少数量">−</button>
-                <span class="w-10 text-center text-sm font-medium text-ink tabular-nums" aria-live="polite" :aria-label="`当前数量 ${quantity} 本`">{{ quantity }}</span>
+                <span class="w-10 text-center text-sm font-medium text-ink tabular-nums" aria-live="polite"><span class="sr-only">当前数量 {{ quantity }} 本</span><span aria-hidden="true">{{ quantity }}</span></span>
                 <button type="button" @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="增加数量">+</button>
               </div>
               <!-- 库存状态只在上方 StockBadge 标一处，这里只留可购上限提示 -->
@@ -539,7 +539,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </section>
 
       <!-- 移动端底部液态玻璃购买浮条（与购物车 sticky 条同口径）：试读 | 加入购物车 | 立即购买 -->
-      <div class="fixed bottom-3 left-3 right-3 z-40 lg:hidden liquid-glass rounded-2xl px-3 py-2.5 flex items-center gap-2">
+      <div class="fixed bottom-3 left-3 right-3 z-40 lg:hidden liquid-glass rounded-2xl px-3 py-2.5 flex items-center gap-2" role="region" aria-label="购买操作">
         <button type="button" class="btn-preview flex-1 !py-2.5 !px-2" :aria-label="`试读《${book.name}》`" @click="openPreview()">试读</button>
         <button type="button" class="btn-primary flex-1 !py-2.5 !px-2" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
           {{ outOfStock ? '暂时缺货' : '加入购物车' }}

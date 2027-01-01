@@ -18,7 +18,7 @@ const busy = ref(false)
 
 const active = computed(() => favorites.isFavorited(props.bookId))
 const rootClass = computed(() => [
-  'transition-all duration-200 active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50',
+  'transition-all duration-200 active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-60 disabled:cursor-not-allowed',
   props.variant === 'icon'
     ? 'w-9 h-9 rounded-full backdrop-blur inline-flex items-center justify-center shadow-sm'
     : 'inline-flex items-center justify-center gap-2 rounded-md border px-5 py-2.5 text-sm font-medium tracking-wide',
@@ -51,7 +51,9 @@ async function onClick() {
     :class="rootClass"
     :aria-pressed="active"
 :aria-label="bookName ? (active ? `取消收藏《${bookName}》` : `收藏《${bookName}》`) : (active ? '取消收藏' : '加入收藏')"
-    :title="bookName ? (active ? `取消收藏《${bookName}》` : `收藏《${bookName}》`) : (active ? '取消收藏' : '加入收藏')"
+:title="bookName ? (active ? `取消收藏《${bookName}》` : `收藏《${bookName}》`) : (active ? '取消收藏' : '加入收藏')"
+    :disabled="busy"
+    :aria-busy="busy"
     @click="onClick"
   >
     <svg
