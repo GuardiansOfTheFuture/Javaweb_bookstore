@@ -2076,39 +2076,39 @@ async function confirmOrdersBatch() {
         <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveBook">
           <h2 class="font-display text-lg font-semibold">{{ editingBookId ? '编辑图书' : '添加新书' }}</h2>
           <div>
-            <label class="label-text">书名 *</label>
-            <input v-model="bookForm.name" required class="input-field" />
+            <label class="label-text" for="admin-book-name">书名 *</label>
+            <input id="admin-book-name" v-model="bookForm.name" required aria-required="true" maxlength="100" class="input-field" />
           </div>
           <div>
-            <label class="label-text">作者 *</label>
-            <input v-model="bookForm.author" required class="input-field" />
+            <label class="label-text" for="admin-book-author">作者 *</label>
+            <input id="admin-book-author" v-model="bookForm.author" required aria-required="true" maxlength="100" class="input-field" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="label-text">价格 *</label>
-              <input v-model.number="bookForm.price" type="number" step="0.01" min="0.01" required class="input-field" />
+              <label class="label-text" for="admin-book-price">价格 *</label>
+              <input id="admin-book-price" v-model.number="bookForm.price" type="number" inputmode="decimal" step="0.01" min="0.01" required aria-required="true" class="input-field tabular-nums" />
             </div>
             <div>
-              <label class="label-text">分类 *</label>
-              <select v-model="bookForm.categoryId" required class="input-field">
+              <label class="label-text" for="admin-book-category">分类 *</label>
+              <select id="admin-book-category" v-model="bookForm.categoryId" required aria-required="true" class="input-field">
                 <option disabled value="">选择分类</option>
                 <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
             </div>
           </div>
           <div>
-            <label class="label-text">库存（留空 = 未知）</label>
-            <input v-model="bookForm.stock" type="text" inputmode="numeric" placeholder="留空表示库存未知；0 表示缺货" class="input-field" />
-            <p class="text-xs text-muted mt-1">不填为「库存未知」，0 为「缺货」，正整数为在售库存。</p>
+            <label class="label-text" for="admin-book-stock">库存（留空 = 未知）</label>
+            <input id="admin-book-stock" v-model="bookForm.stock" type="text" inputmode="numeric" aria-describedby="admin-book-stock-hint" placeholder="留空表示库存未知；0 表示缺货" class="input-field tabular-nums" />
+            <p id="admin-book-stock-hint" class="text-xs text-muted mt-1">不填为「库存未知」，0 为「缺货」，正整数为在售库存。</p>
           </div>
           <div>
-            <label class="label-text">简介</label>
-            <textarea v-model="bookForm.description" rows="3" maxlength="255" class="input-field resize-none"></textarea>
+            <label class="label-text" for="admin-book-description">简介（{{ bookForm.description.length }}/255）</label>
+            <textarea id="admin-book-description" v-model="bookForm.description" rows="3" maxlength="255" class="input-field resize-none"></textarea>
           </div>
           <div>
-            <label class="label-text">封面文件（可选）</label>
-            <input type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line/60 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
-            <p v-if="bookForm.image" class="text-xs text-muted mt-1">当前封面：{{ bookForm.image }}</p>
+            <label class="label-text" for="admin-book-cover">封面文件（可选）</label>
+            <input id="admin-book-cover" type="file" :aria-describedby="bookForm.image ? 'admin-book-cover-current' : undefined" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line/60 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
+            <p v-if="bookForm.image" id="admin-book-cover-current" class="text-xs text-muted mt-1">当前封面：{{ bookForm.image }}</p>
           </div>
           <div class="flex gap-2">
             <button type="submit" :disabled="saving" class="btn-primary flex-1">{{ saving ? '保存中…' : (editingBookId ? '保存修改' : '添加图书') }}</button>
@@ -2431,12 +2431,12 @@ async function confirmOrdersBatch() {
         <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveCategory">
           <h2 class="font-display text-lg font-semibold">新增分类</h2>
           <div>
-            <label class="label-text">分类名称 *</label>
-            <input v-model="categoryForm.name" required class="input-field" />
+            <label class="label-text" for="admin-category-name">分类名称 *</label>
+            <input id="admin-category-name" v-model="categoryForm.name" required aria-required="true" maxlength="100" class="input-field" />
           </div>
           <div>
-            <label class="label-text">描述</label>
-            <input v-model="categoryForm.description" class="input-field" />
+            <label class="label-text" for="admin-category-description">描述</label>
+            <input id="admin-category-description" v-model="categoryForm.description" maxlength="255" class="input-field" />
           </div>
           <button type="submit" class="btn-primary w-full">添加分类</button>
         </form>
@@ -2654,22 +2654,22 @@ async function confirmOrdersBatch() {
         <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveFaq">
           <h2 class="font-display text-lg font-semibold">{{ editingFaqId ? '编辑常见问题' : '新增常见问题' }}</h2>
           <div>
-            <label class="label-text">问题 *</label>
-            <input v-model="faqForm.question" required maxlength="200" class="input-field" placeholder="例如：怎么查看我的订单？" />
+            <label class="label-text" for="admin-faq-question">问题 *</label>
+            <input id="admin-faq-question" v-model="faqForm.question" required aria-required="true" maxlength="200" class="input-field" placeholder="例如：怎么查看我的订单？" />
           </div>
           <div>
-            <label class="label-text">回答 *</label>
-            <textarea v-model="faqForm.answer" required rows="5" maxlength="2000" class="input-field resize-none" placeholder="填写客服回答，不会自动编造运费或退换规则"></textarea>
+            <label class="label-text" for="admin-faq-answer">回答 *（{{ faqForm.answer.length }}/2000）</label>
+            <textarea id="admin-faq-answer" v-model="faqForm.answer" required aria-required="true" rows="5" maxlength="2000" class="input-field resize-none" placeholder="填写客服回答，不会自动编造运费或退换规则"></textarea>
           </div>
           <div>
-            <label class="label-text">关键词（逗号分隔）</label>
-            <input v-model="faqForm.keywords" maxlength="500" class="input-field" placeholder="买书,下单,购物车" />
-            <p class="text-xs text-muted mt-1">检索命中依据，支持中英文逗号分隔。</p>
+            <label class="label-text" for="admin-faq-keywords">关键词（逗号分隔）</label>
+            <input id="admin-faq-keywords" v-model="faqForm.keywords" maxlength="500" aria-describedby="admin-faq-keywords-hint" class="input-field" placeholder="买书,下单,购物车" />
+            <p id="admin-faq-keywords-hint" class="text-xs text-muted mt-1">检索命中依据，支持中英文逗号分隔。</p>
           </div>
           <div class="grid grid-cols-2 gap-3 items-end">
             <div>
-              <label class="label-text">排序值</label>
-              <input v-model.number="faqForm.sortOrder" type="number" class="input-field" />
+              <label class="label-text" for="admin-faq-sort-order">排序值</label>
+              <input id="admin-faq-sort-order" v-model.number="faqForm.sortOrder" type="number" inputmode="numeric" class="input-field tabular-nums" />
             </div>
             <label class="flex items-center gap-2 pb-3 text-sm cursor-pointer">
               <input v-model="faqForm.enabled" type="checkbox" class="accent-accent-muted h-4 w-4 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/60" />
@@ -2918,16 +2918,16 @@ async function confirmOrdersBatch() {
                 <span v-if="previewBookTitle" class="text-xs text-muted truncate max-w-[180px]">{{ previewBookTitle }}</span>
               </div>
               <div>
-                <label class="label-text">章序（整数，同书内唯一）*</label>
-                <input v-model.number="previewForm.chapterNo" type="number" min="1" step="1" required class="input-field" />
+                <label class="label-text" for="admin-preview-chapter-no">章序（整数，同书内唯一）*</label>
+                <input id="admin-preview-chapter-no" v-model.number="previewForm.chapterNo" type="number" inputmode="numeric" min="1" step="1" required aria-required="true" class="input-field tabular-nums" />
               </div>
               <div>
-                <label class="label-text">章节标题 *（{{ previewForm.title.length }}/200）</label>
-                <input v-model="previewForm.title" maxlength="200" required placeholder="例如：演示试读 · 核心看点导读" class="input-field" />
+                <label class="label-text" for="admin-preview-title">章节标题 *（{{ previewForm.title.length }}/200）</label>
+                <input id="admin-preview-title" v-model="previewForm.title" maxlength="200" required aria-required="true" placeholder="例如：演示试读 · 核心看点导读" class="input-field" />
               </div>
               <div>
-                <label class="label-text">章节正文 *（{{ previewForm.content.length }}/20000）</label>
-                <textarea v-model="previewForm.content" rows="6" maxlength="20000" required placeholder="填写该章公开试读内容。注意：公开接口只按总字数 10% 返回，超出部分读者需购买后阅读。" class="input-field resize-y leading-relaxed"></textarea>
+                <label class="label-text" for="admin-preview-content">章节正文 *（{{ previewForm.content.length }}/20000）</label>
+                <textarea id="admin-preview-content" v-model="previewForm.content" rows="6" maxlength="20000" required aria-required="true" placeholder="填写该章公开试读内容。注意：公开接口只按总字数 10% 返回，超出部分读者需购买后阅读。" class="input-field resize-y leading-relaxed"></textarea>
               </div>
               <div class="flex gap-2">
                 <button type="submit" class="btn-primary flex-1" :disabled="previewSaving || !previewBookId">
