@@ -57,9 +57,11 @@ onMounted(async () => {
     <!-- 右：安静表单列 -->
     <section class="auth-glass auth-panel" aria-labelledby="auth-heading" aria-describedby="auth-subheading">
       <div class="mx-auto w-full max-w-[440px]" :class="{ '!max-w-[560px]': variant === 2 }">
-        <div class="mb-6 flex items-center gap-3 md:hidden">
+        <!-- 移动单列无艺术面，品牌即回首页入口；桌面艺术面 aria-hidden 不设链 -->
+        <RouterLink to="/" aria-label="纸间书店，回到首页"
+          class="mb-6 flex w-fit items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 md:hidden">
           <BrandLogo :size="40" /><span class="font-semibold">纸间书店</span>
-        </div>
+        </RouterLink>
         <h1 id="auth-heading" class="text-[26px] font-semibold leading-tight tracking-tight text-ink">{{ heading }}</h1>
         <p id="auth-subheading" class="mt-2 text-sm leading-relaxed text-muted">{{ subheading }}</p>
         <div class="mt-7"><slot /></div>

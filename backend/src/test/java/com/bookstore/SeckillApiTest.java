@@ -155,7 +155,10 @@ class SeckillApiTest {
     }
 
     private JsonNode awaitStatus(String auth, String requestId) throws Exception {
-        long deadline = System.currentTimeMillis() + 8_000;
+        // CI run 146/147 实证：慢 runner 上单消费线程落单超过 8 秒，状态停在 QUEUED 被误判失败。
+        // 异步落单契约只保证最终一致、不保证 8 秒内完成，等待窗放宽到 30 秒；
+        // 轮询间隔 60ms→150ms，减少 MockMvc 轮询与 worker 同 JVM 抢 CPU。
+        long deadline = System.currentTimeMillis() + 30_000;
         JsonNode last = null;
         while (System.currentTimeMillis() < deadline) {
             MvcResult res = mvc.perform(get("/api/seckill/requests/" + requestId)
@@ -165,7 +168,7 @@ class SeckillApiTest {
             if (!"QUEUED".equals(last.path("status").asText())) {
                 return last;
             }
-            Thread.sleep(60);
+            Thread.sleep(150);
         }
         return last;
     }
@@ -213,7 +216,7 @@ class SeckillApiTest {
         JsonNode accepted = purchase(userA, activityId, requestA);
         assertEquals("QUEUED", accepted.path("status").asText());
         JsonNode statusA = awaitStatus(userA, requestA);
-        assertEquals("SUCCESS", statusA.path("status").asText());
+        assertEquals("SUCCESS", statusA.path("status").asText(), () -> "秒杀请求未成功：" + statusA);
         String orderId = statusA.path("orderId").asText();
         assertNotNull(orderId);
         assertTrue(!orderId.isBlank());
@@ -239,7 +242,8 @@ class SeckillApiTest {
 
         JsonNode acceptedB = purchase(userB, activityId, UUID.randomUUID().toString());
         assertEquals("QUEUED", acceptedB.path("status").asText());
-        assertEquals("SUCCESS", awaitStatus(userB, acceptedB.path("requestId").asText()).path("status").asText());
+        JsonNode statusB = awaitStatus(userB, acceptedB.path("requestId").asText());
+        assertEquals("SUCCESS", statusB.path("status").asText(), () -> "秒杀请求未成功：" + statusB);
 
         JsonNode soldOut = purchase(userC, activityId, UUID.randomUUID().toString());
         assertTrue(soldOut.path("message").asText().contains("抢完"));
@@ -353,7 +357,7 @@ class SeckillApiTest {
         String requestA = UUID.randomUUID().toString();
         assertEquals("QUEUED", purchase(userA, activityId, requestA).path("status").asText());
         JsonNode successA = awaitStatus(userA, requestA);
-        assertEquals("SUCCESS", successA.path("status").asText());
+        assertEquals("SUCCESS", successA.path("status").asText(), () -> "秒杀请求未成功：" + successA);
         String orderId = successA.path("orderId").asText();
         assertEquals(1, activityRepository.findById(activityId).orElseThrow().getAvailableStock());
 
@@ -385,7 +389,7 @@ class SeckillApiTest {
         assertEquals("QUEUED", purchase(userA, activityId, requestB).path("status").asText(),
                 "取消后限购额度应释放，可再次抢购");
         JsonNode successB = awaitStatus(userA, requestB);
-        assertEquals("SUCCESS", successB.path("status").asText());
+        assertEquals("SUCCESS", successB.path("status").asText(), () -> "秒杀请求未成功：" + successB);
         String orderIdB = successB.path("orderId").asText();
         assertEquals(1, activityRepository.findById(activityId).orElseThrow().getAvailableStock());
 

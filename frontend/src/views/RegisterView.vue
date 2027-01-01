@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -60,6 +60,9 @@ function onBlurField(field: Field) {
   fieldErrors.value = { ...fieldErrors.value, [field]: validateField(field) }
 }
 const incomplete = computed(() => Object.values(form.value).some((v) => !v.trim()))
+
+// 用户开始修正后旧汇总即失效，不留在 DOM 里被读屏重复播报（与登录页同口径）
+watch(form, () => { errorSummary.value = '' }, { deep: true })
 
 function validateField(field: Field): string | undefined {
   const v = form.value[field].trim()
@@ -130,6 +133,7 @@ async function submit() {
     toast.show('注册成功，欢迎来到纸间')
     router.replace(redirectTarget())
   } catch (e) {
+    showPassword.value = false // 失败后回到隐藏，保留的密码不继续明文展示
     const message = e instanceof Error ? e.message : '注册失败，请稍后重试'
     // 能归属字段的服务端错误贴回字段（如用户名已被注册），其余贴按钮上方；输入全部保留
     if (message.includes('用户名')) {
@@ -163,7 +167,9 @@ async function submit() {
               autocomplete="username"
               aria-required="true"
               enterkeyhint="next"
+              minlength="2"
               autocapitalize="none"
+              autocorrect="off"
               spellcheck="false"
               maxlength="40"
               :aria-invalid="!!fieldErrors.username"
@@ -188,6 +194,7 @@ async function submit() {
                 autocomplete="new-password"
                 aria-required="true"
                 enterkeyhint="next"
+                minlength="6"
                 maxlength="100"
                 :aria-invalid="!!fieldErrors.password"
                 :aria-describedby="passwordDescribedBy"
@@ -256,6 +263,7 @@ async function submit() {
               aria-required="true"
               enterkeyhint="next"
               autocapitalize="none"
+              autocorrect="off"
               spellcheck="false"
               maxlength="40"
               :aria-invalid="!!fieldErrors.email"
@@ -290,7 +298,10 @@ async function submit() {
             </p>
           </div>
           <div class="auth-field">
-            <label for="address">收货地址</label>
+            <div class="flex items-baseline justify-between">
+              <label for="address">收货地址</label>
+              <span class="text-xs tabular-nums text-muted">{{ form.address.length }}/255</span>
+            </div>
             <input
               id="address"
               name="address"

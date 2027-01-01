@@ -55,6 +55,9 @@ watch(
   { immediate: true },
 )
 
+// 用户开始修正后旧汇总即失效，不留在 DOM 里被读屏重复播报
+watch([username, password], () => { errorSummary.value = '' })
+
 function validate(): boolean {
   const errors: typeof fieldErrors.value = {}
   if (!username.value.trim()) errors.username = '请输入用户名'
@@ -85,6 +88,7 @@ async function submit() {
   } catch (e) {
     serverError.value = e instanceof Error ? e.message : '登录失败，请稍后重试'
     password.value = '' // 保留用户名，只清密码，改完直接重提
+    showPassword.value = false // 清密码同时回到隐藏，下一次输入不许明文可见
     await nextTick()
     document.getElementById('password')?.focus()
   }
@@ -93,6 +97,9 @@ async function submit() {
 async function fillDemo() {
   username.value = 'demo'
   password.value = 'demo123456'
+  showPassword.value = false // 演示密码也不明文展示
+  capsLock.value = false
+  errorSummary.value = ''
   fieldErrors.value = {}
   serverError.value = ''
   // 填完焦点落提交钮，回车即可登录，不用再找按钮
@@ -119,6 +126,7 @@ async function fillDemo() {
             enterkeyhint="next"
             maxlength="40"
             autocapitalize="none"
+            autocorrect="off"
             spellcheck="false"
             :aria-invalid="!!fieldErrors.username"
             :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
