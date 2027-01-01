@@ -1822,7 +1822,7 @@ async function confirmOrdersBatch() {
                     <span class="text-ink">{{ item.label }}</span>
                     <span class="text-muted shrink-0 tabular-nums">{{ formatCount(item.count) }} 单 · {{ item.percent.toFixed(1) }}%</span>
                   </div>
-                  <div class="h-2 rounded-full bg-mist/40 overflow-hidden">
+                  <div class="h-2 rounded-full bg-mist/40 overflow-hidden" aria-hidden="true">
                     <div v-if="item.percent > 0" class="h-full rounded-full transition-all"
                       :class="statusBarClasses[item.status]" :style="{ width: `${item.percent}%` }"></div>
                   </div>
@@ -1837,8 +1837,10 @@ async function confirmOrdersBatch() {
                 <h3 class="font-display font-semibold text-base">近 7 日走势</h3>
                 <div class="flex gap-1.5">
                   <button type="button" class="pill !px-3 !py-1 text-xs" :class="chartMetric === 'orderCount' ? 'pill-active' : ''"
+                    :aria-pressed="chartMetric === 'orderCount'"
                     @click="chartMetric = 'orderCount'">订单数</button>
                   <button type="button" class="pill !px-3 !py-1 text-xs" :class="chartMetric === 'revenue' ? 'pill-active' : ''"
+                    :aria-pressed="chartMetric === 'revenue'"
                     @click="chartMetric = 'revenue'">营收</button>
                 </div>
               </div>
@@ -1847,8 +1849,9 @@ async function confirmOrdersBatch() {
                   <div v-for="day in overview.last7Days" :key="day.date"
                     class="flex flex-col items-center min-w-0"
                     :title="`${day.date}：${formatCount(day.orderCount)} 单 · 未取消营收 ${formatCurrency(day.revenue)}`">
+                    <span class="sr-only">{{ day.date }}：{{ formatCount(day.orderCount) }} 单，未取消营收 {{ formatCurrency(day.revenue) }}</span>
                     <span class="text-xs text-muted mb-1.5 whitespace-nowrap tabular-nums">{{ chartBarLabel(day[chartMetric]) }}</span>
-                    <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line/60">
+                    <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line/60" aria-hidden="true">
                       <div class="w-full max-w-[36px] rounded-t transition-all"
                         :class="day[chartMetric] > 0 ? 'bg-accent-muted/80 hover:bg-primary' : 'bg-mist/60'"
                         :style="{ height: day[chartMetric] > 0 ? `${barHeightPercent(day[chartMetric])}%` : '2px' }"></div>
@@ -1990,9 +1993,11 @@ async function confirmOrdersBatch() {
           <div v-for="group in tabGroups" :key="group.label" class="shrink-0">
             <p v-if="!sidebarCollapsed" class="hidden lg:block text-xs text-muted mb-1.5 px-3">{{ group.label }}</p>
             <div class="flex lg:flex-col gap-1">
-              <button v-for="t in group.items" :key="t.key" @click="tab = t.key"
+              <button v-for="t in group.items" :key="t.key" type="button" @click="tab = t.key"
                 class="nav-motion nav-motion--link h-9 px-3 text-sm text-left whitespace-nowrap transition rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
                 :class="tab === t.key ? 'bg-brand-soft/80 text-ink font-semibold' : 'text-muted hover:text-ink'"
+                :aria-current="tab === t.key ? 'page' : undefined"
+                :aria-label="t.key === 'stock' && lowStockCount > 0 ? `${t.label}，${lowStockCount} 本低库存待补货` : t.label"
                 :data-tip="sidebarCollapsed ? t.label : undefined">
                 <span :class="sidebarCollapsed ? 'lg:hidden' : ''">{{ t.label }}</span>
                 <span v-if="sidebarCollapsed" class="hidden lg:inline">{{ t.label.slice(0, 1) }}</span>
@@ -2001,7 +2006,9 @@ async function confirmOrdersBatch() {
               </button>
             </div>
           </div>
-          <button type="button" class="hidden lg:block w-full border-t border-line/60 pt-3 px-3 text-left text-xs text-muted hover:text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 rounded-md" @click="sidebarCollapsed = !sidebarCollapsed">
+          <button type="button" class="hidden lg:block w-full border-t border-line/60 pt-3 px-3 text-left text-xs text-muted hover:text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 rounded-md"
+            :aria-expanded="!sidebarCollapsed" :aria-label="sidebarCollapsed ? '展开后台导航' : '折叠后台导航'"
+            @click="sidebarCollapsed = !sidebarCollapsed">
             {{ sidebarCollapsed ? '展开 ›' : '‹ 折叠' }}
           </button>
         </div>
@@ -2193,8 +2200,8 @@ async function confirmOrdersBatch() {
               </div>
               <span class="font-display text-ink font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
               <div class="flex gap-2">
-                <button type="button" @click="editBook(book)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
-                <button type="button" @click="removeBook(book.id)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
+                <button type="button" @click="editBook(book)" :aria-label="`编辑《${book.name}》`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
+                <button type="button" @click="removeBook(book.id)" :aria-label="`删除《${book.name}》`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
               </div>
             </div>
           </div>
@@ -2556,8 +2563,9 @@ async function confirmOrdersBatch() {
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex flex-wrap items-center gap-2">
             <button v-for="f in orderTabs" :key="f.key" type="button" :disabled="orderLoading"
+              :aria-pressed="orderFilter === f.key"
               @click="selectOrderFilter(f.key)" class="pill whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed" :class="orderFilter === f.key ? 'pill-active' : ''">{{ f.label }}</button>
-            <span v-if="orderLoadedOnce" class="text-xs text-muted ml-1 tabular-nums">共 {{ orderTotalElements }} 笔</span>
+            <span v-if="orderLoadedOnce" class="text-xs text-muted ml-1 tabular-nums" aria-live="polite">共 {{ orderTotalElements }} 笔</span>
           </div>
           <button type="button" @click="exportOrders" :disabled="exportingOrders"
             class="btn-ghost !px-4 !py-2 text-xs whitespace-nowrap disabled:opacity-60">
@@ -2588,7 +2596,7 @@ async function confirmOrdersBatch() {
         </div>
 
         <!-- 批量结果提示区：不随 toast 消失，失败订单号与原因逐条列出，可手动关闭 -->
-        <div v-if="batchResult" role="region" aria-label="批量确认发货结果"
+        <div v-if="batchResult" role="region" aria-label="批量确认发货结果" aria-live="polite"
           class="card-surface px-5 py-4 mb-4 border-l-2 border-l-accent-muted">
           <div class="flex items-start justify-between gap-3">
             <p class="text-sm text-ink break-words">
@@ -2626,7 +2634,8 @@ async function confirmOrdersBatch() {
             </div>
             <div class="flex flex-wrap items-center gap-4">
               <span class="text-base font-semibold text-ink tabular-nums">¥{{ formatPrice(order.price) }}</span>
-              <button v-if="orderEffectiveStatus(order) === 'PENDING'" @click="confirmOrder(order.id)" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
+              <button v-if="orderEffectiveStatus(order) === 'PENDING'" type="button" @click="confirmOrder(order.id)"
+                :aria-label="`确认发货，订单 ${order.id}`" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
             </div>
           </div>
           <div v-if="orderLoading && !orderLoadedOnce" class="text-sm text-muted text-center py-10" aria-busy="true">订单加载中…</div>
@@ -2679,12 +2688,15 @@ async function confirmOrdersBatch() {
             <div class="flex gap-1.5" role="group" aria-label="按启用状态筛选常见问题">
               <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
                 :class="faqEnabledFilter === '' ? '!bg-primary !text-on-primary' : ''"
+                :aria-pressed="faqEnabledFilter === ''"
                 :disabled="faqLoading" @click="selectFaqEnabled('')">全部</button>
               <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
                 :class="faqEnabledFilter === 'true' ? '!bg-primary !text-on-primary' : ''"
+                :aria-pressed="faqEnabledFilter === 'true'"
                 :disabled="faqLoading" @click="selectFaqEnabled('true')">启用中</button>
               <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
                 :class="faqEnabledFilter === 'false' ? '!bg-primary !text-on-primary' : ''"
+                :aria-pressed="faqEnabledFilter === 'false'"
                 :disabled="faqLoading" @click="selectFaqEnabled('false')">已停用</button>
             </div>
             <form class="flex gap-2" @submit.prevent="submitFaqSearch">
@@ -2708,14 +2720,15 @@ async function confirmOrdersBatch() {
               <p v-if="faq.keywords" class="text-xs text-muted mt-2">关键词：{{ faq.keywords }}</p>
             </div>
             <div class="flex items-center gap-3 shrink-0">
-              <button type="button" @click="toggleFaq(faq)" :aria-label="faq.enabled ? '停用此 FAQ' : '启用此 FAQ'"
+              <button type="button" role="switch" :aria-checked="faq.enabled" @click="toggleFaq(faq)"
+                :aria-label="faq.enabled ? `停用常见问题：${faq.question}` : `启用常见问题：${faq.question}`"
                 class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
                 :class="faq.enabled ? 'bg-primary' : 'bg-mist'">
                 <span class="inline-block h-4 w-4 transform rounded-full bg-on-primary transition"
                   :class="faq.enabled ? 'translate-x-6' : 'translate-x-1'"></span>
               </button>
-              <button type="button" @click="editFaq(faq)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
-              <button type="button" @click="removeFaq(faq)" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
+              <button type="button" @click="editFaq(faq)" :aria-label="`编辑常见问题：${faq.question}`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
+              <button type="button" @click="removeFaq(faq)" :aria-label="`删除常见问题：${faq.question}`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
             </div>
           </div>
           <div v-if="!faqs.length && faqLoadedOnce && hasFaqFilter" class="text-center py-10">
@@ -3000,13 +3013,14 @@ async function confirmOrdersBatch() {
 
         <div class="card-surface overflow-x-auto">
           <table v-if="auditLogs.length" class="w-full min-w-[720px] text-left text-sm">
+            <caption class="sr-only">后台操作审计记录，按时间倒序</caption>
             <thead class="border-b border-line/60 text-xs text-muted">
               <tr>
-                <th class="px-4 py-3 font-medium">时间</th>
-                <th class="px-4 py-3 font-medium">管理员</th>
-                <th class="px-4 py-3 font-medium">动作</th>
-                <th class="px-4 py-3 font-medium">对象</th>
-                <th class="px-4 py-3 font-medium">摘要</th>
+                <th scope="col" class="px-4 py-3 font-medium">时间</th>
+                <th scope="col" class="px-4 py-3 font-medium">管理员</th>
+                <th scope="col" class="px-4 py-3 font-medium">动作</th>
+                <th scope="col" class="px-4 py-3 font-medium">对象</th>
+                <th scope="col" class="px-4 py-3 font-medium">摘要</th>
               </tr>
             </thead>
             <tbody>
@@ -3031,7 +3045,7 @@ async function confirmOrdersBatch() {
             <h3 class="font-display text-lg font-semibold">还没有后台操作记录</h3>
             <p class="text-xs text-muted mt-2">完成一次后台操作（如新增图书、确认发货）后，记录会自动出现在这里。</p>
           </div>
-          <p v-else class="text-sm text-muted text-center py-14">正在加载操作记录…</p>
+          <p v-else class="text-sm text-muted text-center py-14" aria-busy="true" role="status">正在加载操作记录…</p>
         </div>
 
         <p v-if="auditLoadedOnce && auditTotalPages <= 1" class="text-xs text-muted mt-5">共 {{ auditTotalElements }} 条</p>

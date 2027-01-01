@@ -231,20 +231,23 @@ onMounted(() => { void loadAll() })
           type="button"
           class="relative pb-2 font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
           :class="tab === 'seckill' ? 'text-ink' : 'text-muted hover:text-ink'"
+          :aria-current="tab === 'seckill' ? 'page' : undefined"
           @click="tab = 'seckill'"
         >秒杀活动<span v-if="tab === 'seckill'" class="absolute inset-x-0 -bottom-px h-0.5 bg-brand"></span></button>
         <button
           type="button"
           class="relative pb-2 font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
           :class="tab === 'coupons' ? 'text-ink' : 'text-muted hover:text-ink'"
+          :aria-current="tab === 'coupons' ? 'page' : undefined"
           @click="tab = 'coupons'"
         >优惠券发放<span v-if="tab === 'coupons'" class="absolute inset-x-0 -bottom-px h-0.5 bg-brand"></span></button>
       </div>
     </div>
 
-    <div v-if="loading" class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
-      <div class="skeleton h-[420px] rounded-xl"></div>
-      <div class="skeleton h-[420px] rounded-xl"></div>
+    <div v-if="loading" class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]" aria-busy="true">
+      <span class="sr-only" role="status">加载营销中心中…</span>
+      <div class="skeleton h-[420px] rounded-xl" aria-hidden="true"></div>
+      <div class="skeleton h-[420px] rounded-xl" aria-hidden="true"></div>
     </div>
     <div v-else-if="loadError" class="mt-6 px-1 py-8">
       <p class="text-sm text-muted">{{ loadError }}</p>
@@ -337,6 +340,7 @@ onMounted(() => { void loadAll() })
               type="button"
               class="btn-wine-line shrink-0"
               :disabled="closingId === a.id"
+              :aria-label="`关停秒杀活动「${a.title}」并归还库存`"
               @click="closeSeckill(a)"
             >{{ closingId === a.id ? '处理中…' : '关停并归还库存' }}</button>
           </article>
