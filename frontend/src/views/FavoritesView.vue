@@ -170,6 +170,9 @@ watch(
         id="favorite-search-input"
         v-model="keywordInput"
         type="search"
+        maxlength="100"
+        enterkeyhint="search"
+        autocomplete="off"
         placeholder="搜索书名或作者…"
         class="input-field flex-1 min-w-0"
       />

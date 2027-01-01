@@ -162,7 +162,7 @@ function iconBadgeClass(type: string): string {
   switch (type) {
     case 'ORDER_CREATED': return 'bg-accent-soft text-accent-muted'
     case 'ORDER_SHIPPED': return 'bg-mist text-secondary'
-    case 'ORDER_COMPLETED': return 'bg-primary text-on-primary'
+    case 'ORDER_COMPLETED': return 'bg-brand text-on-brand'
     case 'ORDER_CANCELLED': return 'bg-mist/40 text-muted'
     case 'PRICE_DROP': return 'bg-mist text-secondary'
     default: return 'bg-mist text-secondary'
@@ -223,6 +223,8 @@ onMounted(() => {
           v-model="keywordInput"
           type="search"
           maxlength="100"
+          enterkeyhint="search"
+          autocomplete="off"
           class="input-field !w-52 sm:!w-64 !py-2 text-sm"
           placeholder="搜标题 / 正文 / 类型 / 订单号"
           aria-label="搜索通知"

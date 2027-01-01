@@ -416,24 +416,24 @@ watch(
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label class="label-text" for="account-phone">联系电话 *</label>
-            <input id="account-phone" v-model="profile.phone" required maxlength="40" class="input-field tabular-nums" placeholder="例如 010-00000000" />
+            <input id="account-phone" v-model="profile.phone" type="tel" inputmode="tel" autocomplete="tel" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field tabular-nums" placeholder="例如 010-00000000" />
           </div>
           <div>
             <label class="label-text" for="account-cellphone">手机号 *</label>
-            <input id="account-cellphone" v-model="profile.cellphone" required maxlength="40" class="input-field tabular-nums" placeholder="请输入手机号" />
+            <input id="account-cellphone" v-model="profile.cellphone" type="tel" inputmode="tel" autocomplete="tel" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field tabular-nums" placeholder="请输入手机号" />
           </div>
           <div class="sm:col-span-2">
             <label class="label-text" for="account-email">邮箱 *</label>
-            <input id="account-email" v-model="profile.email" type="email" required maxlength="40" class="input-field" placeholder="name@example.com" />
+            <input id="account-email" v-model="profile.email" type="email" inputmode="email" autocomplete="email" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field" placeholder="name@example.com" />
           </div>
           <div class="sm:col-span-2">
             <label class="label-text" for="account-address">收货地址 *</label>
-            <input id="account-address" v-model="profile.address" required maxlength="255" class="input-field" placeholder="请输入收货地址" />
+            <input id="account-address" v-model="profile.address" autocomplete="street-address" required aria-required="true" maxlength="255" enterkeyhint="done" class="input-field" placeholder="请输入收货地址" />
           </div>
         </div>
 
-        <p v-if="profileSuccess" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileSuccess }}</p>
-        <p v-if="profileError" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileError }}</p>
+        <p v-if="profileSuccess" role="status" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileSuccess }}</p>
+        <p v-if="profileError" role="alert" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileError }}</p>
 
         <button type="submit" :disabled="savingProfile" class="btn-primary w-full !py-3">
           {{ savingProfile ? '保存中…' : '保存资料' }}
@@ -449,19 +449,19 @@ watch(
 
         <div>
           <label class="label-text" for="current-password">当前密码 *</label>
-          <input id="current-password" v-model="passwordForm.currentPassword" type="password" required class="input-field" placeholder="请输入当前密码" autocomplete="current-password" />
+          <input id="current-password" v-model="passwordForm.currentPassword" type="password" required aria-required="true" maxlength="100" enterkeyhint="next" class="input-field" placeholder="请输入当前密码" autocomplete="current-password" />
         </div>
         <div>
           <label class="label-text" for="new-password">新密码 *</label>
-          <input id="new-password" v-model="passwordForm.newPassword" type="password" required minlength="6" maxlength="100" class="input-field" placeholder="6-100 个字符" autocomplete="new-password" />
+          <input id="new-password" v-model="passwordForm.newPassword" type="password" required aria-required="true" minlength="6" maxlength="100" enterkeyhint="next" class="input-field" placeholder="6-100 个字符" autocomplete="new-password" />
         </div>
         <div>
           <label class="label-text" for="confirm-password">确认新密码 *</label>
-          <input id="confirm-password" v-model="passwordForm.confirmPassword" type="password" required minlength="6" maxlength="100" class="input-field" placeholder="再输入一次新密码" autocomplete="new-password" />
+          <input id="confirm-password" v-model="passwordForm.confirmPassword" type="password" required aria-required="true" minlength="6" maxlength="100" enterkeyhint="done" class="input-field" placeholder="再输入一次新密码" autocomplete="new-password" />
         </div>
 
-        <p v-if="passwordSuccess" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordSuccess }}</p>
-        <p v-if="passwordError" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordError }}</p>
+        <p v-if="passwordSuccess" role="status" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordSuccess }}</p>
+        <p v-if="passwordError" role="alert" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordError }}</p>
 
         <button type="submit" :disabled="changingPassword" class="btn-primary w-full !py-3">
           {{ changingPassword ? '修改中…' : '修改密码' }}
@@ -491,6 +491,9 @@ watch(
           id="stock-alert-search-input"
           v-model="alertsKeywordInput"
           type="search"
+          maxlength="100"
+          enterkeyhint="search"
+          autocomplete="off"
           placeholder="搜索书名或作者…"
           class="input-field flex-1 min-w-0"
         />
@@ -513,18 +516,18 @@ watch(
         <div v-for="n in 2" :key="n" class="skeleton h-20 rounded-xl"></div>
       </div>
 
-      <div v-else-if="alertsError && !alertsLoadedOnce" class="mt-5 py-5 text-center">
+      <div v-else-if="alertsError && !alertsLoadedOnce" class="mt-5 py-5">
         <p class="text-sm text-muted">{{ alertsError }}</p>
         <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadStockAlerts">重新加载</button>
       </div>
 
-      <div v-else-if="showAlertsEmptyNoMatch" class="mt-5 py-5 text-center">
+      <div v-else-if="showAlertsEmptyNoMatch" class="mt-5 py-5">
         <p class="text-sm font-medium text-ink">没有匹配的到货提醒</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">订阅里没有书名或作者包含「{{ alertsAppliedQ }}」的书，换个关键词试试。</p>
         <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearAlertsSearch">清除搜索</button>
       </div>
 
-      <div v-else-if="showAlertsEmptyNoSubscriptions" class="mt-5 py-5 text-center">
+      <div v-else-if="showAlertsEmptyNoSubscriptions" class="mt-5 py-5">
         <p class="text-sm font-medium text-ink">还没有订阅任何到货提醒</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">遇到暂时缺货的书，在图书详情页购买区点「到货提醒我」，补货后就能在这里和消息通知里看到。</p>
         <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>
@@ -589,6 +592,9 @@ watch(
           id="my-review-search-input"
           v-model="reviewsKeywordInput"
           type="search"
+          maxlength="100"
+          enterkeyhint="search"
+          autocomplete="off"
           placeholder="搜索书名、作者或评价内容…"
           class="input-field flex-1 min-w-0"
         />
@@ -611,18 +617,18 @@ watch(
         <div v-for="n in 2" :key="n" class="skeleton h-20 rounded-xl"></div>
       </div>
 
-      <div v-else-if="reviewsError && !reviewsLoadedOnce" class="mt-5 py-5 text-center">
+      <div v-else-if="reviewsError && !reviewsLoadedOnce" class="mt-5 py-5">
         <p class="text-sm text-muted">{{ reviewsError }}</p>
         <button type="button" class="btn-ghost mt-4 !px-4 !py-2 text-xs" @click="loadMyReviews">重新加载</button>
       </div>
 
-      <div v-else-if="showReviewsEmptyNoMatch" class="mt-5 py-5 text-center">
+      <div v-else-if="showReviewsEmptyNoMatch" class="mt-5 py-5">
         <p class="text-sm font-medium text-ink">没有匹配的评价</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">你的评价里没有书名、作者或内容包含「{{ reviewsAppliedQ }}」的，换个关键词试试。</p>
         <button type="button" class="btn-primary mt-5 !py-2 !px-4 text-xs" @click="clearReviewsSearch">清除搜索</button>
       </div>
 
-      <div v-else-if="showReviewsEmptyNone" class="mt-5 py-5 text-center">
+      <div v-else-if="showReviewsEmptyNone" class="mt-5 py-5">
         <p class="text-sm font-medium text-ink">还没有写过评价</p>
         <p class="text-xs text-muted mt-2 leading-relaxed">读完一本书后，在图书详情页的「读者评价」里写下你的看法，就会收在这里。</p>
         <RouterLink to="/" class="btn-primary mt-5 !py-2 !px-4 text-xs">去逛逛书目</RouterLink>

@@ -278,31 +278,31 @@ watch(() => auth.token, (token) => {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
           <label class="label-text" for="addr-receiver">收货人 *</label>
-          <input id="addr-receiver" v-model="form.receiver" maxlength="50" class="input-field" placeholder="例如 张三" />
+          <input id="addr-receiver" v-model="form.receiver" maxlength="50" autocomplete="name" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 张三" />
         </div>
         <div>
           <label class="label-text" for="addr-phone">联系电话 *</label>
-          <input id="addr-phone" v-model="form.phone" maxlength="20" class="input-field" placeholder="数字、+、- 或空格，5-20 位" />
+          <input id="addr-phone" v-model="form.phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" aria-required="true" enterkeyhint="next" class="input-field tabular-nums" placeholder="数字、+、- 或空格，5-20 位" />
         </div>
         <div>
           <label class="label-text" for="addr-province">省份 *</label>
-          <input id="addr-province" v-model="form.province" maxlength="50" class="input-field" placeholder="例如 北京市" />
+          <input id="addr-province" v-model="form.province" maxlength="50" autocomplete="address-level1" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 北京市" />
         </div>
         <div>
           <label class="label-text" for="addr-city">城市 *</label>
-          <input id="addr-city" v-model="form.city" maxlength="50" class="input-field" placeholder="例如 北京市" />
+          <input id="addr-city" v-model="form.city" maxlength="50" autocomplete="address-level2" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 北京市" />
         </div>
         <div>
           <label class="label-text" for="addr-district">区/县 *</label>
-          <input id="addr-district" v-model="form.district" maxlength="50" class="input-field" placeholder="例如 海淀区" />
+          <input id="addr-district" v-model="form.district" maxlength="50" autocomplete="address-level3" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 海淀区" />
         </div>
         <div>
           <label class="label-text" for="addr-label">标签（可空）</label>
-          <input id="addr-label" v-model="form.label" maxlength="20" class="input-field" placeholder="例如 家 / 学校" />
+          <input id="addr-label" v-model="form.label" maxlength="20" autocomplete="off" enterkeyhint="next" class="input-field" placeholder="例如 家 / 学校" />
         </div>
         <div class="sm:col-span-2">
           <label class="label-text" for="addr-detail">详细地址 *</label>
-          <input id="addr-detail" v-model="form.detail" maxlength="200" class="input-field" placeholder="街道、门牌号、楼栋等" />
+          <input id="addr-detail" v-model="form.detail" maxlength="200" autocomplete="street-address" aria-required="true" enterkeyhint="done" class="input-field" placeholder="街道、门牌号、楼栋等" />
         </div>
       </div>
 
@@ -310,12 +310,12 @@ watch(() => auth.token, (token) => {
         <button
           type="button"
           @click="form.isDefault = !form.isDefault"
-          :class="form.isDefault ? 'bg-primary' : 'bg-accent'"
+          :class="form.isDefault ? 'bg-brand' : 'bg-mist'"
           class="relative w-11 h-6 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
-          :aria-pressed="form.isDefault"
+          role="switch" :aria-checked="form.isDefault"
           aria-label="设为默认地址"
         >
-          <span :class="form.isDefault ? 'translate-x-5' : 'translate-x-1'" class="absolute top-1 w-4 h-4 rounded-full bg-on-primary transition-transform"></span>
+          <span :class="[form.isDefault ? 'translate-x-5 bg-on-brand' : 'translate-x-0 bg-accent-muted']" class="absolute left-1 top-1 w-4 h-4 rounded-full transition-transform"></span>
         </button>
         <span class="text-xs text-muted">设为默认地址（同账号至多一个默认；第一个地址自动默认）</span>
       </div>
@@ -333,6 +333,8 @@ watch(() => auth.token, (token) => {
         v-model="keywordInput"
         type="search"
         maxlength="100"
+        enterkeyhint="search"
+        autocomplete="off"
         class="input-field !w-56 sm:!w-72 !py-2 text-sm"
         placeholder="搜收货人 / 电话 / 省市区 / 详细地址 / 标签"
         aria-label="搜索收货地址"
@@ -391,7 +393,7 @@ watch(() => auth.token, (token) => {
 
         <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 px-4 py-3 flex flex-wrap items-center gap-3">
           <span class="text-xs text-accent-muted flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
-          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="text-xs text-on-primary bg-primary rounded-md px-3 py-1.5 disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">确认删除</button>
+          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" class="btn-primary !px-3.5 !py-1.5 text-xs">确认删除</button>
           <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">取消</button>
         </div>
 

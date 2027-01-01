@@ -238,7 +238,7 @@ watch(() => route.params.id, load)
             <div class="flex items-center gap-2.5">
               <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
                 :class="i <= activeStepIndex
-                  ? 'bg-primary text-on-primary'
+                  ? 'bg-brand text-on-brand'
                   : 'bg-mist text-muted tabular-nums'">
                 {{ i < activeStepIndex ? '✓' : i + 1 }}
               </span>

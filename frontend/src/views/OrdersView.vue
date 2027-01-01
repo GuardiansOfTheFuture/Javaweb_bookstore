@@ -265,6 +265,9 @@ watch(
             id="order-search-input"
             v-model="keywordInput"
             type="search"
+            maxlength="100"
+            enterkeyhint="search"
+            autocomplete="off"
             placeholder="搜索订单号或书名…"
             class="input-field flex-1 min-w-0"
           />
