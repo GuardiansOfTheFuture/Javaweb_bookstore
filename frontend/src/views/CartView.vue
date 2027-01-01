@@ -214,7 +214,7 @@ async function checkout() {
 <template>
   <div class="pb-24 lg:pb-0">
     <div class="flex items-baseline justify-between gap-4 mt-1">
-      <h1 class="text-xl font-semibold">购物车<span v-if="cart.cart?.items.length" class="text-sm font-normal text-muted ml-2">{{ cart.cart.totalQuantity }} 本</span></h1>
+      <h1 class="text-xl font-semibold">购物车<span v-if="cart.cart?.items.length" class="text-sm font-normal text-muted ml-2 tabular-nums">{{ cart.cart.totalQuantity }} 本</span></h1>
       <RouterLink v-if="cart.cart?.items.length" to="/" class="text-[13px] text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">继续选书 →</RouterLink>
     </div>
 
@@ -247,7 +247,7 @@ async function checkout() {
         <div class="card-surface border border-line/60 divide-y divide-line/60 overflow-hidden">
         <div
           v-if="cart.cart.warnings?.length"
-          class="bg-accent-muted/10 px-5 py-3.5 text-xs text-ink space-y-1"
+          class="bg-accent-muted/10 px-5 py-3.5 text-[13px] leading-relaxed text-ink space-y-1"
         >
           <p v-for="(w, idx) in cart.cart.warnings" :key="idx">{{ w }}</p>
         </div>
@@ -256,7 +256,7 @@ async function checkout() {
           :key="item.bookId"
           class="p-4 sm:p-5 flex gap-4 items-center"
         >
-          <div class="w-20 sm:w-24 shrink-0 aspect-[3/4] rounded-md overflow-hidden bg-canvas ring-1 ring-line">
+          <div class="w-20 sm:w-24 shrink-0 aspect-[3/4] rounded-md overflow-hidden bg-canvas ring-1 ring-line/60">
             <img v-if="coverUrl(item.image)" :src="coverUrl(item.image)" :alt="item.name" class="w-full h-full object-cover" />
             <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted">书</div>
           </div>
@@ -267,9 +267,9 @@ async function checkout() {
               <StockBadge :stock="item.stock" />
             </div>
             <div class="flex items-center gap-3 mt-3">
-              <div class="flex items-center rounded-md border border-line/60 bg-canvas/60">
+              <div class="flex items-center rounded-md border border-line/60 bg-canvas/60" role="group" aria-label="数量">
                 <button @click="cart.update(item.bookId, item.quantity - 1)" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少">−</button>
-                <span class="w-8 text-center text-sm tabular-nums">{{ item.quantity }}</span>
+                <span class="w-8 text-center text-sm tabular-nums" aria-live="polite">{{ item.quantity }}</span>
                 <button
                   @click="cart.update(item.bookId, item.quantity + 1)"
                   :disabled="item.stock !== null && item.quantity >= item.stock"
@@ -284,7 +284,7 @@ async function checkout() {
               </p>
             </div>
             <p v-if="item.stock !== null && item.quantity > item.stock" class="text-xs text-accent-muted mt-2">
-              《{{ item.name }}》当前库存只有 {{ item.stock }} 本，请调整数量后再下单。
+              《{{ item.name }}》当前库存只有 <span class="tabular-nums">{{ item.stock }}</span> 本，请调整数量后再下单。
             </p>
           </div>
           <div class="hidden sm:block text-right shrink-0">
@@ -322,9 +322,9 @@ async function checkout() {
               class="flex gap-2.5 items-start rounded-md px-2.5 py-2 cursor-pointer transition border focus-within:ring-2 focus-within:ring-accent-muted/50"
               :class="selectedAddressId === a.id ? 'bg-canvas border-accent-muted/40' : 'border-transparent hover:bg-canvas/50'"
             >
-              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-1 shrink-0 accent-primary" />
+              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-0.5 h-4 w-4 shrink-0 accent-accent-muted" />
               <span class="min-w-0 text-xs leading-relaxed">
-                <span class="font-medium break-words">{{ a.receiver }} · {{ a.phone }}</span>
+                <span class="font-medium break-words">{{ a.receiver }} · <span class="tabular-nums">{{ a.phone }}</span></span>
                 <span v-if="a.label" class="ml-1 text-muted">「{{ a.label }}」</span>
                 <span v-if="a.isDefault" class="ml-1 text-accent-muted">默认</span>
                 <span class="block text-muted break-words mt-0.5">{{ addressText(a) }}</span>
@@ -361,7 +361,7 @@ async function checkout() {
               >{{ couponOptionLabel(c, cartTotal) }}</option>
             </select>
             <p v-if="selectedCoupon && couponDiscountAmount > 0" class="text-xs text-preview-teal-text mt-2">
-              已选「{{ selectedCoupon.name }}」，本单可优惠 ¥{{ formatPrice(couponDiscountAmount) }}。
+              已选「{{ selectedCoupon.name }}」，本单可优惠 <span class="tabular-nums">¥{{ formatPrice(couponDiscountAmount) }}</span>。
             </p>
           </template>
           <p v-else class="text-xs text-muted mt-2 leading-relaxed">
@@ -415,7 +415,7 @@ async function checkout() {
       class="lg:hidden fixed bottom-3 left-3 right-3 z-40 liquid-glass rounded-2xl px-4 py-3 flex items-center gap-3"
     >
       <div class="min-w-0">
-        <p class="text-xs text-muted leading-none">应付合计</p>
+        <p class="text-xs text-muted leading-none">应付合计 · <span class="tabular-nums">{{ cart.cart.totalQuantity }} 本</span></p>
         <p class="font-display text-xl font-semibold text-ink tabular-nums leading-tight">¥{{ formatPrice(payableTotal) }}</p>
       </div>
       <button @click="checkout" :disabled="submitting" class="btn-primary flex-1 !py-3">
