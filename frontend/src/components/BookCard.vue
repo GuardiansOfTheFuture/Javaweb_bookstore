@@ -13,6 +13,9 @@ const cart = useCartStore()
 const previewStore = usePreviewStore()
 
 const hasPreview = computed(() => previewStore.hasPreview(props.book.id))
+// 加购 pending 以 cart store 互斥标记为准：同书多卡同步，本书显示「加入中…」。
+const addingThis = computed(() => cart.addingBookId === props.book.id)
+const addDisabled = computed(() => props.book.stock === 0 || cart.addingBookId !== null)
 const hasRating = computed(() =>
   props.book.averageRating !== null
   && props.book.averageRating !== undefined
@@ -62,11 +65,12 @@ const hasRating = computed(() =>
         <button
           type="button"
           @click="cart.add(book.id)"
-          :disabled="book.stock === 0"
-          :aria-label="book.stock === 0 ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`"
+          :disabled="addDisabled"
+          :aria-busy="addingThis"
+          :aria-label="book.stock === 0 ? `《${book.name}》暂时缺货` : addingThis ? `正在将《${book.name}》加入购物车` : `将《${book.name}》加入购物车`"
           class="btn-primary w-full !px-2 !py-2 !text-[13px] !rounded-md"
         >
-          {{ book.stock === 0 ? '暂时缺货' : '加入购物车' }}
+          {{ book.stock === 0 ? '暂时缺货' : addingThis ? '加入中…' : '加入购物车' }}
         </button>
       </div>
     </div>

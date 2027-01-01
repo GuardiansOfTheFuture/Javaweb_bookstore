@@ -15,6 +15,9 @@ export type FavoriteToggleResult = 'added' | 'removed' | 'error' | 'need-login'
 export const useFavoritesStore = defineStore('favorites', () => {
   const ids = ref<Set<string>>(new Set())
   const loading = ref(false)
+  // 收藏互斥标记（首页第八轮）：同一本书多张卡各有一个心形钮，本地 busy 互不知情，
+  // 并发点两处会 toggle 两次互相抵消；store 级单标记处理中全部心形禁用。
+  const togglingBookId = ref<string | null>(null)
   const count = computed(() => ids.value.size)
   const isFavorited = (bookId: string) => ids.value.has(bookId)
 
@@ -39,6 +42,8 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   async function add(bookId: string): Promise<FavoriteToggleResult> {
     if (!useAuthStore().isAuthenticated) return 'need-login'
+    if (togglingBookId.value !== null) return 'error'
+    togglingBookId.value = bookId
     const toast = useToastStore()
     try {
       await api.addFavorite(bookId)
@@ -48,11 +53,15 @@ export const useFavoritesStore = defineStore('favorites', () => {
     } catch (e) {
       toast.show(e instanceof Error ? e.message : '收藏失败，请稍后重试', 'error')
       return 'error'
+    } finally {
+      if (togglingBookId.value === bookId) togglingBookId.value = null
     }
   }
 
   async function remove(bookId: string): Promise<FavoriteToggleResult> {
     if (!useAuthStore().isAuthenticated) return 'need-login'
+    if (togglingBookId.value !== null) return 'error'
+    togglingBookId.value = bookId
     const toast = useToastStore()
     try {
       await api.removeFavorite(bookId)
@@ -64,6 +73,8 @@ export const useFavoritesStore = defineStore('favorites', () => {
     } catch (e) {
       toast.show(e instanceof Error ? e.message : '取消收藏失败，请稍后重试', 'error')
       return 'error'
+    } finally {
+      if (togglingBookId.value === bookId) togglingBookId.value = null
     }
   }
 
@@ -72,5 +83,5 @@ export const useFavoritesStore = defineStore('favorites', () => {
     return isFavorited(bookId) ? remove(bookId) : add(bookId)
   }
 
-  return { ids, loading, count, isFavorited, clear, refresh, add, remove, toggle }
+  return { ids, loading, togglingBookId, count, isFavorited, clear, refresh, add, remove, toggle }
 })

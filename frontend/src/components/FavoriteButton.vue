@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useFavoritesStore } from '@/stores/favorites'
@@ -14,7 +14,9 @@ const router = useRouter()
 const auth = useAuthStore()
 const favorites = useFavoritesStore()
 const toast = useToastStore()
-const busy = ref(false)
+// pending 以 store 互斥标记为准：同书多卡同步禁用，本书 aria-busy。
+const busy = computed(() => favorites.togglingBookId === props.bookId)
+const anyToggling = computed(() => favorites.togglingBookId !== null)
 
 const active = computed(() => favorites.isFavorited(props.bookId))
 const rootClass = computed(() => [
@@ -35,13 +37,8 @@ async function onClick() {
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
-  if (busy.value) return
-  busy.value = true
-  try {
-    await favorites.toggle(props.bookId)
-  } finally {
-    busy.value = false
-  }
+  if (anyToggling.value) return
+  await favorites.toggle(props.bookId)
 }
 </script>
 
@@ -52,7 +49,7 @@ async function onClick() {
     :aria-pressed="active"
 :aria-label="bookName ? (active ? `取消收藏《${bookName}》` : `收藏《${bookName}》`) : (active ? '取消收藏' : '加入收藏')"
 :title="bookName ? (active ? `取消收藏《${bookName}》` : `收藏《${bookName}》`) : (active ? '取消收藏' : '加入收藏')"
-    :disabled="busy"
+    :disabled="anyToggling"
     :aria-busy="busy"
     @click="onClick"
   >

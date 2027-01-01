@@ -214,7 +214,12 @@ async function loadZeroResultFallback() {
   }
 }
 
+// 列表请求序号（首页第八轮）：快速切换筛选/翻页时旧响应可能后到并覆盖新结果，
+// 只让最新一次 load 落地（结果/零结果兜底/toast/loading 收尾同理）。
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [cats, data] = await Promise.all([
@@ -227,6 +232,7 @@ async function load() {
         ...filters.value,
       }),
     ])
+    if (seq !== loadSeq) return
     categories.value = cats
     result.value = data
     // 仅当 URL q 非空且本次真实结果为 0 时才拉兜底推荐；其它情况清空并作废在途推荐请求。
@@ -238,11 +244,12 @@ async function load() {
       zeroResultBooks.value = []
     }
   } catch (e) {
+    if (seq !== loadSeq) return
     zeroResultFallbackSeq++
     zeroResultBooks.value = []
     toast.show(e instanceof Error ? e.message : '书目加载失败', 'error')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 

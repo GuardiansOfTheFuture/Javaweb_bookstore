@@ -7,6 +7,10 @@ import { useToastStore } from './toast'
 export const useCartStore = defineStore('cart', () => {
   const cart = ref<Cart | null>(null)
   const loading = ref(false)
+  // 加购互斥标记（首页第八轮）：同一本书在商品流/热门书单/零结果推荐多处出现，
+  // 书卡本地 pending 同步不了跨实例；且并发加购的完整购物车响应乱序到达会让徽标
+  // 短暂回退。store 级单标记：处理中全部加购钮禁用，本书显示「加入中…」。
+  const addingBookId = ref<string | null>(null)
   const totalQuantity = computed(() => cart.value?.totalQuantity ?? 0)
   const totalPrice = computed(() => cart.value?.totalPrice ?? 0)
 
@@ -22,12 +26,16 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   async function add(bookId: string, quantity = 1) {
+    if (addingBookId.value !== null) return
+    addingBookId.value = bookId
     const toast = useToastStore()
     try {
       cart.value = await api.addToCart(bookId, quantity)
       toast.show('已加入购物车')
     } catch (e) {
       toast.show(e instanceof Error ? e.message : '加入购物车失败', 'error')
+    } finally {
+      if (addingBookId.value === bookId) addingBookId.value = null
     }
   }
 
@@ -59,5 +67,5 @@ export const useCartStore = defineStore('cart', () => {
     return result
   }
 
-  return { cart, loading, totalQuantity, totalPrice, refresh, add, update, remove, clear, buyAgain }
+  return { cart, loading, addingBookId, totalQuantity, totalPrice, refresh, add, update, remove, clear, buyAgain }
 })
