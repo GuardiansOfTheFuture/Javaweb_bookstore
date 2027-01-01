@@ -25,15 +25,19 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
-  async function add(bookId: string, quantity = 1) {
-    if (addingBookId.value !== null) return
+  // 返回是否真的加进去了：被互斥守卫拦下或接口失败都为 false，
+  // 「立即购买」据此决定要不要跳购物车（详情第八轮，此前失败也跳）。
+  async function add(bookId: string, quantity = 1): Promise<boolean> {
+    if (addingBookId.value !== null) return false
     addingBookId.value = bookId
     const toast = useToastStore()
     try {
       cart.value = await api.addToCart(bookId, quantity)
       toast.show('已加入购物车')
+      return true
     } catch (e) {
       toast.show(e instanceof Error ? e.message : '加入购物车失败', 'error')
+      return false
     } finally {
       if (addingBookId.value === bookId) addingBookId.value = null
     }

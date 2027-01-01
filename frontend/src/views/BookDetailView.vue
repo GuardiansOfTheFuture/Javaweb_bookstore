@@ -43,6 +43,10 @@ let relatedSeq = 0
 let previewSeq = 0
 
 const outOfStock = computed(() => book.value?.stock === 0)
+// 加购 pending 与书卡同口径（详情第八轮）：读 store addingBookId，
+// 处理中桌面/移动购买钮与数量步进器全禁，本书显示「加入中…」。
+const addingThis = computed(() => book.value !== null && cart.addingBookId === book.value.id)
+const buyDisabled = computed(() => outOfStock.value || cart.addingBookId !== null)
 const maxQuantity = computed(() => {
   const stock = book.value?.stock
   return stock === null || stock === undefined ? 99 : Math.min(99, stock)
@@ -168,8 +172,8 @@ async function addToCart(goToCart = false) {
     quantity.value = Math.max(1, maxQuantity.value)
     return
   }
-  await cart.add(book.value.id, quantity.value)
-  if (goToCart) router.push('/cart')
+  const added = await cart.add(book.value.id, quantity.value)
+  if (goToCart && added) router.push('/cart')
 }
 
 function scrollToTab(key: typeof activeTab.value) {
@@ -312,9 +316,9 @@ function scrollToTab(key: typeof activeTab.value) {
             <div class="mt-5 flex flex-wrap items-center gap-3 text-sm">
               <span class="text-muted w-12 shrink-0">数量</span>
               <div class="flex items-center rounded-lg border border-line/60 bg-surface overflow-hidden" role="group" aria-label="购买数量" :aria-describedby="book.stock !== null && book.stock > 0 ? 'quantity-hint' : undefined">
-                <button type="button" @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock || quantity <= 1" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少数量">−</button>
+                <button type="button" @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock || addingThis || quantity <= 1" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少数量">−</button>
                 <span class="w-10 text-center text-sm font-medium text-ink tabular-nums" aria-live="polite"><span class="sr-only">当前数量 {{ quantity }} 本</span><span aria-hidden="true">{{ quantity }}</span></span>
-                <button type="button" @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="增加数量">+</button>
+                <button type="button" @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || addingThis || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="增加数量">+</button>
               </div>
               <!-- 库存状态只在上方 StockBadge 标一处，这里只留可购上限提示 -->
               <span v-if="book.stock !== null && book.stock > 0" id="quantity-hint" class="text-xs text-muted tabular-nums">
@@ -329,10 +333,10 @@ function scrollToTab(key: typeof activeTab.value) {
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 19h16"/></svg>
                 试读
               </button>
-              <button type="button" class="btn-primary flex-1 sm:flex-none sm:min-w-[136px]" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
-                {{ outOfStock ? '暂时缺货' : '加入购物车' }}
+              <button type="button" class="btn-primary flex-1 sm:flex-none sm:min-w-[136px]" :disabled="buyDisabled" :aria-busy="addingThis" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : addingThis ? `正在将《${book.name}》加入购物车` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
+                {{ outOfStock ? '暂时缺货' : addingThis ? '加入中…' : '加入购物车' }}
               </button>
-              <button type="button" class="btn-ghost flex-1 sm:flex-none sm:min-w-[124px]" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">
+              <button type="button" class="btn-ghost flex-1 sm:flex-none sm:min-w-[124px]" :disabled="buyDisabled" :aria-busy="addingThis" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">
                 {{ outOfStock ? '暂时缺货' : '立即购买' }}
               </button>
               <StockAlertButton :key="book.id" :book-id="book.id" :book-name="book.name" :stock="book.stock" @refresh="load" />
@@ -541,10 +545,10 @@ function scrollToTab(key: typeof activeTab.value) {
       <!-- 移动端底部液态玻璃购买浮条（与购物车 sticky 条同口径）：试读 | 加入购物车 | 立即购买 -->
       <div class="fixed bottom-3 left-3 right-3 z-40 lg:hidden liquid-glass rounded-2xl px-3 py-2.5 flex items-center gap-2" role="region" aria-label="购买操作">
         <button type="button" class="btn-preview flex-1 !py-2.5 !px-2" :aria-label="`试读《${book.name}》`" @click="openPreview()">试读</button>
-        <button type="button" class="btn-primary flex-1 !py-2.5 !px-2" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
-          {{ outOfStock ? '暂时缺货' : '加入购物车' }}
+        <button type="button" class="btn-primary flex-1 !py-2.5 !px-2" :disabled="buyDisabled" :aria-busy="addingThis" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : addingThis ? `正在将《${book.name}》加入购物车` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
+          {{ outOfStock ? '暂时缺货' : addingThis ? '加入中…' : '加入购物车' }}
         </button>
-        <button type="button" class="btn-ghost flex-1 !py-2.5 !px-2" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">
+        <button type="button" class="btn-ghost flex-1 !py-2.5 !px-2" :disabled="buyDisabled" :aria-busy="addingThis" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">
           {{ outOfStock ? '暂时缺货' : '立即购买' }}
         </button>
       </div>

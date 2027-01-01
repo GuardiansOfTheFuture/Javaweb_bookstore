@@ -19,7 +19,9 @@ const router = useRouter()
 const cart = useCartStore()
 
 const activeChapterNo = ref<number>(1)
-const buying = ref(false)
+// 购买 pending 读 store addingBookId 与书卡/详情同口径（详情第八轮），不再本地双轨。
+const buying = computed(() => cart.addingBookId !== null)
+const buyingThis = computed(() => props.book !== null && cart.addingBookId === props.book.id)
 const bodyScroller = ref<HTMLElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
 let previouslyFocused: HTMLElement | null = null
@@ -76,15 +78,10 @@ const nextChapter = computed<BookPreviewChapter | null>(() =>
 
 async function addToCart(goToCart: boolean) {
   if (!props.book || isOutOfStock.value || buying.value) return
-  buying.value = true
-  try {
-    await cart.add(props.book.id, 1)
-    if (goToCart) {
-      emit('close')
-      await router.push('/cart')
-    }
-  } finally {
-    buying.value = false
+  const added = await cart.add(props.book.id, 1)
+  if (goToCart && added) {
+    emit('close')
+    await router.push('/cart')
   }
 }
 
@@ -268,10 +265,10 @@ onBeforeUnmount(() => {
                           <p class="text-xs text-muted mt-0.5">{{ book ? stockLabel(book.stock) : '' }}<span v-if="isOutOfStock" class="ml-1">（暂时缺货）</span></p>
                         </div>
                         <div class="flex gap-2">
-                          <button type="button" class="btn-preview !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="book ? `将《${book.name}》加入购物车` : undefined" @click="addToCart(false)">
-                            加入购物车
+                          <button type="button" class="btn-preview !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buyingThis" :aria-label="book ? `将《${book.name}》加入购物车` : undefined" @click="addToCart(false)">
+                            {{ buyingThis ? '加入中…' : '加入购物车' }}
                           </button>
-                          <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="book ? (isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`) : undefined" @click="addToCart(true)">
+                          <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buyingThis" :aria-label="book ? (isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`) : undefined" @click="addToCart(true)">
                             {{ isOutOfStock ? '暂时缺货' : '立即购买' }}
                           </button>
                         </div>
@@ -303,8 +300,8 @@ onBeforeUnmount(() => {
               <StockBadge :stock="book.stock" />
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" class="btn-ghost !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="`将《${book.name}》加入购物车`" @click="addToCart(false)">加入购物车</button>
-              <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buying" :aria-label="isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">{{ isOutOfStock ? '暂时缺货' : '立即购买' }}</button>
+              <button type="button" class="btn-ghost !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buyingThis" :aria-label="`将《${book.name}》加入购物车`" @click="addToCart(false)">{{ buyingThis ? '加入中…' : '加入购物车' }}</button>
+              <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-busy="buyingThis" :aria-label="isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">{{ isOutOfStock ? '暂时缺货' : '立即购买' }}</button>
             </div>
           </footer>
         </section>
