@@ -157,7 +157,7 @@ watch(
   <div>
     <div class="flex items-end justify-between gap-4 mt-2">
       <h1 class="text-xl font-semibold">我的收藏</h1>
-      <span v-if="loadedOnce" class="text-xs text-muted shrink-0 tabular-nums">共 {{ totalElements }} 本</span>
+      <span v-if="loadedOnce" class="text-xs text-muted shrink-0 tabular-nums" aria-live="polite">共 {{ totalElements }} 本</span>
     </div>
     <p class="text-sm text-muted mt-3 leading-relaxed">
       想买又暂时不下单的书先放这里；收藏会保存在账号里，换设备或刷新页面后依然在。
@@ -186,7 +186,7 @@ watch(
       >清除</button>
     </form>
 
-    <div v-if="loading && !loadedOnce" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
+    <div v-if="loading && !loadedOnce" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5" aria-busy="true"><span class="sr-only" role="status">收藏加载中</span>
       <SkeletonCard v-for="n in 3" :key="n" />
     </div>
 

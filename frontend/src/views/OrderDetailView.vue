@@ -141,7 +141,7 @@ watch(() => route.params.id, load)
   <div>
     <RouterLink to="/orders" class="print:hidden text-xs text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">← 返回我的订单</RouterLink>
 
-    <div v-if="loading" class="print:hidden mt-5 space-y-4">
+    <div v-if="loading" class="print:hidden mt-5 space-y-4" aria-busy="true"><span class="sr-only" role="status">订单加载中</span>
       <div class="skeleton h-24 rounded-2xl"></div>
       <div class="skeleton h-64 rounded-2xl"></div>
     </div>
@@ -170,6 +170,7 @@ watch(() => route.params.id, load)
             <button
               type="button"
               :disabled="loading || !order"
+              :aria-label="`打印订单 ${order.id} 清单`"
               @click="printOrderSheet"
               class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             >打印清单</button>
@@ -177,6 +178,8 @@ watch(() => route.params.id, load)
               v-if="currentStatus === 'PENDING'"
               type="button"
               :disabled="acting"
+              :aria-busy="acting"
+              :aria-label="`取消订单 ${order.id}`"
               @click="cancelCurrentOrder"
               class="rounded-md border border-accent-muted/40 text-accent-muted px-4 py-2 text-xs font-medium hover:bg-accent-muted/10 transition disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             >{{ acting ? '处理中…' : '取消订单' }}</button>
@@ -184,6 +187,8 @@ watch(() => route.params.id, load)
               v-if="currentStatus === 'SHIPPED'"
               type="button"
               :disabled="acting"
+              :aria-busy="acting"
+              :aria-label="`确认收到订单 ${order.id} 的图书`"
               @click="confirmCurrentReceipt"
               class="btn-primary !px-5 !py-2 text-xs"
             >{{ acting ? '处理中…' : '确认收货' }}</button>
@@ -192,6 +197,7 @@ watch(() => route.params.id, load)
               type="button"
               :disabled="buyAgainLoading || acting"
               :aria-busy="buyAgainLoading"
+              :aria-label="`再次购买订单 ${order.id} 的图书`"
               @click="buyAgainCurrentOrder"
               class="btn-wine-line"
             >{{ buyAgainLoading ? '加入中…' : '再次购买' }}</button>
@@ -231,6 +237,7 @@ watch(() => route.params.id, load)
 
         <div v-else class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div v-for="(step, i) in normalSteps" :key="step.key"
+            :aria-current="i === activeStepIndex ? 'step' : undefined"
             class="rounded-md border p-4 transition"
             :class="i <= activeStepIndex
               ? 'border-accent-muted/40 bg-canvas/60'

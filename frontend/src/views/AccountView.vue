@@ -401,9 +401,9 @@ watch(
 
     <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       <!-- 本人资料 -->
-      <form class="card-surface p-6 sm:p-8 space-y-5" @submit.prevent="saveProfile">
+      <form class="card-surface p-6 sm:p-8 space-y-5" aria-labelledby="account-profile-heading" @submit.prevent="saveProfile">
         <div>
-          <h2 class="font-display text-xl font-semibold">账号资料</h2>
+          <h2 id="account-profile-heading" class="font-display text-xl font-semibold">账号资料</h2>
           <p class="text-xs text-muted mt-1">仅可修改本人信息，服务端以登录会话为准。</p>
         </div>
 
@@ -441,9 +441,9 @@ watch(
       </form>
 
       <!-- 修改密码 -->
-      <form class="card-surface p-6 sm:p-8 space-y-5" @submit.prevent="changePassword">
+      <form class="card-surface p-6 sm:p-8 space-y-5" aria-labelledby="account-password-heading" @submit.prevent="changePassword">
         <div>
-          <h2 class="font-display text-xl font-semibold">修改密码</h2>
+          <h2 id="account-password-heading" class="font-display text-xl font-semibold">修改密码</h2>
           <p class="text-xs text-muted mt-1">需要先验证当前密码，新密码至少 6 个字符。</p>
         </div>
 
@@ -481,7 +481,7 @@ watch(
           <h2 class="font-display text-xl font-semibold">到货提醒</h2>
           <p class="text-xs text-muted mt-1">订阅的缺货图书补货后会在这里更新为「已通知」，并在「消息通知」中留下到货提醒。</p>
         </div>
-        <span v-if="alertsLoadedOnce" class="text-xs text-muted tabular-nums">共 {{ alertsTotalElements }} 本</span>
+        <span v-if="alertsLoadedOnce" class="text-xs text-muted tabular-nums" aria-live="polite">共 {{ alertsTotalElements }} 本</span>
       </div>
 
       <!-- 关键词搜索：书名/作者，搜索回第 1 页，状态同步 URL query（alertQ/alertPage） -->
@@ -582,7 +582,7 @@ watch(
           <h2 class="font-display text-xl font-semibold">我的评价</h2>
           <p class="text-xs text-muted mt-1">集中查看自己写过的全部评价，点书名或封面可回到图书详情修改。</p>
         </div>
-        <span v-if="reviewsLoadedOnce" class="text-xs text-muted tabular-nums">共 {{ reviewsTotalElements }} 条</span>
+        <span v-if="reviewsLoadedOnce" class="text-xs text-muted tabular-nums" aria-live="polite">共 {{ reviewsTotalElements }} 条</span>
       </div>
 
       <!-- 关键词搜索：书名/作者/评价内容，搜索回第 1 页，状态同步 URL query（reviewQ/reviewPage） -->

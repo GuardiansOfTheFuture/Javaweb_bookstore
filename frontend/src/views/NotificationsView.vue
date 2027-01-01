@@ -196,7 +196,7 @@ onMounted(() => {
           订单提交、发货、确认收货或取消，订阅的缺货图书到货、收藏图书降价时也会在这里留下提醒；点击通知可查看对应订单或图书。
         </p>
       </div>
-      <span class="text-xs text-muted shrink-0 tabular-nums">未读 {{ unreadStore.unreadCount }} 条</span>
+      <span class="text-xs text-muted shrink-0 tabular-nums" aria-live="polite">未读 {{ unreadStore.unreadCount }} 条</span>
     </div>
 
     <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -242,12 +242,14 @@ onMounted(() => {
         type="button"
         class="btn-ghost !px-4 !py-2 text-xs sm:text-sm"
         :disabled="markingAll || unreadStore.unreadCount === 0"
+        :aria-busy="markingAll"
+        :aria-label="`将 ${unreadStore.unreadCount} 条未读通知全部标为已读`"
         :class="(markingAll || unreadStore.unreadCount === 0) ? 'opacity-50 cursor-not-allowed' : ''"
         @click="markAllRead"
       >{{ markingAll ? '处理中…' : '全部已读' }}</button>
     </div>
 
-    <div v-if="loading && !items.length" class="mt-6 space-y-3">
+    <div v-if="loading && !items.length" class="mt-6 space-y-3" aria-busy="true"><span class="sr-only" role="status">通知加载中</span>
       <div v-for="n in 4" :key="n" class="skeleton h-24 rounded-2xl"></div>
     </div>
 
@@ -295,6 +297,8 @@ onMounted(() => {
             class="w-full text-left card-surface p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition hover:border-accent-muted/50 disabled:opacity-70 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             :class="!n.isRead ? 'border-accent-muted/50 bg-canvas/50' : ''"
             :disabled="openingId === n.id"
+            :aria-busy="openingId === n.id"
+            :aria-label="`${n.isRead ? '已读' : '未读'}通知：${n.title}`"
             @click="openNotification(n)"
           >
             <span
@@ -339,7 +343,7 @@ onMounted(() => {
         :disabled="loading"
         @change="goPage"
       />
-      <p v-if="loadedOnce && totalPages <= 1" class="text-xs text-muted mt-6 tabular-nums">共 {{ totalElements }} 条通知</p>
+      <p v-if="loadedOnce && totalPages <= 1" class="text-xs text-muted mt-6 tabular-nums" aria-live="polite">共 {{ totalElements }} 条通知</p>
     </template>
   </div>
 </template>

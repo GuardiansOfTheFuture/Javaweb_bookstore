@@ -249,9 +249,10 @@ watch(
             :disabled="loading"
             class="pill whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
             :class="statusFilter === tab.key ? 'pill-active' : ''"
+            :aria-pressed="statusFilter === tab.key"
             @click="selectStatus(tab.key)"
           >{{ tab.label }}</button>
-          <span v-if="loadedOnce" class="text-xs text-muted ml-1 tabular-nums">共 {{ totalElements }} 笔</span>
+          <span v-if="loadedOnce" class="text-xs text-muted ml-1 tabular-nums" aria-live="polite">共 {{ totalElements }} 笔</span>
           <button
             type="button"
             :disabled="exporting"
@@ -282,7 +283,7 @@ watch(
         </form>
       </div>
 
-      <div v-if="loading && !loadedOnce" class="mt-5 space-y-4">
+      <div v-if="loading && !loadedOnce" class="mt-5 space-y-4" aria-busy="true"><span class="sr-only" role="status">订单加载中</span>
         <div v-for="n in 3" :key="n" class="skeleton h-28 rounded-2xl"></div>
       </div>
 
@@ -336,10 +337,11 @@ watch(
                   type="button"
                   :disabled="buyingAgainOrderId !== null"
                   :aria-busy="buyingAgainOrderId === order.id"
+                  :aria-label="`再次购买订单 ${order.id} 的图书`"
                   @click="buyAgain(order)"
                   class="btn-wine-line"
                 >{{ buyingAgainOrderId === order.id ? '加入中…' : '再次购买' }}</button>
-                <RouterLink :to="`/orders/${order.id}`" class="text-xs text-accent-muted hover:underline underline-offset-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">查看详情 →</RouterLink>
+                <RouterLink :to="`/orders/${order.id}`" :aria-label="`查看订单 ${order.id} 详情`" class="text-xs text-accent-muted hover:underline underline-offset-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">查看详情 →</RouterLink>
               </div>
             </div>
           </div>

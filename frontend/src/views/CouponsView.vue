@@ -134,6 +134,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
         type="button"
         class="relative pb-3 text-sm font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
         :class="mainTab === 'center' ? 'text-ink' : 'text-muted hover:text-ink'"
+        :aria-current="mainTab === 'center' ? 'page' : undefined"
         @click="mainTab = 'center'"
       >
         领券中心
@@ -143,6 +144,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
         type="button"
         class="relative pb-3 text-sm font-medium transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
         :class="mainTab === 'mine' ? 'text-ink' : 'text-muted hover:text-ink'"
+        :aria-current="mainTab === 'mine' ? 'page' : undefined"
         @click="mainTab = 'mine'"
       >
         我的券包<span v-if="mine.length" class="ml-1 text-xs text-muted tabular-nums">{{ mine.length }}</span>
@@ -152,7 +154,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
 
     <!-- 领券中心 -->
     <div v-if="mainTab === 'center'" class="mt-6">
-      <div v-if="loading" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div v-if="loading" class="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-busy="true"><span class="sr-only" role="status">优惠券加载中</span>
         <div v-for="n in 4" :key="n" class="skeleton h-40 rounded-xl"></div>
       </div>
       <div v-else-if="loadError" class="py-5">
@@ -184,6 +186,8 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
                 type="button"
                 class="btn-primary min-w-[104px] !px-4 !py-2 !text-xs"
                 :disabled="claimDisabled(c)"
+                :aria-busy="claimingId === c.id"
+                :aria-label="`领取优惠券「${c.name}」`"
                 @click="claim(c)"
               >
                 {{ claimingId === c.id ? '领取中…' : c.phase === 'CLAIMABLE' ? claimedText(c) : c.phaseLabel }}
@@ -209,11 +213,12 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
             type="button"
             class="pb-1.5 transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             :class="mineFilter === f.key ? 'font-semibold text-ink underline decoration-brand decoration-2 underline-offset-4' : 'text-muted hover:text-ink'"
+            :aria-pressed="mineFilter === f.key"
             @click="mineFilter = f.key"
           >{{ f.label }}</button>
         </div>
 
-        <div v-if="mineLoading" class="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div v-if="mineLoading" class="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2" aria-busy="true"><span class="sr-only" role="status">券包加载中</span>
           <div v-for="n in 2" :key="n" class="skeleton h-36 rounded-xl"></div>
         </div>
         <div v-else-if="!filteredMine.length" class="mt-5 py-5">
@@ -239,7 +244,7 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
               <p class="mt-1.5 text-xs leading-relaxed text-muted tabular-nums">有效期至 {{ formatDate(u.expiresAt) }}</p>
               <div class="mt-auto flex items-center justify-between gap-3 pt-3">
                 <span class="text-xs text-muted tabular-nums">领于 {{ formatDate(u.receivedAt) }}</span>
-                <RouterLink v-if="u.usable" to="/cart" class="btn-primary !px-4 !py-2 !text-xs">去使用</RouterLink>
+                <RouterLink v-if="u.usable" to="/cart" :aria-label="`去购物车使用优惠券「${u.name}」`" class="btn-primary !px-4 !py-2 !text-xs">去使用</RouterLink>
                 <RouterLink v-else-if="u.status === 'USED' && u.orderId" :to="`/orders/${u.orderId}`" class="text-xs text-accent-muted hover:underline underline-offset-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">查看订单</RouterLink>
               </div>
             </div>
