@@ -12,10 +12,17 @@ const toast = useToastStore()
 const username = ref('')
 const password = ref('')
 const showPassword = ref(false)
+/** 大写锁定开启时贴字段提示（密码区分大小写，登录失败常见因）。 */
+const capsLock = ref(false)
+function trackCapsLock(e: KeyboardEvent) { capsLock.value = !!e.getModifierState?.('CapsLock') }
 /** 服务端错误（账号/口令/限流）：贴在密码字段下，保留用户名、只清密码。 */
 const serverError = ref('')
 const fieldErrors = ref<{ username?: string; password?: string }>({})
 
+const passwordDescribedBy = computed(() =>
+  [fieldErrors.value.password ? 'password-error' : serverError.value ? 'login-error' : '', capsLock.value ? 'password-caps' : '']
+    .filter(Boolean).join(' ') || undefined,
+)
 const incomplete = computed(() => !username.value.trim() || !password.value)
 
 /** 仅允许站内相对路径 redirect（防 // 外部跳转），否则回首页。 */
@@ -86,6 +93,9 @@ function fillDemo() {
             class="auth-input"
             placeholder="请输入用户名"
             autocomplete="username"
+            aria-required="true"
+            enterkeyhint="next"
+            maxlength="40"
             autocapitalize="none"
             spellcheck="false"
             :aria-invalid="!!fieldErrors.username"
@@ -110,8 +120,13 @@ function fillDemo() {
               class="auth-input pr-12"
               placeholder="请输入密码"
               autocomplete="current-password"
+              aria-required="true"
+              enterkeyhint="done"
               :aria-invalid="!!(fieldErrors.password || serverError)"
-              :aria-describedby="fieldErrors.password ? 'password-error' : serverError ? 'login-error' : undefined"
+              :aria-describedby="passwordDescribedBy"
+              @keydown="trackCapsLock"
+              @keyup="trackCapsLock"
+              @blur="capsLock = false"
               @input="fieldErrors.password = undefined; serverError = ''"
             />
             <button
@@ -125,6 +140,7 @@ function fillDemo() {
               <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>
             </button>
           </div>
+          <p v-if="capsLock" id="password-caps" class="mt-2 text-xs text-muted" role="status">大写锁定已开启，密码区分大小写</p>
           <p v-if="fieldErrors.password" id="password-error" class="auth-error" role="alert">
             <span aria-hidden="true">!</span>{{ fieldErrors.password }}
           </p>

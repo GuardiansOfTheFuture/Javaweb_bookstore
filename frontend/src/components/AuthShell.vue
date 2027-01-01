@@ -45,7 +45,7 @@ onMounted(async () => {
                 :style="{ height: `${124 + ((i - 1) % 2) * 24}px`, transform: `rotate(${(i - 2.5) * 2.2}deg)`, marginLeft: i > 1 ? '-14px' : '0' }" />
             </template>
             <template v-else>
-              <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy"
+              <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy" decoding="async" draggable="false"
               class="auth-cover" :style="{ height: `${124 + (i % 2) * 24}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
             </template>
           </div>

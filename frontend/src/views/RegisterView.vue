@@ -9,6 +9,9 @@ const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
 const showPassword = ref(false)
+/** 大写锁定开启时贴字段提示（密码区分大小写）。 */
+const capsLock = ref(false)
+function trackCapsLock(e: KeyboardEvent) { capsLock.value = !!e.getModifierState?.('CapsLock') }
 /** 无法归属到单个字段的服务端错误（限流/网络等），贴在提交按钮上方。 */
 const serverError = ref('')
 const form = ref({
@@ -23,6 +26,10 @@ type Field = keyof typeof form.value
 const fieldErrors = ref<Partial<Record<Field, string>>>({})
 const fieldOrder: Field[] = ['username', 'password', 'cellphone', 'email', 'phone', 'address']
 
+const passwordDescribedBy = computed(() =>
+  [fieldErrors.value.password ? 'password-error' : '', capsLock.value ? 'password-caps' : '']
+    .filter(Boolean).join(' ') || undefined,
+)
 const incomplete = computed(() => Object.values(form.value).some((v) => !v.trim()))
 
 function validateField(field: Field): string | undefined {
@@ -123,6 +130,8 @@ async function submit() {
               class="auth-input"
               placeholder="2-40 个字符"
               autocomplete="username"
+              aria-required="true"
+              enterkeyhint="next"
               autocapitalize="none"
               spellcheck="false"
               maxlength="40"
@@ -144,8 +153,14 @@ async function submit() {
                 class="auth-input pr-12"
                 placeholder="至少 6 位"
                 autocomplete="new-password"
+                aria-required="true"
+                enterkeyhint="next"
+                maxlength="100"
                 :aria-invalid="!!fieldErrors.password"
-                :aria-describedby="fieldErrors.password ? 'password-error' : undefined"
+                :aria-describedby="passwordDescribedBy"
+                @keydown="trackCapsLock"
+                @keyup="trackCapsLock"
+                @blur="capsLock = false"
                 @input="fieldErrors.password = undefined"
               />
               <button
@@ -159,6 +174,7 @@ async function submit() {
                 <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>
               </button>
             </div>
+            <p v-if="capsLock" id="password-caps" class="mt-2 text-xs text-muted" role="status">大写锁定已开启，密码区分大小写</p>
             <p v-if="fieldErrors.password" id="password-error" class="auth-error" role="alert">
               <span aria-hidden="true">!</span>{{ fieldErrors.password }}
             </p>
@@ -178,6 +194,8 @@ async function submit() {
               class="auth-input tabular-nums"
               placeholder="11 位手机号"
               autocomplete="tel"
+              aria-required="true"
+              enterkeyhint="next"
               inputmode="tel"
               maxlength="11"
               :aria-invalid="!!fieldErrors.cellphone"
@@ -197,6 +215,8 @@ async function submit() {
               class="auth-input"
               placeholder="name@example.com"
               autocomplete="email"
+              aria-required="true"
+              enterkeyhint="next"
               autocapitalize="none"
               spellcheck="false"
               maxlength="40"
@@ -216,6 +236,8 @@ async function submit() {
               class="auth-input tabular-nums"
               placeholder="例如 010-00000000"
               autocomplete="tel"
+              aria-required="true"
+              enterkeyhint="next"
               inputmode="tel"
               maxlength="40"
               :aria-invalid="!!fieldErrors.phone"
@@ -234,6 +256,8 @@ async function submit() {
               class="auth-input"
               placeholder="请输入收货地址"
               autocomplete="street-address"
+              aria-required="true"
+              enterkeyhint="done"
               maxlength="255"
               :aria-invalid="!!fieldErrors.address"
               :aria-describedby="fieldErrors.address ? 'address-error' : undefined"
