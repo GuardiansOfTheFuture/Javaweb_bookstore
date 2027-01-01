@@ -11,7 +11,7 @@ import { useToastStore } from '@/stores/toast'
  * - 已登录未订阅：「到货提醒我」；已订阅：「已订阅到货提醒（点击取消）」；
  * - 若点击订阅时后台恰好已补货，后端返回 409，展示后端人话提示并 emit refresh 让父页刷新真实库存。
  */
-const props = defineProps<{ bookId: string; stock: number | null | undefined }>()
+const props = defineProps<{ bookId: string; bookName?: string; stock: number | null | undefined }>()
 const emit = defineEmits<{ refresh: [] }>()
 
 const route = useRoute()
@@ -84,7 +84,7 @@ onMounted(loadStatus)
     :class="rootClass"
     :disabled="busy"
     :aria-pressed="subscribed"
-    :aria-label="subscribed ? '取消到货提醒' : '订阅到货提醒'"
+    :aria-label="bookName ? (subscribed ? `取消《${bookName}》到货提醒` : `订阅《${bookName}》到货提醒`) : (subscribed ? '取消到货提醒' : '订阅到货提醒')"
     :title="subscribed ? '已订阅到货提醒，点击取消订阅' : '缺货图书到货时通过站内消息通知你'"
     @click="onClick"
   >

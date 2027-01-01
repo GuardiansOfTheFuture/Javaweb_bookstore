@@ -221,7 +221,7 @@ async function removeMine() {
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <span class="text-xs text-muted">我的评分</span>
             <StarRating :value="rating" interactive :disabled="busy" size="lg" @select="rating = $event" />
-            <span class="text-xs text-muted">{{ rating ? `${rating} 星` : '还未选择' }}</span>
+            <span class="text-xs text-muted" aria-live="polite">{{ rating ? `${rating} 星` : '还未选择' }}</span>
           </div>
           <textarea
             v-model="content"
@@ -230,6 +230,7 @@ async function removeMine() {
             :disabled="busy"
             placeholder="说说这本书哪里打动你，或者哪里可以更好（1~1000 字）"
             aria-label="评价内容"
+            aria-describedby="review-content-count"
           ></textarea>
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <button type="button" class="btn-primary" :disabled="busy" @click="submit">
@@ -239,7 +240,7 @@ async function removeMine() {
               :disabled="busy" @click="removeMine">
               删除我的评价
             </button>
-            <span class="text-xs text-muted tabular-nums">{{ content.trim().length }} / 1000 字</span>
+            <span id="review-content-count" class="text-xs text-muted tabular-nums">{{ content.trim().length }} / 1000 字</span>
           </div>
         </template>
         <template v-else>

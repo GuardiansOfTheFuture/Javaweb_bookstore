@@ -41,6 +41,7 @@ const isDemo = computed(() => (props.seed || props.image || '').startsWith('demo
       :src="src"
       :alt="`${title} 封面`"
       loading="lazy"
+      decoding="async"
       class="w-full h-full object-cover"
       @error="failed = true"
     />

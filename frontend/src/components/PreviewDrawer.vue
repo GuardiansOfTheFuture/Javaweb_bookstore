@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="drawer-fade">
-      <div v-if="open" class="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" aria-label="图书免费试读">
+      <div v-if="open" class="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" :aria-label="book ? `《${book.name}》免费试读` : '图书免费试读'">
         <!-- 遮罩 -->
         <div class="absolute inset-0 bg-black/45 backdrop-blur-[1px]" @click="emit('close')"></div>
 
@@ -158,7 +158,7 @@ onBeforeUnmount(() => {
                 <span class="tabular-nums">试读进度：<strong class="text-ink font-medium">{{ readChars }}</strong> / {{ preview.previewLimitChars }} 字（上限）</span>
                 <span class="tabular-nums">{{ progressPercent }}%</span>
               </div>
-              <div class="h-1.5 w-full rounded-full bg-mist overflow-hidden" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100">
+              <div class="h-1.5 w-full rounded-full bg-mist overflow-hidden" role="progressbar" aria-label="试读进度" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100">
                 <div class="h-full bg-preview-teal rounded-full transition-all duration-300" :style="{ width: progressPercent + '%' }"></div>
               </div>
             </div>
@@ -195,6 +195,7 @@ onBeforeUnmount(() => {
                     <li v-for="ch in chapters" :key="ch.chapterNo">
                       <button
                         type="button"
+                        :aria-current="ch.chapterNo === activeChapter?.chapterNo ? 'true' : undefined"
                         @click="selectChapter(ch)"
                         class="w-full text-left px-3 py-2.5 text-xs flex items-start justify-between gap-2 border-l-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50"
                         :class="ch.chapterNo === activeChapter?.chapterNo

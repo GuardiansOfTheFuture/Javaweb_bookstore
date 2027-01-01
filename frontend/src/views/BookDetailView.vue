@@ -176,18 +176,23 @@ function scrollToTab(key: typeof activeTab.value) {
   activeTab.value = key
   const item = detailTabs.find(t => t.key === key)
   if (!item) return
-  document.getElementById(item.targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  document.getElementById(item.targetId)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
 }
 </script>
 
 <template>
   <div class="pb-28 lg:pb-0">
-    <div class="flex items-center gap-2 text-xs text-muted">
-      <RouterLink to="/" class="rounded hover:text-brand-text transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">首页</RouterLink>
-      <span>›</span>
-      <RouterLink v-if="book?.categoryId" :to="`/category/${book.categoryId}`" class="rounded hover:text-brand-text transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">{{ book.categoryName || '分类' }}</RouterLink>
-      <span v-else>图书详情</span>
-    </div>
+    <nav class="flex items-center gap-2 text-xs text-muted min-w-0" aria-label="面包屑">
+      <RouterLink to="/" class="rounded shrink-0 hover:text-brand-text transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">首页</RouterLink>
+      <span aria-hidden="true">›</span>
+      <RouterLink v-if="book?.categoryId" :to="`/category/${book.categoryId}`" class="rounded shrink-0 hover:text-brand-text transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">{{ book.categoryName || '分类' }}</RouterLink>
+      <span v-else class="shrink-0">图书详情</span>
+      <template v-if="book">
+        <span aria-hidden="true">›</span>
+        <span class="truncate text-ink/80" aria-current="page">{{ book.name }}</span>
+      </template>
+    </nav>
 
     <!-- 加载骨架 -->
     <div v-if="loading" class="mt-2 grid grid-cols-1 lg:grid-cols-12 gap-7 xl:gap-9 items-start">
@@ -228,6 +233,7 @@ function scrollToTab(key: typeof activeTab.value) {
                 v-else
                 type="button"
                 @click="openPreview()"
+                :aria-label="`试读《${book.name}》前 10%`"
                 class="w-full aspect-[3/4] rounded-lg border border-preview-teal/40 bg-preview-teal-soft/50 p-5 flex flex-col justify-between text-left transition hover:bg-preview-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
               >
                 <div>
@@ -245,6 +251,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   @click="activeGalleryThumb = 'cover'"
                   class="w-12 h-16 rounded-md overflow-hidden border-2 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
                   :class="activeGalleryThumb === 'cover' ? 'border-brand' : 'border-line/60'"
+                  :aria-pressed="activeGalleryThumb === 'cover'"
                   aria-label="查看封面大图"
                 >
                   <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
@@ -254,6 +261,7 @@ function scrollToTab(key: typeof activeTab.value) {
                   @click="activeGalleryThumb = 'preview'; openPreview()"
                   class="w-12 h-16 rounded-md border-2 flex flex-col items-center justify-center transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
                   :class="activeGalleryThumb === 'preview' ? 'border-preview-teal bg-preview-teal-soft text-preview-teal-text' : 'border-line/60 bg-canvas text-preview-teal-text hover:border-preview-teal'"
+                  :aria-pressed="activeGalleryThumb === 'preview'"
                   aria-label="试读预览"
                 >
                   <span class="text-sm font-bold">读</span>
@@ -302,10 +310,10 @@ function scrollToTab(key: typeof activeTab.value) {
             <!-- 数量与库存 -->
             <div class="mt-5 flex flex-wrap items-center gap-3 text-sm">
               <span class="text-muted w-12 shrink-0">数量</span>
-              <div class="flex items-center rounded-lg border border-line/60 bg-surface overflow-hidden">
-                <button @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock || quantity <= 1" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少数量">−</button>
-                <span class="w-10 text-center text-sm font-medium text-ink tabular-nums">{{ quantity }}</span>
-                <button @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="增加数量">+</button>
+              <div class="flex items-center rounded-lg border border-line/60 bg-surface overflow-hidden" role="group" aria-label="购买数量">
+                <button type="button" @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock || quantity <= 1" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少数量">−</button>
+                <span class="w-10 text-center text-sm font-medium text-ink tabular-nums" aria-live="polite" :aria-label="`当前数量 ${quantity} 本`">{{ quantity }}</span>
+                <button type="button" @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="增加数量">+</button>
               </div>
               <!-- 库存状态只在上方 StockBadge 标一处，这里只留可购上限提示 -->
               <span v-if="book.stock !== null && book.stock > 0" class="text-xs text-muted tabular-nums">
@@ -320,14 +328,14 @@ function scrollToTab(key: typeof activeTab.value) {
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 19h16"/></svg>
                 试读
               </button>
-              <button type="button" class="btn-primary flex-1 sm:flex-none sm:min-w-[136px]" :disabled="outOfStock" @click="addToCart(false)">
+              <button type="button" class="btn-primary flex-1 sm:flex-none sm:min-w-[136px]" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
                 {{ outOfStock ? '暂时缺货' : '加入购物车' }}
               </button>
-              <button type="button" class="btn-ghost flex-1 sm:flex-none sm:min-w-[124px]" :disabled="outOfStock" @click="addToCart(true)">
+              <button type="button" class="btn-ghost flex-1 sm:flex-none sm:min-w-[124px]" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">
                 {{ outOfStock ? '暂时缺货' : '立即购买' }}
               </button>
-              <StockAlertButton :key="book.id" :book-id="book.id" :stock="book.stock" @refresh="load" />
-              <FavoriteButton :book-id="book.id" variant="label" />
+              <StockAlertButton :key="book.id" :book-id="book.id" :book-name="book.name" :stock="book.stock" @refresh="load" />
+              <FavoriteButton :book-id="book.id" :book-name="book.name" variant="label" />
             </div>
 
             <p v-if="outOfStock" class="mt-3 text-xs text-muted leading-relaxed">
@@ -390,6 +398,7 @@ function scrollToTab(key: typeof activeTab.value) {
           v-for="t in detailTabs"
           :key="t.key"
           type="button"
+          :aria-current="activeTab === t.key ? 'true' : undefined"
           @click="scrollToTab(t.key)"
           class="py-3.5 px-3 sm:px-2 text-sm whitespace-nowrap border-b-2 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50"
           :class="activeTab === t.key ? 'border-brand text-brand-text font-semibold' : 'border-transparent text-muted hover:text-ink'"
@@ -527,10 +536,10 @@ function scrollToTab(key: typeof activeTab.value) {
       <!-- 移动端底部液态玻璃购买浮条（与购物车 sticky 条同口径）：试读 | 加入购物车 | 立即购买 -->
       <div class="fixed bottom-3 left-3 right-3 z-40 lg:hidden liquid-glass rounded-2xl px-3 py-2.5 flex items-center gap-2">
         <button type="button" class="btn-preview flex-1 !py-2.5 !px-2" @click="openPreview()">试读</button>
-        <button type="button" class="btn-primary flex-1 !py-2.5 !px-2" :disabled="outOfStock" @click="addToCart(false)">
+        <button type="button" class="btn-primary flex-1 !py-2.5 !px-2" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
           {{ outOfStock ? '暂时缺货' : '加入购物车' }}
         </button>
-        <button type="button" class="btn-ghost flex-1 !py-2.5 !px-2" :disabled="outOfStock" @click="addToCart(true)">
+        <button type="button" class="btn-ghost flex-1 !py-2.5 !px-2" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">
           {{ outOfStock ? '暂时缺货' : '立即购买' }}
         </button>
       </div>
