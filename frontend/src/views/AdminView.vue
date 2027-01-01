@@ -67,6 +67,11 @@ const bookLowStockOnly = ref(false)
 let bookListSeq = 0
 const categories = ref<Category[]>([])
 const deletingCategoryId = ref<string | null>(null)
+/** 删书/删 FAQ/FAQ 启停/单笔发货进行中标记：禁用对应按钮防连点重复请求（与删空分类/补货同口径） */
+const deletingBookId = ref<string | null>(null)
+const deletingFaqId = ref<string | null>(null)
+const togglingFaqId = ref<string | null>(null)
+const confirmingOrderId = ref<string | null>(null)
 const editingCategoryId = ref<string | null>(null)
 const categorySaving = ref(false)
 const categoryEditForm = reactive({ name: '', description: '' })
@@ -127,7 +132,7 @@ const overviewStatuses: OrderStatus[] = ['PENDING', 'SHIPPED', 'COMPLETED', 'CAN
 const statusBarClasses: Record<OrderStatus, string> = {
   PENDING: 'bg-accent-muted',
   SHIPPED: 'bg-accent-muted/60',
-  COMPLETED: 'bg-primary',
+  COMPLETED: 'bg-brand',
   CANCELLED: 'bg-mist',
 }
 
@@ -849,7 +854,9 @@ async function saveBook() {
 }
 
 async function removeBook(id: string) {
+  if (deletingBookId.value !== null) return
   if (!window.confirm('确定删除这本图书吗？已被订单引用的图书无法删除。')) return
+  deletingBookId.value = id
   try {
     await api.deleteBook(id)
     toast.show('图书已删除')
@@ -858,6 +865,8 @@ async function removeBook(id: string) {
     await loadAll()
   } catch (e) {
     fail(e, '删除失败')
+  } finally {
+    deletingBookId.value = null
   }
 }
 
@@ -1302,6 +1311,8 @@ async function moveCategory(category: Category, direction: 'up' | 'down') {
 }
 
 async function confirmOrder(id: string) {
+  if (confirmingOrderId.value !== null || batchConfirming.value) return
+  confirmingOrderId.value = id
   try {
     await api.confirmOrder(id)
     toast.show('已确认发货')
@@ -1309,6 +1320,8 @@ async function confirmOrder(id: string) {
   } catch (e) {
     fail(e, '确认发货失败')
     await loadAll()
+  } finally {
+    confirmingOrderId.value = null
   }
 }
 
@@ -1459,17 +1472,23 @@ async function saveFaq() {
 }
 
 async function toggleFaq(faq: Faq) {
+  if (togglingFaqId.value !== null || deletingFaqId.value !== null) return
+  togglingFaqId.value = faq.id
   try {
     await api.setFaqEnabled(faq.id, !faq.enabled)
     toast.show(faq.enabled ? '常见问题已停用' : '常见问题已启用')
     await loadAll()
   } catch (e) {
     fail(e, '更新启用状态失败')
+  } finally {
+    togglingFaqId.value = null
   }
 }
 
 async function removeFaq(faq: Faq) {
+  if (deletingFaqId.value !== null || togglingFaqId.value !== null) return
   if (!window.confirm(`确定删除「${faq.question}」吗？删除后 AI 聊天与知识库检索将不再显示它。`)) return
+  deletingFaqId.value = faq.id
   try {
     await api.deleteFaq(faq.id)
     if (editingFaqId.value === faq.id) resetFaqForm()
@@ -1477,6 +1496,8 @@ async function removeFaq(faq: Faq) {
     await loadAll()
   } catch (e) {
     fail(e, '删除失败')
+  } finally {
+    deletingFaqId.value = null
   }
 }
 
@@ -1853,7 +1874,7 @@ async function confirmOrdersBatch() {
                     <span class="text-xs text-muted mb-1.5 whitespace-nowrap tabular-nums">{{ chartBarLabel(day[chartMetric]) }}</span>
                     <div class="h-24 sm:h-28 w-full flex items-end justify-center border-b border-line/60" aria-hidden="true">
                       <div class="w-full max-w-[36px] rounded-t transition-all"
-                        :class="day[chartMetric] > 0 ? 'bg-accent-muted/80 hover:bg-primary' : 'bg-mist/60'"
+                        :class="day[chartMetric] > 0 ? 'bg-accent-muted/80 hover:bg-brand' : 'bg-mist/60'"
                         :style="{ height: day[chartMetric] > 0 ? `${barHeightPercent(day[chartMetric])}%` : '2px' }"></div>
                     </div>
                     <span class="text-xs text-muted mt-2 tabular-nums">{{ day.date.slice(5) }}</span>
@@ -2077,20 +2098,20 @@ async function confirmOrdersBatch() {
           <h2 class="font-display text-lg font-semibold">{{ editingBookId ? '编辑图书' : '添加新书' }}</h2>
           <div>
             <label class="label-text" for="admin-book-name">书名 *</label>
-            <input id="admin-book-name" v-model="bookForm.name" required aria-required="true" maxlength="100" class="input-field" />
+            <input id="admin-book-name" name="bookName" v-model="bookForm.name" required aria-required="true" maxlength="100" class="input-field" />
           </div>
           <div>
             <label class="label-text" for="admin-book-author">作者 *</label>
-            <input id="admin-book-author" v-model="bookForm.author" required aria-required="true" maxlength="100" class="input-field" />
+            <input id="admin-book-author" name="bookAuthor" v-model="bookForm.author" required aria-required="true" maxlength="100" class="input-field" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="label-text" for="admin-book-price">价格 *</label>
-              <input id="admin-book-price" v-model.number="bookForm.price" type="number" inputmode="decimal" step="0.01" min="0.01" required aria-required="true" class="input-field tabular-nums" />
+              <input id="admin-book-price" name="bookPrice" v-model.number="bookForm.price" type="number" inputmode="decimal" step="0.01" min="0.01" required aria-required="true" class="input-field tabular-nums" />
             </div>
             <div>
               <label class="label-text" for="admin-book-category">分类 *</label>
-              <select id="admin-book-category" v-model="bookForm.categoryId" required aria-required="true" class="input-field">
+              <select id="admin-book-category" name="bookCategory" v-model="bookForm.categoryId" required aria-required="true" class="input-field">
                 <option disabled value="">选择分类</option>
                 <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
@@ -2098,16 +2119,16 @@ async function confirmOrdersBatch() {
           </div>
           <div>
             <label class="label-text" for="admin-book-stock">库存（留空 = 未知）</label>
-            <input id="admin-book-stock" v-model="bookForm.stock" type="text" inputmode="numeric" aria-describedby="admin-book-stock-hint" placeholder="留空表示库存未知；0 表示缺货" class="input-field tabular-nums" />
+            <input id="admin-book-stock" name="bookStock" v-model="bookForm.stock" type="text" inputmode="numeric" aria-describedby="admin-book-stock-hint" placeholder="留空表示库存未知；0 表示缺货" class="input-field tabular-nums" />
             <p id="admin-book-stock-hint" class="text-xs text-muted mt-1">不填为「库存未知」，0 为「缺货」，正整数为在售库存。</p>
           </div>
           <div>
             <label class="label-text" for="admin-book-description">简介（{{ bookForm.description.length }}/255）</label>
-            <textarea id="admin-book-description" v-model="bookForm.description" rows="3" maxlength="255" class="input-field resize-none"></textarea>
+            <textarea id="admin-book-description" name="bookDescription" v-model="bookForm.description" rows="3" maxlength="255" class="input-field resize-none"></textarea>
           </div>
           <div>
             <label class="label-text" for="admin-book-cover">封面文件（可选）</label>
-            <input id="admin-book-cover" type="file" :aria-describedby="bookForm.image ? 'admin-book-cover-current' : undefined" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line/60 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
+            <input id="admin-book-cover" name="bookCover" type="file" :aria-describedby="bookForm.image ? 'admin-book-cover-current' : undefined" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line/60 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
             <p v-if="bookForm.image" id="admin-book-cover-current" class="text-xs text-muted mt-1">当前封面：{{ bookForm.image }}</p>
           </div>
           <div class="flex gap-2">
@@ -2129,7 +2150,7 @@ async function confirmOrdersBatch() {
             <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="min-w-0">
                 <label for="book-export-category" class="label-text">分类</label>
-                <select id="book-export-category" v-model="exportBookCategoryId"
+                <select id="book-export-category" name="exportCategory" v-model="exportBookCategoryId"
                   class="input-field w-full" :disabled="exportingBooks">
                   <option value="">全部分类</option>
                   <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}（{{ c.bookCount }} 本）</option>
@@ -2137,7 +2158,7 @@ async function confirmOrdersBatch() {
               </div>
               <div class="min-w-0">
                 <label for="book-export-q" class="label-text">关键词（可选）</label>
-                <input id="book-export-q" v-model="exportBookKeyword" type="text"
+                <input id="book-export-q" name="exportKeyword" v-model="exportBookKeyword" type="text"
                   class="input-field w-full" :disabled="exportingBooks"
                   placeholder="可选：按书名/作者/简介筛选" @keyup.enter="exportBooks" />
               </div>
@@ -2158,8 +2179,8 @@ async function confirmOrdersBatch() {
             </div>
             <form class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3" @submit.prevent="applyBookSearch">
               <div class="min-w-0">
-                <label for="admin-book-category" class="label-text">分类</label>
-                <select id="admin-book-category" :value="bookCategoryId" class="input-field w-full"
+                <label for="admin-book-filter-category" class="label-text">分类</label>
+                <select id="admin-book-filter-category" name="bookFilterCategory" :value="bookCategoryId" class="input-field w-full"
                   :disabled="booksLoading" @change="onBookCategoryChange">
                   <option value="">全部</option>
                   <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}（{{ c.bookCount }} 本）</option>
@@ -2168,7 +2189,7 @@ async function confirmOrdersBatch() {
               <div class="min-w-0">
                 <label for="admin-book-q" class="label-text">关键词（书名 / 作者 / 简介）</label>
                 <div class="flex gap-2">
-                  <input id="admin-book-q" v-model="bookKeywordInput" type="text" class="input-field flex-1 min-w-0"
+                  <input id="admin-book-q" name="bookKeyword" v-model="bookKeywordInput" type="text" class="input-field flex-1 min-w-0"
                     :disabled="booksLoading" placeholder="回车或点「搜索」查询" />
                   <button type="submit" class="btn-primary !px-4 !py-2 text-xs shrink-0 disabled:opacity-60"
                     :disabled="booksLoading">{{ booksLoading ? '加载中…' : '搜索' }}</button>
@@ -2201,7 +2222,7 @@ async function confirmOrdersBatch() {
               <span class="font-display text-ink font-semibold text-sm">¥{{ formatPrice(book.price) }}</span>
               <div class="flex gap-2">
                 <button type="button" @click="editBook(book)" :aria-label="`编辑《${book.name}》`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
-                <button type="button" @click="removeBook(book.id)" :aria-label="`删除《${book.name}》`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
+                <button type="button" @click="removeBook(book.id)" :disabled="deletingBookId !== null" :aria-busy="deletingBookId === book.id" :aria-label="`删除《${book.name}》`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-50">{{ deletingBookId === book.id ? '删除中…' : '删除' }}</button>
               </div>
             </div>
           </div>
@@ -2289,7 +2310,7 @@ async function confirmOrdersBatch() {
           </div>
 
           <label for="book-import-csv" class="label-text mt-5">或粘贴 CSV 文本（示例书名均为占位示例，请替换为真实图书后再导入）</label>
-          <textarea id="book-import-csv" v-model="importCsv" rows="8" class="input-field w-full font-mono text-xs resize-y mt-1"
+          <textarea id="book-import-csv" name="importCsv" v-model="importCsv" rows="8" class="input-field w-full font-mono text-xs resize-y mt-1"
             :disabled="importing" placeholder="name,author,price,categoryName,stock,description,image" />
 
           <div class="mt-4 flex flex-wrap items-center gap-3">
@@ -2321,7 +2342,7 @@ async function confirmOrdersBatch() {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="rounded-full px-2.5 py-0.5 text-xs"
-                  :class="importResult.dryRun ? 'bg-mist text-secondary' : 'bg-primary text-on-primary'">
+                  :class="importResult.dryRun ? 'bg-mist text-secondary' : 'bg-brand text-on-brand'">
                   {{ importResult.dryRun ? '预检报告（未落库）' : '正式导入报告' }}
                 </span>
                 <span class="text-xs text-ink font-medium tabular-nums">
@@ -2337,7 +2358,7 @@ async function confirmOrdersBatch() {
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="text-xs font-mono text-muted">第 {{ item.index }} 行</span>
                   <span class="rounded-full px-2.5 py-0.5 text-xs"
-                    :class="item.success ? 'bg-primary text-on-primary' : 'bg-mist text-secondary'">
+                    :class="item.success ? 'bg-brand text-on-brand' : 'bg-mist text-secondary'">
                     {{ item.success ? (importResult.dryRun ? '通过' : '已导入') : '跳过' }}
                   </span>
                 </div>
@@ -2368,7 +2389,7 @@ async function confirmOrdersBatch() {
           </div>
         </div>
 
-        <form class="flex gap-2 mb-4 sm:justify-end" @submit.prevent="submitStockSearch">
+        <form class="flex gap-2 mb-4 sm:justify-end" role="search" aria-label="搜索低库存图书" @submit.prevent="submitStockSearch">
           <input v-model="stockKeywordInput" type="search" maxlength="100"
             class="input-field !w-full sm:!w-64 !py-2 text-sm"
             placeholder="搜书名 / 作者 / 分类" aria-label="搜索低库存图书" />
@@ -2432,11 +2453,11 @@ async function confirmOrdersBatch() {
           <h2 class="font-display text-lg font-semibold">新增分类</h2>
           <div>
             <label class="label-text" for="admin-category-name">分类名称 *</label>
-            <input id="admin-category-name" v-model="categoryForm.name" required aria-required="true" maxlength="100" class="input-field" />
+            <input id="admin-category-name" name="categoryName" v-model="categoryForm.name" required aria-required="true" maxlength="100" class="input-field" />
           </div>
           <div>
             <label class="label-text" for="admin-category-description">描述</label>
-            <input id="admin-category-description" v-model="categoryForm.description" maxlength="255" class="input-field" />
+            <input id="admin-category-description" name="categoryDescription" v-model="categoryForm.description" maxlength="255" class="input-field" />
           </div>
           <button type="submit" class="btn-primary w-full">添加分类</button>
         </form>
@@ -2572,9 +2593,9 @@ async function confirmOrdersBatch() {
             {{ exportingOrders ? '导出中…' : '导出 CSV' }}
           </button>
         </div>
-        <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mb-5" @submit.prevent="submitOrderSearch">
+        <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mb-5" role="search" aria-label="搜索订单" @submit.prevent="submitOrderSearch">
           <label for="admin-order-search-input" class="sr-only">搜索订单号、书名或用户名</label>
-          <input id="admin-order-search-input" v-model="orderKeywordInput" type="search"
+          <input id="admin-order-search-input" name="orderKeyword" v-model="orderKeywordInput" type="search"
             placeholder="搜索订单号、书名或用户名…" class="input-field flex-1 min-w-0" />
           <button type="submit" :disabled="orderLoading" class="btn-primary !px-6 shrink-0">搜索</button>
           <button v-if="orderKeywordInput || orderAppliedQ" type="button" :disabled="orderLoading"
@@ -2635,7 +2656,8 @@ async function confirmOrdersBatch() {
             <div class="flex flex-wrap items-center gap-4">
               <span class="text-base font-semibold text-ink tabular-nums">¥{{ formatPrice(order.price) }}</span>
               <button v-if="orderEffectiveStatus(order) === 'PENDING'" type="button" @click="confirmOrder(order.id)"
-                :aria-label="`确认发货，订单 ${order.id}`" class="btn-primary !px-4 !py-2 text-xs">确认发货</button>
+                :disabled="confirmingOrderId !== null || batchConfirming" :aria-busy="confirmingOrderId === order.id"
+                :aria-label="`确认发货，订单 ${order.id}`" class="btn-primary !px-4 !py-2 text-xs disabled:opacity-60">{{ confirmingOrderId === order.id ? '发货中…' : '确认发货' }}</button>
             </div>
           </div>
           <div v-if="orderLoading && !orderLoadedOnce" class="text-sm text-muted text-center py-10" aria-busy="true">订单加载中…</div>
@@ -2655,21 +2677,21 @@ async function confirmOrdersBatch() {
           <h2 class="font-display text-lg font-semibold">{{ editingFaqId ? '编辑常见问题' : '新增常见问题' }}</h2>
           <div>
             <label class="label-text" for="admin-faq-question">问题 *</label>
-            <input id="admin-faq-question" v-model="faqForm.question" required aria-required="true" maxlength="200" class="input-field" placeholder="例如：怎么查看我的订单？" />
+            <input id="admin-faq-question" name="faqQuestion" v-model="faqForm.question" required aria-required="true" maxlength="200" class="input-field" placeholder="例如：怎么查看我的订单？" />
           </div>
           <div>
             <label class="label-text" for="admin-faq-answer">回答 *（{{ faqForm.answer.length }}/2000）</label>
-            <textarea id="admin-faq-answer" v-model="faqForm.answer" required aria-required="true" rows="5" maxlength="2000" class="input-field resize-none" placeholder="填写客服回答，不会自动编造运费或退换规则"></textarea>
+            <textarea id="admin-faq-answer" name="faqAnswer" v-model="faqForm.answer" required aria-required="true" rows="5" maxlength="2000" class="input-field resize-none" placeholder="填写客服回答，不会自动编造运费或退换规则"></textarea>
           </div>
           <div>
             <label class="label-text" for="admin-faq-keywords">关键词（逗号分隔）</label>
-            <input id="admin-faq-keywords" v-model="faqForm.keywords" maxlength="500" aria-describedby="admin-faq-keywords-hint" class="input-field" placeholder="买书,下单,购物车" />
+            <input id="admin-faq-keywords" name="faqKeywords" v-model="faqForm.keywords" maxlength="500" aria-describedby="admin-faq-keywords-hint" class="input-field" placeholder="买书,下单,购物车" />
             <p id="admin-faq-keywords-hint" class="text-xs text-muted mt-1">检索命中依据，支持中英文逗号分隔。</p>
           </div>
           <div class="grid grid-cols-2 gap-3 items-end">
             <div>
               <label class="label-text" for="admin-faq-sort-order">排序值</label>
-              <input id="admin-faq-sort-order" v-model.number="faqForm.sortOrder" type="number" inputmode="numeric" class="input-field tabular-nums" />
+              <input id="admin-faq-sort-order" name="faqSortOrder" v-model.number="faqForm.sortOrder" type="number" inputmode="numeric" class="input-field tabular-nums" />
             </div>
             <label class="flex items-center gap-2 pb-3 text-sm cursor-pointer">
               <input v-model="faqForm.enabled" type="checkbox" class="accent-accent-muted h-4 w-4 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/60" />
@@ -2687,19 +2709,19 @@ async function confirmOrdersBatch() {
           <div class="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
             <div class="flex gap-1.5" role="group" aria-label="按启用状态筛选常见问题">
               <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
-                :class="faqEnabledFilter === '' ? '!bg-primary !text-on-primary' : ''"
+                :class="faqEnabledFilter === '' ? '!bg-brand !text-on-brand' : ''"
                 :aria-pressed="faqEnabledFilter === ''"
                 :disabled="faqLoading" @click="selectFaqEnabled('')">全部</button>
               <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
-                :class="faqEnabledFilter === 'true' ? '!bg-primary !text-on-primary' : ''"
+                :class="faqEnabledFilter === 'true' ? '!bg-brand !text-on-brand' : ''"
                 :aria-pressed="faqEnabledFilter === 'true'"
                 :disabled="faqLoading" @click="selectFaqEnabled('true')">启用中</button>
               <button type="button" class="btn-ghost !px-3.5 !py-2 text-xs"
-                :class="faqEnabledFilter === 'false' ? '!bg-primary !text-on-primary' : ''"
+                :class="faqEnabledFilter === 'false' ? '!bg-brand !text-on-brand' : ''"
                 :aria-pressed="faqEnabledFilter === 'false'"
                 :disabled="faqLoading" @click="selectFaqEnabled('false')">已停用</button>
             </div>
-            <form class="flex gap-2" @submit.prevent="submitFaqSearch">
+            <form class="flex gap-2" role="search" aria-label="搜索常见问题" @submit.prevent="submitFaqSearch">
               <input v-model="faqKeywordInput" type="search" maxlength="100"
                 class="input-field !w-full sm:!w-56 !py-2 text-sm"
                 placeholder="搜问题 / 回答 / 关键词" aria-label="搜索常见问题" />
@@ -2720,15 +2742,14 @@ async function confirmOrdersBatch() {
               <p v-if="faq.keywords" class="text-xs text-muted mt-2">关键词：{{ faq.keywords }}</p>
             </div>
             <div class="flex items-center gap-3 shrink-0">
-              <button type="button" role="switch" :aria-checked="faq.enabled" @click="toggleFaq(faq)"
+              <button type="button" role="switch" :aria-checked="faq.enabled" :disabled="togglingFaqId !== null || deletingFaqId !== null" :aria-busy="togglingFaqId === faq.id" @click="toggleFaq(faq)"
                 :aria-label="faq.enabled ? `停用常见问题：${faq.question}` : `启用常见问题：${faq.question}`"
                 class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
-                :class="faq.enabled ? 'bg-primary' : 'bg-mist'">
-                <span class="inline-block h-4 w-4 transform rounded-full bg-on-primary transition"
-                  :class="faq.enabled ? 'translate-x-6' : 'translate-x-1'"></span>
+                :class="faq.enabled ? 'bg-brand' : 'bg-mist'">
+                <span class="inline-block h-4 w-4 transform rounded-full transition" :class="faq.enabled ? 'bg-on-brand translate-x-6' : 'bg-surface translate-x-1'"></span>
               </button>
               <button type="button" @click="editFaq(faq)" :aria-label="`编辑常见问题：${faq.question}`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
-              <button type="button" @click="removeFaq(faq)" :aria-label="`删除常见问题：${faq.question}`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
+              <button type="button" @click="removeFaq(faq)" :disabled="deletingFaqId !== null || togglingFaqId !== null" :aria-busy="deletingFaqId === faq.id" :aria-label="`删除常见问题：${faq.question}`" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-50">{{ deletingFaqId === faq.id ? '删除中…' : '删除' }}</button>
             </div>
           </div>
           <div v-if="!faqs.length && faqLoadedOnce && hasFaqFilter" class="text-center py-10">
@@ -2817,7 +2838,7 @@ async function confirmOrdersBatch() {
           </div>
           <form class="flex flex-col sm:flex-row gap-2.5" @submit.prevent="runKnowledgeSearch()">
             <label for="kb-test-input" class="sr-only">检索测试关键词</label>
-            <input id="kb-test-input" v-model="kbTestQuery" type="search" maxlength="100"
+            <input id="kb-test-input" name="kbTestQuery" v-model="kbTestQuery" type="search" maxlength="100"
               placeholder="输入书名、作者、FAQ 关键词或试读章节标题关键词…" class="input-field flex-1 min-w-0" />
             <button type="submit" class="btn-primary !px-6 shrink-0" :disabled="kbTestLoading">
               {{ kbTestLoading ? '检索中…' : '检索测试' }}
@@ -2897,16 +2918,16 @@ async function confirmOrdersBatch() {
             </div>
 
             <!-- 选书（关键词搜索 + 下拉选择） -->
-            <form class="flex gap-2" @submit.prevent="searchPreviewBookOptions(false)">
+            <form class="flex gap-2" role="search" aria-label="搜索要维护试读的图书" @submit.prevent="searchPreviewBookOptions(false)">
               <label for="preview-book-kw" class="sr-only">搜索要维护试读的图书</label>
-              <input id="preview-book-kw" v-model="previewBookKeyword" type="search" maxlength="60" placeholder="按书名/作者搜索图书…" class="input-field !py-2 text-xs flex-1 min-w-0" />
+              <input id="preview-book-kw" name="previewBookKeyword" v-model="previewBookKeyword" type="search" maxlength="60" placeholder="按书名/作者搜索图书…" class="input-field !py-2 text-xs flex-1 min-w-0" />
               <button type="submit" class="btn-ghost !px-3 !py-2 text-xs shrink-0" :disabled="previewBookLoading">
                 {{ previewBookLoading ? '…' : '搜书' }}
               </button>
             </form>
             <div>
               <label for="preview-book-select" class="label-text">选择图书</label>
-              <select id="preview-book-select" v-model="previewBookId" class="input-field !py-2.5 text-sm" @change="onPreviewBookSelect">
+              <select id="preview-book-select" name="previewBook" v-model="previewBookId" class="input-field !py-2.5 text-sm" @change="onPreviewBookSelect">
                 <option value="" disabled>请选择图书（当前候选 {{ previewBookOptions.length }} 本）</option>
                 <option v-for="b in previewBookOptions" :key="b.id" :value="b.id">{{ b.name }} · {{ b.author }}</option>
               </select>
@@ -2919,15 +2940,15 @@ async function confirmOrdersBatch() {
               </div>
               <div>
                 <label class="label-text" for="admin-preview-chapter-no">章序（整数，同书内唯一）*</label>
-                <input id="admin-preview-chapter-no" v-model.number="previewForm.chapterNo" type="number" inputmode="numeric" min="1" step="1" required aria-required="true" class="input-field tabular-nums" />
+                <input id="admin-preview-chapter-no" name="previewChapterNo" v-model.number="previewForm.chapterNo" type="number" inputmode="numeric" min="1" step="1" required aria-required="true" class="input-field tabular-nums" />
               </div>
               <div>
                 <label class="label-text" for="admin-preview-title">章节标题 *（{{ previewForm.title.length }}/200）</label>
-                <input id="admin-preview-title" v-model="previewForm.title" maxlength="200" required aria-required="true" placeholder="例如：演示试读 · 核心看点导读" class="input-field" />
+                <input id="admin-preview-title" name="previewTitle" v-model="previewForm.title" maxlength="200" required aria-required="true" placeholder="例如：演示试读 · 核心看点导读" class="input-field" />
               </div>
               <div>
                 <label class="label-text" for="admin-preview-content">章节正文 *（{{ previewForm.content.length }}/20000）</label>
-                <textarea id="admin-preview-content" v-model="previewForm.content" rows="6" maxlength="20000" required aria-required="true" placeholder="填写该章公开试读内容。注意：公开接口只按总字数 10% 返回，超出部分读者需购买后阅读。" class="input-field resize-y leading-relaxed"></textarea>
+                <textarea id="admin-preview-content" name="previewContent" v-model="previewForm.content" rows="6" maxlength="20000" required aria-required="true" placeholder="填写该章公开试读内容。注意：公开接口只按总字数 10% 返回，超出部分读者需购买后阅读。" class="input-field resize-y leading-relaxed"></textarea>
               </div>
               <div class="flex gap-2">
                 <button type="submit" class="btn-primary flex-1" :disabled="previewSaving || !previewBookId">
@@ -2994,7 +3015,7 @@ async function confirmOrdersBatch() {
             <p class="text-xs text-muted mt-1">后台写操作自动留痕，按时间倒序；仅可查询，不提供删除或修改。</p>
           </div>
           <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
-            <form class="flex gap-2" @submit.prevent="submitAuditSearch">
+            <form class="flex gap-2" role="search" aria-label="搜索审计记录" @submit.prevent="submitAuditSearch">
               <input v-model="auditKeywordInput" type="search" maxlength="100"
                 class="input-field !w-full sm:!w-64 !py-2 text-sm"
                 placeholder="搜管理员 / 动作 / 对象 / 摘要" aria-label="搜索审计记录" />

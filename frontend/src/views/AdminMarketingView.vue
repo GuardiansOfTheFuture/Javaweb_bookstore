@@ -263,7 +263,7 @@ onMounted(() => { void loadAll() })
         </div>
         <div>
           <label for="seckill-book" class="label-text">秒杀图书</label>
-          <select id="seckill-book" v-model="seckillForm.bookId" class="input-field !py-2.5 text-sm" @change="resetSeckillPriceHint">
+          <select id="seckill-book" name="seckillBook" v-model="seckillForm.bookId" class="input-field !py-2.5 text-sm" @change="resetSeckillPriceHint">
             <option value="" disabled>请选择图书</option>
             <option v-for="b in books" :key="b.id" :value="b.id" :disabled="b.stock !== null && b.stock <= 0">
               {{ b.name }} · 库存 {{ b.stock ?? '未知' }} · ¥{{ formatPrice(b.price) }}
@@ -272,30 +272,30 @@ onMounted(() => { void loadAll() })
         </div>
         <div>
           <label for="seckill-title" class="label-text">活动标题</label>
-          <input id="seckill-title" v-model="seckillForm.title" maxlength="80" class="input-field !py-2.5 text-sm" placeholder="如：年末好书限时秒杀" />
+          <input id="seckill-title" name="seckillTitle" v-model="seckillForm.title" maxlength="80" class="input-field !py-2.5 text-sm" placeholder="如：年末好书限时秒杀" />
         </div>
         <div>
           <label for="seckill-desc" class="label-text">活动说明（选填）</label>
-          <textarea id="seckill-desc" v-model="seckillForm.description" maxlength="300" rows="2" class="input-field !py-2.5 text-sm resize-none" placeholder="一句话说明活动规则"></textarea>
+          <textarea id="seckill-desc" name="seckillDesc" v-model="seckillForm.description" maxlength="300" rows="2" class="input-field !py-2.5 text-sm resize-none" placeholder="一句话说明活动规则"></textarea>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="seckill-price" class="label-text">秒杀价（元）</label>
-            <input id="seckill-price" v-model="seckillForm.seckillPrice" type="number" min="0.01" step="0.01" class="input-field !py-2.5 text-sm tabular-nums" placeholder="0.00" />
+            <input id="seckill-price" name="seckillPrice" v-model="seckillForm.seckillPrice" type="number" min="0.01" step="0.01" class="input-field !py-2.5 text-sm tabular-nums" placeholder="0.00" />
           </div>
           <div>
             <label for="seckill-original" class="label-text">原价</label>
-            <input id="seckill-original" :value="selectedBook ? `¥${formatPrice(selectedBook.price)}` : '—'" disabled class="input-field !py-2.5 text-sm tabular-nums opacity-70" />
+            <input id="seckill-original" name="seckillOriginal" :value="selectedBook ? `¥${formatPrice(selectedBook.price)}` : '—'" disabled class="input-field !py-2.5 text-sm tabular-nums opacity-70" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="seckill-stock" class="label-text">秒杀库存（本）</label>
-            <input id="seckill-stock" v-model="seckillForm.totalStock" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
+            <input id="seckill-stock" name="seckillStock" v-model="seckillForm.totalStock" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
           <div>
             <label for="seckill-limit" class="label-text">每人限购（本）</label>
-            <input id="seckill-limit" v-model="seckillForm.perUserLimit" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
+            <input id="seckill-limit" name="seckillLimit" v-model="seckillForm.perUserLimit" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
         </div>
         <p v-if="selectedBook" class="text-xs leading-relaxed text-muted tabular-nums">
@@ -304,11 +304,11 @@ onMounted(() => { void loadAll() })
         <div class="grid grid-cols-1 gap-3">
           <div>
             <label for="seckill-start" class="label-text">开始时间</label>
-            <input id="seckill-start" v-model="seckillForm.startsAt" type="datetime-local" class="input-field !py-2.5 text-sm" />
+            <input id="seckill-start" name="seckillStart" v-model="seckillForm.startsAt" type="datetime-local" class="input-field !py-2.5 text-sm" />
           </div>
           <div>
             <label for="seckill-end" class="label-text">结束时间</label>
-            <input id="seckill-end" v-model="seckillForm.endsAt" type="datetime-local" class="input-field !py-2.5 text-sm" />
+            <input id="seckill-end" name="seckillEnd" v-model="seckillForm.endsAt" type="datetime-local" class="input-field !py-2.5 text-sm" />
           </div>
         </div>
         <button type="submit" class="btn-primary w-full" :disabled="seckillSaving">{{ seckillSaving ? '创建中…' : '创建秒杀活动' }}</button>
@@ -357,47 +357,47 @@ onMounted(() => { void loadAll() })
         </div>
         <div>
           <label for="coupon-name" class="label-text">券名称</label>
-          <input id="coupon-name" v-model="couponForm.name" maxlength="80" class="input-field !py-2.5 text-sm" placeholder="如：满 100 减 20" />
+          <input id="coupon-name" name="couponName" v-model="couponForm.name" maxlength="80" class="input-field !py-2.5 text-sm" placeholder="如：满 100 减 20" />
         </div>
         <div>
           <label for="coupon-type" class="label-text">券类型</label>
-          <select id="coupon-type" v-model="couponForm.type" class="input-field !py-2.5 text-sm" @change="onTypeChange">
+          <select id="coupon-type" name="couponType" v-model="couponForm.type" class="input-field !py-2.5 text-sm" @change="onTypeChange">
             <option value="FIXED">满减券</option>
             <option value="PERCENT">折扣券</option>
           </select>
         </div>
         <div>
           <label for="coupon-desc" class="label-text">使用说明（选填）</label>
-          <textarea id="coupon-desc" v-model="couponForm.description" maxlength="200" rows="2" class="input-field !py-2.5 text-sm resize-none" placeholder="一句话说明使用范围"></textarea>
+          <textarea id="coupon-desc" name="couponDesc" v-model="couponForm.description" maxlength="200" rows="2" class="input-field !py-2.5 text-sm resize-none" placeholder="一句话说明使用范围"></textarea>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="coupon-threshold" class="label-text">使用门槛（元）</label>
-            <input id="coupon-threshold" v-model="couponForm.thresholdAmount" type="number" min="0" step="0.01" class="input-field !py-2.5 text-sm tabular-nums" />
+            <input id="coupon-threshold" name="couponThreshold" v-model="couponForm.thresholdAmount" type="number" min="0" step="0.01" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
           <div>
             <label for="coupon-value" class="label-text">{{ couponForm.type === 'PERCENT' ? '折扣（折，如 8.5）' : '减免金额（元）' }}</label>
-            <input id="coupon-value" v-model="couponForm.value" type="number" min="0.01" step="0.01" class="input-field !py-2.5 text-sm tabular-nums" />
+            <input id="coupon-value" name="couponValue" v-model="couponForm.value" type="number" min="0.01" step="0.01" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="coupon-total" class="label-text">发放总量（张）</label>
-            <input id="coupon-total" v-model="couponForm.totalCount" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
+            <input id="coupon-total" name="couponTotal" v-model="couponForm.totalCount" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
           <div>
             <label for="coupon-limit" class="label-text">每人限领（张）</label>
-            <input id="coupon-limit" v-model="couponForm.perUserLimit" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
+            <input id="coupon-limit" name="couponLimit" v-model="couponForm.perUserLimit" type="number" min="1" step="1" class="input-field !py-2.5 text-sm tabular-nums" />
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3">
           <div>
             <label for="coupon-from" class="label-text">生效时间</label>
-            <input id="coupon-from" v-model="couponForm.validFrom" type="datetime-local" class="input-field !py-2.5 text-sm" />
+            <input id="coupon-from" name="couponFrom" v-model="couponForm.validFrom" type="datetime-local" class="input-field !py-2.5 text-sm" />
           </div>
           <div>
             <label for="coupon-until" class="label-text">失效时间</label>
-            <input id="coupon-until" v-model="couponForm.validUntil" type="datetime-local" class="input-field !py-2.5 text-sm" />
+            <input id="coupon-until" name="couponUntil" v-model="couponForm.validUntil" type="datetime-local" class="input-field !py-2.5 text-sm" />
           </div>
         </div>
         <button type="submit" class="btn-primary w-full" :disabled="couponSaving">{{ couponSaving ? '发放中…' : '创建并开始发放' }}</button>
