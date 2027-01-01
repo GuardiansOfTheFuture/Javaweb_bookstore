@@ -245,15 +245,16 @@ async function checkout() {
 
     <div v-else class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div class="lg:col-span-8">
-        <div class="card-surface border border-line/60 divide-y divide-line/60 overflow-hidden">
+        <section class="card-surface border border-line/60 overflow-hidden" aria-label="购物车图书">
         <div
           v-if="cart.cart.warnings?.length"
-          class="bg-accent-muted/10 px-5 py-3.5 text-[13px] leading-relaxed text-ink space-y-1"
+          class="bg-accent-muted/10 px-5 py-3.5 text-[13px] leading-relaxed text-ink space-y-1 border-b border-line/60"
           role="status"
         >
           <p v-for="(w, idx) in cart.cart.warnings" :key="idx">{{ w }}</p>
         </div>
-        <div
+        <ul class="divide-y divide-line/60">
+        <li
           v-for="item in cart.cart.items"
           :key="item.bookId"
           class="p-4 sm:p-5 flex gap-4 items-center"
@@ -294,8 +295,9 @@ async function checkout() {
             <p class="text-xs text-muted">小计</p>
             <p class="font-display text-xl font-semibold text-ink tabular-nums">¥{{ formatPrice(item.subtotal) }}</p>
           </div>
-        </div>
-        </div>
+        </li>
+        </ul>
+        </section>
 
         <section v-if="recommendBooks.length" class="mt-8" aria-labelledby="cart-recommend-title">
           <div class="flex items-baseline justify-between gap-4">
@@ -308,24 +310,24 @@ async function checkout() {
         </section>
       </div>
 
-      <aside class="lg:col-span-4 card-surface border border-line/60 p-6 lg:sticky lg:top-24">
-        <h2 class="font-display text-lg font-semibold">订单摘要</h2>
+      <aside class="lg:col-span-4 card-surface border border-line/60 p-6 lg:sticky lg:top-24" aria-labelledby="cart-summary-title">
+        <h2 id="cart-summary-title" class="font-display text-lg font-semibold">订单摘要</h2>
 
         <!-- 结算区收货地址选择：登录后加载本人地址，默认选中默认地址，可切换 -->
-        <div v-if="auth.isAuthenticated" class="mt-5">
+        <div v-if="auth.isAuthenticated" class="mt-5" :aria-busy="addressesLoading">
           <div class="flex items-center justify-between gap-2">
-            <p class="text-[13px] font-medium">收货地址</p>
+            <h3 id="cart-address-title" class="text-[13px] font-medium">收货地址</h3>
             <RouterLink to="/addresses" class="text-xs text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">管理地址 →</RouterLink>
           </div>
           <p v-if="addressesLoading" class="text-xs text-muted mt-2" aria-live="polite">加载地址中…</p>
-          <div v-else-if="addresses.length" class="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1" role="radiogroup" aria-label="收货地址">
+          <div v-else-if="addresses.length" class="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1" role="radiogroup" aria-labelledby="cart-address-title">
             <label
               v-for="a in addresses"
               :key="a.id"
               class="flex gap-2.5 items-start rounded-md px-2.5 py-2 cursor-pointer transition border focus-within:ring-2 focus-within:ring-accent-muted/50"
               :class="selectedAddressId === a.id ? 'bg-canvas border-accent-muted/40' : 'border-transparent hover:bg-canvas/50'"
             >
-              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-0.5 h-4 w-4 shrink-0 accent-accent-muted" />
+              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-0.5 h-4 w-4 shrink-0 accent-accent-muted" :aria-label="`收货地址：${a.receiver}，${a.phone}，${addressText(a)}${a.isDefault ? '（默认地址）' : ''}`" />
               <span class="min-w-0 text-xs leading-relaxed">
                 <span class="font-medium break-words">{{ a.receiver }} · <span class="tabular-nums">{{ a.phone }}</span></span>
                 <span v-if="a.label" class="ml-1 text-muted">「{{ a.label }}」</span>
@@ -342,9 +344,9 @@ async function checkout() {
         </div>
 
         <!-- 优惠券：登录后加载本人可用券，默认自动选优惠最大的一张，可手动改为不使用 -->
-        <div v-if="auth.isAuthenticated" class="mt-5 border-t border-line/60 pt-5">
+        <div v-if="auth.isAuthenticated" class="mt-5 border-t border-line/60 pt-5" :aria-busy="couponsLoading" aria-labelledby="checkout-coupon-label">
           <div class="flex items-center justify-between gap-2">
-            <label for="checkout-coupon" class="text-[13px] font-medium">优惠券</label>
+            <label id="checkout-coupon-label" for="checkout-coupon" class="text-[13px] font-medium">优惠券</label>
             <RouterLink to="/coupons" class="text-xs text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去领券中心 →</RouterLink>
           </div>
           <p v-if="couponsLoading" class="text-xs text-muted mt-2" aria-live="polite">加载可用优惠券中…</p>
@@ -375,8 +377,8 @@ async function checkout() {
         </div>
 
         <!-- 买家备注：选填、最多 200 字，随订单给商家看；不承诺商家一定照办 -->
-        <div class="mt-5 border-t border-line/60 pt-5">
-          <label for="buyer-remark" class="text-[13px] font-medium">订单备注（选填）</label>
+        <div class="mt-5 border-t border-line/60 pt-5" aria-labelledby="buyer-remark-label">
+          <label id="buyer-remark-label" for="buyer-remark" class="text-[13px] font-medium">订单备注（选填）</label>
           <textarea
             id="buyer-remark"
             v-model="buyerRemark"
@@ -386,28 +388,31 @@ async function checkout() {
             aria-describedby="buyer-remark-count"
             placeholder="如包装或送达方面的说明，商家会随订单看到"
           ></textarea>
-          <p id="buyer-remark-count" class="text-xs text-muted mt-1 text-right tabular-nums">{{ buyerRemark.length }}/200</p>
+          <p id="buyer-remark-count" class="text-xs text-muted mt-1 text-right tabular-nums" aria-live="polite">已输入 {{ buyerRemark.length }}/200 字</p>
         </div>
 
-        <div class="mt-6 space-y-3 text-sm">
+        <dl class="mt-6 space-y-3 text-sm">
           <div class="flex justify-between text-muted">
-            <span>图书数量</span><span class="tabular-nums">{{ cart.cart.totalQuantity }} 本</span>
+            <dt>图书数量</dt><dd class="tabular-nums">{{ cart.cart.totalQuantity }} 本</dd>
           </div>
           <div class="flex justify-between text-muted">
-            <span>运费</span><span>以提交订单时显示为准</span>
+            <dt>运费</dt><dd>以提交订单时显示为准</dd>
           </div>
           <div v-if="couponDiscountAmount > 0" class="flex justify-between text-preview-teal-text">
-            <span>优惠券{{ selectedCoupon ? `「${selectedCoupon.name}」` : '' }}</span>
-            <span class="tabular-nums">-¥{{ formatPrice(couponDiscountAmount) }}</span>
+            <dt>优惠券{{ selectedCoupon ? `「${selectedCoupon.name}」` : '' }}</dt>
+            <dd class="tabular-nums">-¥{{ formatPrice(couponDiscountAmount) }}</dd>
           </div>
           <div class="border-t border-line/60 pt-4 flex justify-between items-baseline">
-            <span class="font-medium">应付合计</span>
-            <span class="font-display text-3xl font-semibold text-ink tabular-nums" aria-live="polite" aria-atomic="true">¥{{ formatPrice(payableTotal) }}</span>
+            <dt class="font-medium">应付合计</dt>
+            <dd class="font-display text-3xl font-semibold text-ink tabular-nums" aria-live="polite" aria-atomic="true">¥{{ formatPrice(payableTotal) }}</dd>
           </div>
-        </div>
-        <button type="button" @click="checkout" :disabled="submitting" :aria-label="`提交订单，应付 ¥${formatPrice(payableTotal)}`" class="btn-primary w-full mt-7 hidden lg:block">
+        </dl>
+        <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary w-full mt-7 hidden lg:block">
           {{ submitting ? '提交中…' : '提交订单' }}
         </button>
+        <p v-if="!auth.isAuthenticated" class="text-xs text-muted mt-4 leading-relaxed">
+          登录后可选择收货地址与优惠券再提交。
+        </p>
         <p class="text-xs text-muted mt-4 leading-relaxed">
           提交后可在「我的订单」查看状态；库存与金额以提交时重算为准。
         </p>
@@ -418,12 +423,14 @@ async function checkout() {
     <div
       v-if="cart.cart?.items.length"
       class="lg:hidden fixed bottom-3 left-3 right-3 z-40 liquid-glass rounded-2xl px-4 py-3 flex items-center gap-3"
+      role="region"
+      aria-label="结算操作"
     >
       <div class="min-w-0">
         <p class="text-xs text-muted leading-none">应付合计 · <span class="tabular-nums">{{ cart.cart.totalQuantity }} 本</span></p>
-        <p class="font-display text-xl font-semibold text-ink tabular-nums leading-tight">¥{{ formatPrice(payableTotal) }}</p>
+        <p class="font-display text-xl font-semibold text-ink tabular-nums leading-tight" aria-live="polite" aria-atomic="true">¥{{ formatPrice(payableTotal) }}</p>
       </div>
-      <button type="button" @click="checkout" :disabled="submitting" :aria-label="`提交订单，应付 ¥${formatPrice(payableTotal)}`" class="btn-primary flex-1 !py-3">
+      <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary flex-1 !py-3">
         {{ submitting ? '提交中…' : '提交订单' }}
       </button>
     </div>
