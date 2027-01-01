@@ -218,8 +218,9 @@ async function checkout() {
       <RouterLink v-if="cart.cart?.items.length" to="/" class="text-[13px] text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">继续选书 →</RouterLink>
     </div>
 
-    <div v-if="cart.loading" class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" aria-hidden="true">
-      <div class="lg:col-span-8 card-surface border border-line/60 divide-y divide-line/60 overflow-hidden">
+    <div v-if="cart.loading" class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" aria-busy="true">
+      <p class="sr-only" role="status">加载购物车中…</p>
+      <div class="lg:col-span-8 card-surface border border-line/60 divide-y divide-line/60 overflow-hidden" aria-hidden="true">
         <div v-for="n in 2" :key="n" class="p-4 sm:p-5 flex gap-4 items-center">
           <div class="skeleton w-20 sm:w-24 shrink-0 aspect-[3/4] rounded-md"></div>
           <div class="flex-1 min-w-0 space-y-2.5">
@@ -230,7 +231,7 @@ async function checkout() {
           <div class="hidden sm:block skeleton h-7 w-20 rounded shrink-0"></div>
         </div>
       </div>
-      <div class="lg:col-span-4 card-surface border border-line/60 p-6 space-y-4">
+      <div class="lg:col-span-4 card-surface border border-line/60 p-6 space-y-4" aria-hidden="true">
         <div class="skeleton h-6 w-24 rounded"></div>
         <div class="skeleton h-11 w-full rounded-lg"></div>
         <div class="skeleton h-11 w-full rounded-lg"></div>
@@ -248,6 +249,7 @@ async function checkout() {
         <div
           v-if="cart.cart.warnings?.length"
           class="bg-accent-muted/10 px-5 py-3.5 text-[13px] leading-relaxed text-ink space-y-1"
+          role="status"
         >
           <p v-for="(w, idx) in cart.cart.warnings" :key="idx">{{ w }}</p>
         </div>
@@ -256,10 +258,10 @@ async function checkout() {
           :key="item.bookId"
           class="p-4 sm:p-5 flex gap-4 items-center"
         >
-          <div class="w-20 sm:w-24 shrink-0 aspect-[3/4] rounded-md overflow-hidden bg-canvas ring-1 ring-line/60">
-            <img v-if="coverUrl(item.image)" :src="coverUrl(item.image)" :alt="item.name" class="w-full h-full object-cover" />
-            <div v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted">书</div>
-          </div>
+          <RouterLink :to="`/books/${item.bookId}`" :aria-label="`查看《${item.name}》详情`" class="block w-20 sm:w-24 shrink-0 aspect-[3/4] rounded-md overflow-hidden bg-canvas ring-1 ring-line/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
+            <img v-if="coverUrl(item.image)" :src="coverUrl(item.image)" alt="" decoding="async" class="w-full h-full object-cover" />
+            <span v-else class="w-full h-full flex items-center justify-center font-display text-accent-muted" aria-hidden="true">书</span>
+          </RouterLink>
           <div class="flex-1 min-w-0">
             <RouterLink :to="`/books/${item.bookId}`" class="font-display font-semibold text-base hover:text-accent-muted transition line-clamp-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">{{ item.name }}</RouterLink>
             <div class="flex flex-wrap items-center gap-2 mt-1">
@@ -267,23 +269,24 @@ async function checkout() {
               <StockBadge :stock="item.stock" />
             </div>
             <div class="flex items-center gap-3 mt-3">
-              <div class="flex items-center rounded-md border border-line/60 bg-canvas/60" role="group" aria-label="数量">
-                <button @click="cart.update(item.bookId, item.quantity - 1)" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少">−</button>
+              <div class="flex items-center rounded-md border border-line/60 bg-canvas/60" role="group" :aria-label="`《${item.name}》数量`" :aria-describedby="item.stock !== null && item.quantity > item.stock ? `cart-stock-${item.bookId}` : undefined">
+                <button type="button" @click="cart.update(item.bookId, item.quantity - 1)" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" :aria-label="item.quantity <= 1 ? `减少《${item.name}》数量，减到 0 将从购物车移除` : `减少《${item.name}》数量`">−</button>
                 <span class="w-8 text-center text-sm tabular-nums" aria-live="polite">{{ item.quantity }}</span>
                 <button
+                  type="button"
                   @click="cart.update(item.bookId, item.quantity + 1)"
                   :disabled="item.stock !== null && item.quantity >= item.stock"
                   class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-r-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed"
-                  aria-label="增加"
+                  :aria-label="`增加《${item.name}》数量`"
                 >+</button>
               </div>
-              <button @click="cart.remove(item.bookId)" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">移除</button>
+              <button type="button" @click="cart.remove(item.bookId)" :aria-label="`从购物车移除《${item.name}》`" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">移除</button>
               <p class="sm:hidden ml-auto text-right shrink-0">
                 <span class="block text-xs text-muted leading-none">小计</span>
                 <span class="font-display text-lg font-semibold text-ink tabular-nums">¥{{ formatPrice(item.subtotal) }}</span>
               </p>
             </div>
-            <p v-if="item.stock !== null && item.quantity > item.stock" class="text-xs text-accent-muted mt-2">
+            <p v-if="item.stock !== null && item.quantity > item.stock" :id="`cart-stock-${item.bookId}`" role="status" class="text-xs text-accent-muted mt-2">
               《{{ item.name }}》当前库存只有 <span class="tabular-nums">{{ item.stock }}</span> 本，请调整数量后再下单。
             </p>
           </div>
@@ -294,9 +297,9 @@ async function checkout() {
         </div>
         </div>
 
-        <section v-if="recommendBooks.length" class="mt-8">
+        <section v-if="recommendBooks.length" class="mt-8" aria-labelledby="cart-recommend-title">
           <div class="flex items-baseline justify-between gap-4">
-            <h2 class="font-display text-lg font-semibold">顺手再看看</h2>
+            <h2 id="cart-recommend-title" class="font-display text-lg font-semibold">顺手再看看</h2>
             <RouterLink to="/" class="text-[13px] text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">全部书目 →</RouterLink>
           </div>
           <div class="mt-4 grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -314,8 +317,8 @@ async function checkout() {
             <p class="text-[13px] font-medium">收货地址</p>
             <RouterLink to="/addresses" class="text-xs text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">管理地址 →</RouterLink>
           </div>
-          <p v-if="addressesLoading" class="text-xs text-muted mt-2">加载地址中…</p>
-          <div v-else-if="addresses.length" class="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1">
+          <p v-if="addressesLoading" class="text-xs text-muted mt-2" aria-live="polite">加载地址中…</p>
+          <div v-else-if="addresses.length" class="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1" role="radiogroup" aria-label="收货地址">
             <label
               v-for="a in addresses"
               :key="a.id"
@@ -344,12 +347,13 @@ async function checkout() {
             <label for="checkout-coupon" class="text-[13px] font-medium">优惠券</label>
             <RouterLink to="/coupons" class="text-xs text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去领券中心 →</RouterLink>
           </div>
-          <p v-if="couponsLoading" class="text-xs text-muted mt-2">加载可用优惠券中…</p>
+          <p v-if="couponsLoading" class="text-xs text-muted mt-2" aria-live="polite">加载可用优惠券中…</p>
           <template v-else-if="usableCoupons.length">
             <select
               id="checkout-coupon"
               v-model="selectedCouponId"
               class="input-field mt-2 !py-2.5 text-sm"
+              :aria-describedby="selectedCoupon && couponDiscountAmount > 0 ? 'checkout-coupon-hint' : undefined"
               @change="onCouponChange"
             >
               <option value="">不使用优惠券</option>
@@ -360,7 +364,7 @@ async function checkout() {
                 :disabled="!couponEligible(c, cartTotal)"
               >{{ couponOptionLabel(c, cartTotal) }}</option>
             </select>
-            <p v-if="selectedCoupon && couponDiscountAmount > 0" class="text-xs text-preview-teal-text mt-2">
+            <p v-if="selectedCoupon && couponDiscountAmount > 0" id="checkout-coupon-hint" class="text-xs text-preview-teal-text mt-2">
               已选「{{ selectedCoupon.name }}」，本单可优惠 <span class="tabular-nums">¥{{ formatPrice(couponDiscountAmount) }}</span>。
             </p>
           </template>
@@ -379,9 +383,10 @@ async function checkout() {
             maxlength="200"
             rows="2"
             class="input-field mt-2 resize-none text-sm"
+            aria-describedby="buyer-remark-count"
             placeholder="如包装或送达方面的说明，商家会随订单看到"
           ></textarea>
-          <p class="text-xs text-muted mt-1 text-right tabular-nums">{{ buyerRemark.length }}/200</p>
+          <p id="buyer-remark-count" class="text-xs text-muted mt-1 text-right tabular-nums">{{ buyerRemark.length }}/200</p>
         </div>
 
         <div class="mt-6 space-y-3 text-sm">
@@ -397,10 +402,10 @@ async function checkout() {
           </div>
           <div class="border-t border-line/60 pt-4 flex justify-between items-baseline">
             <span class="font-medium">应付合计</span>
-            <span class="font-display text-3xl font-semibold text-ink tabular-nums">¥{{ formatPrice(payableTotal) }}</span>
+            <span class="font-display text-3xl font-semibold text-ink tabular-nums" aria-live="polite" aria-atomic="true">¥{{ formatPrice(payableTotal) }}</span>
           </div>
         </div>
-        <button @click="checkout" :disabled="submitting" class="btn-primary w-full mt-7">
+        <button type="button" @click="checkout" :disabled="submitting" :aria-label="`提交订单，应付 ¥${formatPrice(payableTotal)}`" class="btn-primary w-full mt-7 hidden lg:block">
           {{ submitting ? '提交中…' : '提交订单' }}
         </button>
         <p class="text-xs text-muted mt-4 leading-relaxed">
@@ -418,7 +423,7 @@ async function checkout() {
         <p class="text-xs text-muted leading-none">应付合计 · <span class="tabular-nums">{{ cart.cart.totalQuantity }} 本</span></p>
         <p class="font-display text-xl font-semibold text-ink tabular-nums leading-tight">¥{{ formatPrice(payableTotal) }}</p>
       </div>
-      <button @click="checkout" :disabled="submitting" class="btn-primary flex-1 !py-3">
+      <button type="button" @click="checkout" :disabled="submitting" :aria-label="`提交订单，应付 ¥${formatPrice(payableTotal)}`" class="btn-primary flex-1 !py-3">
         {{ submitting ? '提交中…' : '提交订单' }}
       </button>
     </div>
