@@ -30,6 +30,21 @@ function redirectTarget(): string {
   const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
   return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
 }
+const hasRedirect = computed(() => redirectTarget() !== '/')
+/** 带 redirect 进来时明示登录后回哪，不让用户猜刚才的页面还在不在。 */
+const subheading = computed(() =>
+  redirectTarget() === '/cart'
+    ? '登录后将回到购物车继续结算，刚才选的书还在。'
+    : hasRedirect.value
+      ? '登录后将返回刚才的页面。'
+      : '登录后即可提交订单、查看订单明细与到货提醒。',
+)
+/** 去注册时带上 redirect，注册成功同样回原页，不在半路丢掉去向。 */
+const registerTo = computed(() =>
+  hasRedirect.value ? { path: '/register', query: { redirect: redirectTarget() } } : '/register',
+)
+/** 校验失败汇总（sr-only 播报处数，焦点仍落首错字段）。 */
+const errorSummary = ref('')
 
 // 已登录（含 localStorage 有 token、user 恢复中）访问 /login 直接回 redirect 或首页。
 watch(
@@ -57,7 +72,9 @@ async function focusFirstError() {
 async function submit() {
   if (auth.loading) return // 防重复提交；按钮 loading 期间同步禁用且不移位
   serverError.value = ''
+  errorSummary.value = ''
   if (!validate()) {
+    errorSummary.value = `有 ${Object.keys(fieldErrors.value).length} 处需要修正，已定位到第一处`
     await focusFirstError()
     return
   }
@@ -85,13 +102,15 @@ async function fillDemo() {
 </script>
 
 <template>
-  <AuthShell heading="登录纸间" subheading="登录后即可提交订单、查看订单明细与到货提醒。" :variant="1">
-    <form novalidate aria-labelledby="auth-heading" @submit.prevent="submit">
+  <AuthShell heading="登录纸间" :subheading="subheading" :variant="1">
+    <form novalidate aria-labelledby="auth-heading" aria-describedby="auth-subheading" @submit.prevent="submit">
+      <p v-if="errorSummary" class="sr-only" role="status">{{ errorSummary }}</p>
       <div class="space-y-5">
         <div class="auth-field">
           <label for="username">用户名</label>
           <input
             id="username"
+            name="username"
             v-model="username"
             class="auth-input"
             placeholder="请输入用户名"
@@ -119,6 +138,7 @@ async function fillDemo() {
           <div class="relative">
             <input
               id="password"
+              name="password"
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
               class="auth-input pr-12"
@@ -139,6 +159,7 @@ async function fillDemo() {
               class="auth-eye"
               :aria-label="showPassword ? '隐藏密码' : '显示密码'"
               :aria-pressed="showPassword"
+              aria-controls="password"
               @click="showPassword = !showPassword"
             >
               <svg v-if="!showPassword" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -170,7 +191,7 @@ async function fillDemo() {
         <button type="button" class="rounded text-muted underline decoration-line underline-offset-4 outline-none transition hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="fillDemo">
           填入演示账号 demo
         </button>
-        <RouterLink to="/register" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
+        <RouterLink :to="registerTo" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
           还没有账号？注册
         </RouterLink>
       </div>

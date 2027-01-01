@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import AuthShell from '@/components/AuthShell.vue'
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -25,6 +26,26 @@ const form = ref({
 type Field = keyof typeof form.value
 const fieldErrors = ref<Partial<Record<Field, string>>>({})
 const fieldOrder: Field[] = ['username', 'password', 'cellphone', 'email', 'phone', 'address']
+
+/** 仅允许站内相对路径 redirect（防 // 外部跳转），否则回首页；与登录页同口径。 */
+function redirectTarget(): string {
+  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
+}
+const hasRedirect = computed(() => redirectTarget() !== '/')
+const subheading = computed(() =>
+  redirectTarget() === '/cart'
+    ? '注册后将回到购物车继续结算，刚才选的书还在。'
+    : hasRedirect.value
+      ? '注册后将返回刚才的页面。收货地址下单时还会让你确认。'
+      : '填写基本信息，开始你的阅读清单。收货地址下单时还会让你确认。',
+)
+/** 回登录时带上 redirect，不在登录/注册之间来回丢去向。 */
+const loginTo = computed(() =>
+  hasRedirect.value ? { path: '/login', query: { redirect: redirectTarget() } } : '/login',
+)
+/** 校验失败汇总（sr-only 播报处数，焦点仍落首错字段）。 */
+const errorSummary = ref('')
 
 const passwordDescribedBy = computed(() =>
   ['password-hint', fieldErrors.value.password ? 'password-error' : '', capsLock.value ? 'password-caps' : '']
@@ -91,7 +112,9 @@ async function focusFirstError() {
 async function submit() {
   if (auth.loading) return // 防重复提交；按钮 loading 期间同步禁用且不移位
   serverError.value = ''
+  errorSummary.value = ''
   if (!validate()) {
+    errorSummary.value = `有 ${Object.keys(fieldErrors.value).length} 处需要修正，已定位到第一处`
     await focusFirstError()
     return
   }
@@ -105,7 +128,7 @@ async function submit() {
       address: form.value.address.trim(),
     })
     toast.show('注册成功，欢迎来到纸间')
-    router.push('/')
+    router.replace(redirectTarget())
   } catch (e) {
     const message = e instanceof Error ? e.message : '注册失败，请稍后重试'
     // 能归属字段的服务端错误贴回字段（如用户名已被注册），其余贴按钮上方；输入全部保留
@@ -122,12 +145,9 @@ async function submit() {
 </script>
 
 <template>
-  <AuthShell
-    heading="创建账号"
-    subheading="填写基本信息，开始你的阅读清单。收货地址下单时还会让你确认。"
-    :variant="2"
-  >
-    <form novalidate aria-labelledby="auth-heading" @submit.prevent="submit">
+  <AuthShell heading="创建账号" :subheading="subheading" :variant="2">
+    <form novalidate aria-labelledby="auth-heading" aria-describedby="auth-subheading" @submit.prevent="submit">
+      <p v-if="errorSummary" class="sr-only" role="status">{{ errorSummary }}</p>
       <!-- 第一组：账号 -->
       <fieldset>
         <legend class="text-[13px] font-semibold text-ink">账号</legend>
@@ -136,6 +156,7 @@ async function submit() {
             <label for="username">用户名</label>
             <input
               id="username"
+              name="username"
               v-model="form.username"
               class="auth-input"
               placeholder="2-40 个字符"
@@ -159,6 +180,7 @@ async function submit() {
             <div class="relative">
               <input
                 id="password"
+                name="password"
                 v-model="form.password"
                 :type="showPassword ? 'text' : 'password'"
                 class="auth-input pr-12"
@@ -179,6 +201,7 @@ async function submit() {
                 class="auth-eye"
                 :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                 :aria-pressed="showPassword"
+              aria-controls="password"
                 @click="showPassword = !showPassword"
               >
                 <svg v-if="!showPassword" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -202,6 +225,7 @@ async function submit() {
             <label for="cellphone">手机号</label>
             <input
               id="cellphone"
+              name="cellphone"
               v-model="form.cellphone"
               class="auth-input tabular-nums"
               placeholder="11 位手机号"
@@ -209,10 +233,10 @@ async function submit() {
               aria-required="true"
               enterkeyhint="next"
               inputmode="tel"
-              maxlength="11"
+              maxlength="15"
               :aria-invalid="!!fieldErrors.cellphone"
               :aria-describedby="fieldErrors.cellphone ? 'cellphone-error' : undefined"
-              @input="fieldErrors.cellphone = undefined"
+              @input="form.cellphone = form.cellphone.replace(/[\s-]/g, ''); fieldErrors.cellphone = undefined"
               @blur="onBlurField('cellphone')"
             />
             <p v-if="fieldErrors.cellphone" id="cellphone-error" class="auth-error" role="alert">
@@ -223,6 +247,7 @@ async function submit() {
             <label for="email">邮箱</label>
             <input
               id="email"
+              name="email"
               v-model="form.email"
               type="email"
               class="auth-input"
@@ -246,6 +271,7 @@ async function submit() {
             <label for="phone">联系电话</label>
             <input
               id="phone"
+              name="phone"
               v-model="form.phone"
               class="auth-input tabular-nums"
               placeholder="例如 010-00000000"
@@ -267,6 +293,7 @@ async function submit() {
             <label for="address">收货地址</label>
             <input
               id="address"
+              name="address"
               v-model="form.address"
               class="auth-input"
               placeholder="请输入收货地址"
@@ -304,7 +331,7 @@ async function submit() {
 
       <p class="mt-5 text-[13px] text-muted">
         已有账号？
-        <RouterLink to="/login" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
+        <RouterLink :to="loginTo" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
           去登录
         </RouterLink>
       </p>
