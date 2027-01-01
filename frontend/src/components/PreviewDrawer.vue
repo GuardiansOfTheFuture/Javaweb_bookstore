@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
                 type="button"
                 @click="emit('close')"
                 class="w-8 h-8 shrink-0 rounded-lg border border-line/60 flex items-center justify-center text-muted hover:text-ink hover:bg-canvas/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
-                aria-label="关闭试读"
+                :aria-label="book ? `关闭《${book.name}》试读` : '关闭试读'"
               >✕</button>
             </div>
 
@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
 
           <!-- 内容区 -->
           <div class="flex-1 min-h-0 flex flex-col">
-            <div v-if="loading" class="flex-1 flex items-center justify-center text-sm text-muted">
+            <div v-if="loading" class="flex-1 flex items-center justify-center text-sm text-muted" role="status">
               正在加载试读目录与正文…
             </div>
 
@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
 
               <div class="flex-1 min-h-0 flex flex-col md:flex-row">
                 <!-- 目录（桌面左栏 / 移动顶部横向列表） -->
-                <aside class="md:w-52 shrink-0 bg-surface border-b md:border-b-0 md:border-r border-line/60 md:overflow-y-auto max-h-44 md:max-h-none overflow-y-auto">
+                <aside class="md:w-52 shrink-0 bg-surface border-b md:border-b-0 md:border-r border-line/60 md:overflow-y-auto max-h-44 md:max-h-none overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="试读目录" tabindex="0">
                   <div class="px-3 py-2 text-xs font-medium text-muted bg-canvas/70 sticky top-0 tabular-nums">
                     目录（共 {{ preview.totalChapters }} 章）
                   </div>
@@ -195,6 +195,7 @@ onBeforeUnmount(() => {
                     <li v-for="ch in chapters" :key="ch.chapterNo">
                       <button
                         type="button"
+                        :aria-label="`第 ${ch.chapterNo} 章 ${ch.title.replace(/^演示试读 · /, '')}，${ch.readable ? '可试读' : '购买后解锁'}`"
                         :aria-current="ch.chapterNo === activeChapter?.chapterNo ? 'true' : undefined"
                         @click="selectChapter(ch)"
                         class="w-full text-left px-3 py-2.5 text-xs flex items-start justify-between gap-2 border-l-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50"
@@ -213,7 +214,7 @@ onBeforeUnmount(() => {
                 </aside>
 
                 <!-- 正文阅读区 -->
-                <div ref="bodyScroller" class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5">
+                <div ref="bodyScroller" class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" role="region" aria-label="试读正文" tabindex="0">
                   <template v-if="activeChapter">
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line/60">
                       <h3 class="text-base font-bold text-ink leading-snug">{{ activeChapter.title }}</h3>
@@ -252,10 +253,10 @@ onBeforeUnmount(() => {
                           <p class="text-xs text-muted mt-0.5">{{ book ? stockLabel(book.stock) : '' }}<span v-if="isOutOfStock" class="ml-1">（暂时缺货）</span></p>
                         </div>
                         <div class="flex gap-2">
-                          <button type="button" class="btn-preview !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" @click="addToCart(false)">
+                          <button type="button" class="btn-preview !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="book ? `将《${book.name}》加入购物车` : undefined" @click="addToCart(false)">
                             加入购物车
                           </button>
-                          <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" @click="addToCart(true)">
+                          <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="book ? (isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`) : undefined" @click="addToCart(true)">
                             {{ isOutOfStock ? '暂时缺货' : '立即购买' }}
                           </button>
                         </div>
@@ -286,8 +287,8 @@ onBeforeUnmount(() => {
               <StockBadge :stock="book.stock" />
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" class="btn-ghost !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" @click="addToCart(false)">加入购物车</button>
-              <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" @click="addToCart(true)">{{ isOutOfStock ? '暂时缺货' : '立即购买' }}</button>
+              <button type="button" class="btn-ghost !px-3.5 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="`将《${book.name}》加入购物车`" @click="addToCart(false)">加入购物车</button>
+              <button type="button" class="btn-primary !px-4 !py-2 !text-xs" :disabled="isOutOfStock || buying" :aria-label="isOutOfStock ? `《${book.name}》暂时缺货` : `立即购买《${book.name}》`" @click="addToCart(true)">{{ isOutOfStock ? '暂时缺货' : '立即购买' }}</button>
             </div>
           </footer>
         </section>

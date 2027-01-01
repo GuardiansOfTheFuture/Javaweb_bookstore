@@ -195,15 +195,16 @@ function scrollToTab(key: typeof activeTab.value) {
     </nav>
 
     <!-- 加载骨架 -->
-    <div v-if="loading" class="mt-2 grid grid-cols-1 lg:grid-cols-12 gap-7 xl:gap-9 items-start">
-      <div class="lg:col-span-3"><div class="skeleton aspect-[3/4] max-w-[260px] sm:max-w-xs mx-auto lg:max-w-none rounded-md"></div></div>
-      <div class="lg:col-span-6 py-1 sm:py-2 space-y-4">
+    <div v-if="loading" class="mt-2 grid grid-cols-1 lg:grid-cols-12 gap-7 xl:gap-9 items-start" aria-busy="true">
+      <span class="sr-only" role="status">正在加载图书详情…</span>
+      <div class="lg:col-span-3" aria-hidden="true"><div class="skeleton aspect-[3/4] max-w-[260px] sm:max-w-xs mx-auto lg:max-w-none rounded-md"></div></div>
+      <div class="lg:col-span-6 py-1 sm:py-2 space-y-4" aria-hidden="true">
         <div class="skeleton h-8 w-2/3 rounded"></div>
         <div class="skeleton h-16 w-full rounded"></div>
         <div class="skeleton h-24 w-full rounded"></div>
         <div class="skeleton h-12 w-3/4 rounded"></div>
       </div>
-      <div class="hidden lg:block lg:col-span-3 space-y-3">
+      <div class="hidden lg:block lg:col-span-3 space-y-3" aria-hidden="true">
         <div class="skeleton h-5 w-1/3 rounded"></div>
         <div v-for="n in 4" :key="n" class="flex gap-3 py-1"><div class="skeleton w-16 aspect-[3/4] rounded shrink-0"></div><div class="flex-1 space-y-2 py-1"><div class="skeleton h-3.5 w-4/5 rounded"></div><div class="skeleton h-3 w-1/2 rounded"></div></div></div>
       </div>
@@ -310,13 +311,13 @@ function scrollToTab(key: typeof activeTab.value) {
             <!-- 数量与库存 -->
             <div class="mt-5 flex flex-wrap items-center gap-3 text-sm">
               <span class="text-muted w-12 shrink-0">数量</span>
-              <div class="flex items-center rounded-lg border border-line/60 bg-surface overflow-hidden" role="group" aria-label="购买数量">
+              <div class="flex items-center rounded-lg border border-line/60 bg-surface overflow-hidden" role="group" aria-label="购买数量" :aria-describedby="book.stock !== null && book.stock > 0 ? 'quantity-hint' : undefined">
                 <button type="button" @click="quantity = Math.max(1, quantity - 1)" :disabled="outOfStock || quantity <= 1" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="减少数量">−</button>
                 <span class="w-10 text-center text-sm font-medium text-ink tabular-nums" aria-live="polite" :aria-label="`当前数量 ${quantity} 本`">{{ quantity }}</span>
                 <button type="button" @click="quantity = Math.min(maxQuantity, quantity + 1)" :disabled="outOfStock || quantity >= maxQuantity" class="w-9 h-9 text-muted hover:text-ink hover:bg-canvas/60 transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" aria-label="增加数量">+</button>
               </div>
               <!-- 库存状态只在上方 StockBadge 标一处，这里只留可购上限提示 -->
-              <span v-if="book.stock !== null && book.stock > 0" class="text-xs text-muted tabular-nums">
+              <span v-if="book.stock !== null && book.stock > 0" id="quantity-hint" class="text-xs text-muted tabular-nums">
                 <template v-if="quantity >= book.stock">已达当前库存上限 {{ book.stock }} 本</template>
                 <template v-else>最多可购 {{ maxQuantity }} 本</template>
               </span>
@@ -324,7 +325,7 @@ function scrollToTab(key: typeof activeTab.value) {
 
             <!-- 购买按钮行：加购/立即购买墨黑胶囊 / 试读描边 -->
             <div class="mt-6 flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <button type="button" class="btn-preview flex-1 sm:flex-none sm:min-w-[112px]" @click="openPreview()">
+              <button type="button" class="btn-preview flex-1 sm:flex-none sm:min-w-[112px]" :aria-label="`试读《${book.name}》`" @click="openPreview()">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 19h16"/></svg>
                 试读
               </button>
@@ -350,14 +351,15 @@ function scrollToTab(key: typeof activeTab.value) {
         </div>
 
         <!-- 右：同类推荐（复用 related 接口） -->
-        <aside class="lg:col-span-3" aria-label="同类推荐">
+        <aside class="lg:col-span-3" aria-labelledby="same-category-heading">
           <div class="lg:sticky lg:top-20">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-bold text-ink">同类推荐</h2>
-              <button type="button" @click="scrollToTab('related')" class="rounded text-xs text-muted hover:text-brand-text transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">更多 →</button>
+              <h2 id="same-category-heading" class="text-sm font-bold text-ink">同类推荐</h2>
+              <button type="button" @click="scrollToTab('related')" aria-label="查看更多相关推荐" class="rounded text-xs text-muted hover:text-brand-text transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">更多 →</button>
             </div>
 
-            <div v-if="relatedLoading" class="mt-3 space-y-3">
+            <div v-if="relatedLoading" class="mt-3 space-y-3" aria-busy="true">
+              <span class="sr-only" role="status">正在加载同类推荐…</span>
               <div v-for="n in 4" :key="n" class="flex gap-2.5">
                 <div class="skeleton w-16 aspect-[3/4] rounded shrink-0"></div>
                 <div class="flex-1 space-y-2 py-1">
@@ -369,14 +371,14 @@ function scrollToTab(key: typeof activeTab.value) {
 
             <div v-else-if="relatedError" class="mt-3 text-xs text-muted leading-relaxed">
               <p>推荐暂未加载出来</p>
-              <button type="button" class="mt-1.5 rounded text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadRelated">点击重试</button>
+              <button type="button" class="mt-1.5 rounded text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" aria-label="重新加载同类推荐" @click="loadRelated">点击重试</button>
             </div>
 
             <p v-else-if="!related.length" class="mt-4 text-xs text-muted py-4">暂时没有更多同类推荐</p>
 
             <ul v-else class="mt-2 divide-y divide-line/60">
               <li v-for="item in related.slice(0, 4)" :key="item.id">
-                <RouterLink :to="`/books/${item.id}`" class="group py-3 flex items-start gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
+                <RouterLink :to="`/books/${item.id}`" :aria-label="`《${item.name}》，${item.author}，¥${formatPrice(item.price)}`" class="group py-3 flex items-start gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
                   <div class="w-16 shrink-0">
                     <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
                   </div>
@@ -393,7 +395,7 @@ function scrollToTab(key: typeof activeTab.value) {
       </div>
 
       <!-- 吸顶 Tab 栏 -->
-      <div class="sticky top-[64px] z-30 mt-7 flex items-center gap-1 sm:gap-6 overflow-x-auto bg-canvas/95 backdrop-blur border-b border-line/60">
+      <nav class="sticky top-[64px] z-30 mt-7 flex items-center gap-1 sm:gap-6 overflow-x-auto bg-canvas/95 backdrop-blur border-b border-line/60" aria-label="详情页导航">
         <button
           v-for="t in detailTabs"
           :key="t.key"
@@ -407,11 +409,11 @@ function scrollToTab(key: typeof activeTab.value) {
           <span v-if="t.key === 'preview' && preview?.hasPreview" class="ml-1 rounded bg-preview-teal-soft px-1.5 py-0.5 text-xs text-preview-teal-text font-medium">前10%</span>
           <span v-if="t.key === 'reviews' && book.reviewCount > 0" class="ml-1 text-xs text-muted tabular-nums">({{ book.reviewCount }})</span>
         </button>
-      </div>
+      </nav>
 
       <!-- 商品详情 -->
-      <section id="section-detail" class="mt-7 scroll-mt-32">
-        <h2 class="text-base font-bold text-ink">
+      <section id="section-detail" class="mt-7 scroll-mt-32" aria-labelledby="detail-heading">
+        <h2 id="detail-heading" class="text-base font-bold text-ink">
           商品详情
         </h2>
         <div class="mt-4 max-w-3xl text-sm leading-7 text-ink/90 whitespace-pre-wrap">{{ cleanDescription || '暂无内容简介。' }}</div>
@@ -421,25 +423,26 @@ function scrollToTab(key: typeof activeTab.value) {
       </section>
 
       <!-- 入口 3：目录与试读区（每章标「试读/购买后解锁」） -->
-      <section id="section-preview" class="mt-7 scroll-mt-32">
+      <section id="section-preview" class="mt-7 scroll-mt-32" aria-labelledby="preview-heading">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             
-            <h2 class="text-base font-bold text-ink">目录与试读</h2>
+            <h2 id="preview-heading" class="text-base font-bold text-ink">目录与试读</h2>
             <span class="rounded bg-preview-teal-soft px-2 py-0.5 text-xs font-medium text-preview-teal-text">免费试读前10%</span>
           </div>
-          <button v-if="preview?.hasPreview" type="button" class="btn-preview !py-1.5 !px-3.5 !text-xs" @click="openPreview()">
+          <button v-if="preview?.hasPreview" type="button" class="btn-preview !py-1.5 !px-3.5 !text-xs" :aria-label="`打开《${book.name}》试读抽屉`" @click="openPreview()">
             打开试读抽屉
           </button>
         </div>
 
-        <div v-if="previewLoading" class="mt-4 space-y-2">
+        <div v-if="previewLoading" class="mt-4 space-y-2" aria-busy="true">
+          <span class="sr-only" role="status">正在加载试读目录…</span>
           <div v-for="n in 3" :key="n" class="skeleton h-12 w-full rounded-lg"></div>
         </div>
 
         <div v-else-if="previewError" class="mt-4 text-sm text-muted flex flex-wrap items-center justify-between gap-3">
           <span>试读内容加载失败：{{ previewError }}</span>
-          <button type="button" class="btn-ghost !py-1.5 !px-3 !text-xs" @click="loadPreview">重新加载</button>
+          <button type="button" class="btn-ghost !py-1.5 !px-3 !text-xs" aria-label="重新加载试读内容" @click="loadPreview">重新加载</button>
         </div>
 
         <div v-else-if="!preview || !preview.hasPreview" class="mt-4 py-6">
@@ -460,6 +463,7 @@ function scrollToTab(key: typeof activeTab.value) {
             <li v-for="ch in preview.chapters" :key="ch.chapterNo">
               <button
                 type="button"
+                :aria-label="`第 ${ch.chapterNo} 章 ${ch.title}，${ch.readable ? '可试读' : '购买后解锁'}`"
                 @click="openPreview(ch.chapterNo)"
                 class="w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-surface/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50"
               >
@@ -475,8 +479,8 @@ function scrollToTab(key: typeof activeTab.value) {
       </section>
 
       <!-- 规格参数：只用真实字段，无 ISBN 不编造 -->
-      <section id="section-specs" class="mt-7 scroll-mt-32">
-        <h2 class="text-base font-bold text-ink">
+      <section id="section-specs" class="mt-7 scroll-mt-32" aria-labelledby="specs-heading">
+        <h2 id="specs-heading" class="text-base font-bold text-ink">
           规格参数
         </h2>
         <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
@@ -489,33 +493,34 @@ function scrollToTab(key: typeof activeTab.value) {
 
       <!-- 评价 -->
       <div id="section-reviews" class="scroll-mt-24 [&>section]:mt-4">
-        <ReviewSection :key="book.id" :book-id="book.id" />
+        <ReviewSection :key="book.id" :book-id="book.id" :book-name="book.name" />
       </div>
 
       <!-- 相关推荐 -->
-      <section id="section-related" class="mt-4 scroll-mt-24" aria-label="相关推荐">
+      <section id="section-related" class="mt-4 scroll-mt-24" aria-labelledby="related-heading">
         <div class="py-1 sm:py-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-bold text-ink">
+            <h2 id="related-heading" class="text-base font-bold text-ink">
               相关推荐
             </h2>
             <span class="text-xs text-muted">同作者优先 · 同分类相邻 · 按真实读者评分口碑排序</span>
           </div>
 
-          <div v-if="relatedLoading" class="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div v-if="relatedLoading" class="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" aria-busy="true">
+            <span class="sr-only" role="status">正在加载相关推荐…</span>
             <div v-for="n in 6" :key="n" class="skeleton h-56 rounded-xl"></div>
           </div>
 
           <div v-else-if="relatedError" class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
             <span>相关推荐暂时没加载出来（{{ relatedError }}），不影响继续查看本书。</span>
-            <button type="button" class="btn-ghost !py-1.5 !px-3 !text-xs" @click="loadRelated">重新加载推荐</button>
+            <button type="button" class="btn-ghost !py-1.5 !px-3 !text-xs" aria-label="重新加载相关推荐" @click="loadRelated">重新加载推荐</button>
           </div>
 
           <p v-else-if="related.length === 0" class="mt-6 text-sm text-muted py-6">店里目前可推荐的其他书不多，欢迎回首页书目看看。</p>
 
           <div v-else class="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
             <article v-for="item in related" :key="item.id" class="group flex flex-col">
-              <RouterLink :to="`/books/${item.id}`" class="relative block overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
+              <RouterLink :to="`/books/${item.id}`" :aria-label="`查看《${item.name}》详情`" class="relative block overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">
                 <BookCover :image="item.image" :title="item.name" :author="item.author" :seed="item.id" />
               </RouterLink>
               <div class="flex-1 flex flex-col pt-2.5">
@@ -535,7 +540,7 @@ function scrollToTab(key: typeof activeTab.value) {
 
       <!-- 移动端底部液态玻璃购买浮条（与购物车 sticky 条同口径）：试读 | 加入购物车 | 立即购买 -->
       <div class="fixed bottom-3 left-3 right-3 z-40 lg:hidden liquid-glass rounded-2xl px-3 py-2.5 flex items-center gap-2">
-        <button type="button" class="btn-preview flex-1 !py-2.5 !px-2" @click="openPreview()">试读</button>
+        <button type="button" class="btn-preview flex-1 !py-2.5 !px-2" :aria-label="`试读《${book.name}》`" @click="openPreview()">试读</button>
         <button type="button" class="btn-primary flex-1 !py-2.5 !px-2" :disabled="outOfStock" :aria-label="outOfStock ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`" @click="addToCart(false)">
           {{ outOfStock ? '暂时缺货' : '加入购物车' }}
         </button>
