@@ -243,6 +243,7 @@ onBeforeUnmount(() => {
                 v-if="hasBackground(slide)"
                 :src="backgroundUrl(slide)"
                 alt=""
+                decoding="async"
                 class="hero-bg-img"
                 :class="{ 'is-active': index === activeIndex }"
                 @error="onBackgroundError(slide)"
@@ -598,7 +599,7 @@ onBeforeUnmount(() => {
 }
 .hero-rating-row > span {
   color: #E2E8F0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
 }
 .hero-review-count {

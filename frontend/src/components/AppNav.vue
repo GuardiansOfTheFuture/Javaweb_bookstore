@@ -159,6 +159,9 @@ async function handleLogout() {
               v-model="search"
               type="search"
               placeholder="搜索书名、作者或主题，如「算法」「三体」…"
+              maxlength="100"
+              enterkeyhint="search"
+              aria-label="搜索书名、作者或主题"
               autocomplete="off"
               role="combobox"
               aria-autocomplete="list"
@@ -192,7 +195,7 @@ async function handleLogout() {
                   @click="selectSuggestion(item)"
                 >
                   <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-canvas text-accent-muted flex items-center justify-center text-xs">
-                    <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" class="w-full h-full object-cover" />
+                    <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" decoding="async" class="w-full h-full object-cover" />
                     <span v-else>书</span>
                   </span>
                   <span class="min-w-0 flex-1">
@@ -251,7 +254,7 @@ async function handleLogout() {
                 aria-haspopup="menu"
                 :aria-expanded="userMenuOpen"
               >
-                <span class="nav-ico nav-ico--user w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-semibold">{{ (auth.user?.username || '我').slice(0, 1).toUpperCase() }}</span>
+                <span class="nav-ico nav-ico--user w-8 h-8 rounded-full bg-brand text-on-brand flex items-center justify-center text-xs font-semibold">{{ (auth.user?.username || '我').slice(0, 1).toUpperCase() }}</span>
                 <span class="max-w-[80px] truncate">{{ auth.user?.username || '我的账号' }}</span>
                 <svg class="nav-ico nav-ico--chevron w-3 h-3 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
               </button>
@@ -272,19 +275,22 @@ async function handleLogout() {
           </template>
           <RouterLink v-else to="/login" class="btn-primary !px-3.5 !py-2 !text-xs">登录</RouterLink>
 
-          <button @click="mobileOpen = !mobileOpen" class="nav-motion nav-motion--icon lg:hidden w-9 h-9 rounded-full border border-line/60 flex items-center justify-center text-muted" aria-label="菜单" data-tip="菜单">
+          <button @click="mobileOpen = !mobileOpen" class="nav-motion nav-motion--icon lg:hidden w-9 h-9 rounded-full border border-line/60 flex items-center justify-center text-muted" aria-label="菜单" aria-controls="mobile-menu" :aria-expanded="mobileOpen" data-tip="菜单">
             <svg class="nav-ico nav-ico--menu w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
         </div>
       </div>
 
-      <div v-if="mobileOpen" class="lg:hidden pb-3 pt-1 border-t border-line/60 space-y-3 animate-in">
+      <div v-if="mobileOpen" id="mobile-menu" class="lg:hidden pb-3 pt-1 border-t border-line/60 space-y-3 animate-in">
         <form ref="mobileSearchForm" class="relative" @submit.prevent="submitSearch">
           <div class="liquid-capsule flex items-stretch overflow-hidden">
             <input
               v-model="search"
               type="search"
               placeholder="搜索书名、作者或主题…"
+              maxlength="100"
+              enterkeyhint="search"
+              aria-label="搜索书名、作者或主题"
               autocomplete="off"
               role="combobox"
               aria-autocomplete="list"
@@ -315,7 +321,7 @@ async function handleLogout() {
                   @click="selectSuggestion(item)"
                 >
                   <span class="w-9 h-12 shrink-0 rounded-md overflow-hidden bg-canvas text-accent-muted flex items-center justify-center text-xs">
-                    <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" class="w-full h-full object-cover" />
+                    <img v-if="item.imageUrl" :src="coverUrl(item.imageUrl)" :alt="item.name + ' 封面'" decoding="async" class="w-full h-full object-cover" />
                     <span v-else>书</span>
                   </span>
                   <span class="min-w-0 flex-1">

@@ -298,7 +298,7 @@ function clearFilters() {
 function changePage(p: number) {
   page.value = p
   load()
-  window.scrollTo({ top: 320, behavior: 'smooth' })
+  document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 </script>
 
@@ -326,7 +326,7 @@ function changePage(p: number) {
                 搜索书名、作者快速找书，支持试读的图书可先读再决定。右下角 AI 助手只按店内真实书目、FAQ 与公开试读作答。
               </p>
               <form class="mt-6 flex flex-col sm:flex-row gap-2.5 max-w-lg" @submit.prevent="submitSearch">
-                <input v-model="query" type="search" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field flex-1 min-w-0" />
+                <input v-model="query" type="search" maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="搜索书名、作者或关键词" placeholder="搜索书名、作者，如「算法」「三体」…" class="input-field flex-1 min-w-0" />
                 <button type="submit" class="btn-primary !px-6 shrink-0">搜索</button>
               </form>
               <HotSearchKeywords />
@@ -345,18 +345,18 @@ function changePage(p: number) {
       </div>
       <form class="flex flex-col sm:flex-row gap-2.5" @submit.prevent="submitSearch">
         <label for="filter-search-input" class="sr-only">搜索书名、作者或关键词</label>
-        <input id="filter-search-input" v-model="query" type="search" placeholder="搜索书名、作者或关键词…" class="input-field flex-1 min-w-0" />
+        <input id="filter-search-input" v-model="query" type="search" maxlength="100" autocomplete="off" enterkeyhint="search" placeholder="搜索书名、作者或关键词…" class="input-field flex-1 min-w-0" />
         <button type="submit" class="btn-primary shrink-0">搜索</button>
       </form>
       <HotSearchKeywords />
     </section>
 
     <!-- 核心商品流：桌面 5~6 列白卡，移动双列，紧跟轮播/搜索区 -->
-    <section id="catalog" class="mt-5 scroll-mt-20">
+    <section id="catalog" class="mt-5 scroll-mt-20" :aria-busy="loading">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4">
         <div class="flex items-center gap-2.5">
           <h2 class="text-lg sm:text-xl font-bold text-ink">{{ activeCategory ? categories.find(c => c.id === activeCategory)?.name || '分类书目' : (isFiltering ? '搜索结果' : '精选商品') }}</h2>
-          <span v-if="result" class="text-xs text-muted tabular-nums">共 {{ result.totalElements }} 件商品</span>
+          <span v-if="result" class="text-xs text-muted tabular-nums" aria-live="polite">共 {{ result.totalElements }} 件商品</span>
         </div>
         <button
           v-if="!isFiltering"

@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useToastStore } from '@/stores/toast'
 
-const props = withDefaults(defineProps<{ bookId: string; variant?: 'icon' | 'label' }>(), {
+const props = withDefaults(defineProps<{ bookId: string; bookName?: string; variant?: 'icon' | 'label' }>(), {
   variant: 'icon',
 })
 
@@ -50,8 +50,8 @@ async function onClick() {
     type="button"
     :class="rootClass"
     :aria-pressed="active"
-    :aria-label="active ? '取消收藏' : '加入收藏'"
-    :title="active ? '取消收藏' : '加入收藏'"
+:aria-label="bookName ? (active ? `取消收藏《${bookName}》` : `收藏《${bookName}》`) : (active ? '取消收藏' : '加入收藏')"
+    :title="bookName ? (active ? `取消收藏《${bookName}》` : `收藏《${bookName}》`) : (active ? '取消收藏' : '加入收藏')"
     @click="onClick"
   >
     <svg

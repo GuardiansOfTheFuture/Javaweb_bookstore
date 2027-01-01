@@ -26,7 +26,7 @@ const hasRating = computed(() =>
       <RouterLink :to="`/books/${book.id}`" class="block relative overflow-hidden rounded bg-canvas shadow-[0_6px_18px_rgba(15,23,42,0.14)] focus-visible:ring-2 ring-accent-muted/50 outline-none">
         <BookCover :image="book.image" :title="book.name" :author="book.author" :seed="book.id" />
       </RouterLink>
-      <FavoriteButton :book-id="book.id" class="absolute top-2 right-2" />
+      <FavoriteButton :book-id="book.id" :book-name="book.name" class="absolute top-2 right-2" />
     </div>
 
     <div class="flex-1 flex flex-col pt-3">
@@ -63,6 +63,7 @@ const hasRating = computed(() =>
           type="button"
           @click="cart.add(book.id)"
           :disabled="book.stock === 0"
+          :aria-label="book.stock === 0 ? `《${book.name}》暂时缺货` : `将《${book.name}》加入购物车`"
           class="btn-primary w-full !px-2 !py-2 !text-[13px] !rounded-md"
         >
           {{ book.stock === 0 ? '暂时缺货' : '加入购物车' }}

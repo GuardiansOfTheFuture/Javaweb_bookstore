@@ -56,6 +56,7 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
     <!-- 排序胶囊 + 仅看有货开关：与分类胶囊同一套 pill 风格，移动端横向滚动不溢出 -->
     <div class="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
       <button
+        type="button"
         v-for="o in SORT_OPTIONS"
         :key="o.value"
         class="pill shrink-0 text-xs !px-3.5 !py-1.5"
@@ -65,6 +66,7 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
       >{{ o.label }}</button>
       <span class="shrink-0 w-px bg-line/60 mx-1" aria-hidden="true"></span>
       <button
+        type="button"
         class="pill shrink-0 text-xs !px-3.5 !py-1.5"
         :class="filters.inStockOnly ? 'pill-active' : ''"
         :aria-pressed="filters.inStockOnly"
@@ -76,12 +78,12 @@ const hasPrice = () => props.filters.minPrice !== undefined || props.filters.max
     <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
       <span class="mr-1 shrink-0">价格区间</span>
       <input v-model="minDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最低价"
-        aria-label="最低价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
+        aria-label="最低价" enterkeyhint="done" @keydown.enter="applyPrice" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
       <span aria-hidden="true">—</span>
       <input v-model="maxDraft" type="number" min="0" step="0.01" inputmode="decimal" placeholder="最高价"
-        aria-label="最高价" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
-      <button class="btn-ghost !px-3 !py-1.5 text-xs" @click="applyPrice">应用</button>
-      <button v-if="hasPrice()" class="pill text-xs !px-3 !py-1.5" @click="clearPrice">清除</button>
+        aria-label="最高价" enterkeyhint="done" @keydown.enter="applyPrice" class="input-field !w-24 !rounded-lg !px-3 !py-1.5 text-xs tabular-nums" />
+      <button type="button" class="btn-ghost !px-3 !py-1.5 text-xs" @click="applyPrice">应用</button>
+      <button v-if="hasPrice()" type="button" class="pill text-xs !px-3 !py-1.5" @click="clearPrice">清除</button>
       <span v-if="filters.minPrice !== undefined || filters.maxPrice !== undefined" class="text-xs tabular-nums">
         已筛选 ¥{{ filters.minPrice ?? 0 }} — {{ filters.maxPrice === undefined ? '不限' : '¥' + filters.maxPrice }}
       </span>
