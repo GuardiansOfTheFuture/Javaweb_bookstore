@@ -218,8 +218,11 @@ onMounted(() => {
           @click="switchFilter(true)"
         >未读{{ unreadStore.unreadCount > 0 ? `（${unreadStore.badgeText}）` : '' }}</button>
       </div>
-      <form class="flex gap-2 flex-wrap" @submit.prevent="submitSearch">
+      <form class="flex gap-2 flex-wrap" role="search" aria-label="搜索通知" @submit.prevent="submitSearch">
+        <label for="notification-search-input" class="sr-only">搜索通知</label>
         <input
+          id="notification-search-input"
+          name="q"
           v-model="keywordInput"
           type="search"
           maxlength="100"

@@ -409,33 +409,33 @@ watch(
 
         <div>
           <label class="label-text" for="account-username">用户名（不可修改）</label>
-          <input id="account-username" :value="username" disabled class="input-field opacity-60 cursor-not-allowed" />
-          <p class="text-xs text-muted mt-1.5">用户名会写入订单与登录会话，修改会影响订单归属和会话记录，因此保持不变。</p>
+          <input id="account-username" name="username" :value="username" disabled autocomplete="username" aria-describedby="account-username-hint" class="input-field opacity-60 cursor-not-allowed" />
+          <p id="account-username-hint" class="text-xs text-muted mt-1.5">用户名会写入订单与登录会话，修改会影响订单归属和会话记录，因此保持不变。</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label class="label-text" for="account-phone">联系电话 *</label>
-            <input id="account-phone" v-model="profile.phone" type="tel" inputmode="tel" autocomplete="tel" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field tabular-nums" placeholder="例如 010-00000000" />
+            <input id="account-phone" name="phone" v-model="profile.phone" type="tel" inputmode="tel" autocomplete="tel" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field tabular-nums" placeholder="例如 010-00000000" />
           </div>
           <div>
             <label class="label-text" for="account-cellphone">手机号 *</label>
-            <input id="account-cellphone" v-model="profile.cellphone" type="tel" inputmode="tel" autocomplete="tel" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field tabular-nums" placeholder="请输入手机号" />
+            <input id="account-cellphone" name="cellphone" v-model="profile.cellphone" type="tel" inputmode="tel" autocomplete="tel" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field tabular-nums" placeholder="请输入手机号" />
           </div>
           <div class="sm:col-span-2">
             <label class="label-text" for="account-email">邮箱 *</label>
-            <input id="account-email" v-model="profile.email" type="email" inputmode="email" autocomplete="email" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field" placeholder="name@example.com" />
+            <input id="account-email" name="email" v-model="profile.email" type="email" inputmode="email" autocomplete="email" required aria-required="true" maxlength="40" enterkeyhint="next" class="input-field" placeholder="name@example.com" />
           </div>
           <div class="sm:col-span-2">
-            <label class="label-text" for="account-address">收货地址 *</label>
-            <input id="account-address" v-model="profile.address" autocomplete="street-address" required aria-required="true" maxlength="255" enterkeyhint="done" class="input-field" placeholder="请输入收货地址" />
+            <label class="label-text" for="account-address">收货地址 *（{{ profile.address.length }}/255）</label>
+            <input id="account-address" name="address" v-model="profile.address" autocomplete="street-address" required aria-required="true" maxlength="255" enterkeyhint="done" class="input-field" placeholder="请输入收货地址" />
           </div>
         </div>
 
-        <p v-if="profileSuccess" role="status" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileSuccess }}</p>
-        <p v-if="profileError" role="alert" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileError }}</p>
+        <p v-if="profileSuccess" id="account-profile-success" role="status" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileSuccess }}</p>
+        <p v-if="profileError" id="account-profile-error" role="alert" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ profileError }}</p>
 
-        <button type="submit" :disabled="savingProfile" class="btn-primary w-full !py-3">
+        <button type="submit" :disabled="savingProfile" :aria-busy="savingProfile" :aria-describedby="profileError ? 'account-profile-error' : profileSuccess ? 'account-profile-success' : undefined" class="btn-primary w-full !py-3">
           {{ savingProfile ? '保存中…' : '保存资料' }}
         </button>
       </form>
@@ -449,21 +449,22 @@ watch(
 
         <div>
           <label class="label-text" for="current-password">当前密码 *</label>
-          <input id="current-password" v-model="passwordForm.currentPassword" type="password" required aria-required="true" maxlength="100" enterkeyhint="next" class="input-field" placeholder="请输入当前密码" autocomplete="current-password" />
+          <input id="current-password" name="currentPassword" v-model="passwordForm.currentPassword" type="password" required aria-required="true" maxlength="100" enterkeyhint="next" class="input-field" placeholder="请输入当前密码" autocomplete="current-password" />
         </div>
         <div>
           <label class="label-text" for="new-password">新密码 *</label>
-          <input id="new-password" v-model="passwordForm.newPassword" type="password" required aria-required="true" minlength="6" maxlength="100" enterkeyhint="next" class="input-field" placeholder="6-100 个字符" autocomplete="new-password" />
+          <input id="new-password" name="newPassword" v-model="passwordForm.newPassword" type="password" required aria-required="true" minlength="6" maxlength="100" enterkeyhint="next" aria-describedby="new-password-hint" class="input-field" placeholder="6-100 个字符" autocomplete="new-password" />
+          <p id="new-password-hint" class="text-xs text-muted mt-1.5">新密码至少 6 个字符，最多 100 个。</p>
         </div>
         <div>
           <label class="label-text" for="confirm-password">确认新密码 *</label>
-          <input id="confirm-password" v-model="passwordForm.confirmPassword" type="password" required aria-required="true" minlength="6" maxlength="100" enterkeyhint="done" class="input-field" placeholder="再输入一次新密码" autocomplete="new-password" />
+          <input id="confirm-password" name="confirmPassword" v-model="passwordForm.confirmPassword" type="password" required aria-required="true" minlength="6" maxlength="100" enterkeyhint="done" class="input-field" placeholder="再输入一次新密码" autocomplete="new-password" />
         </div>
 
-        <p v-if="passwordSuccess" role="status" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordSuccess }}</p>
-        <p v-if="passwordError" role="alert" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordError }}</p>
+        <p v-if="passwordSuccess" id="account-password-success" role="status" class="rounded-md bg-accent-soft text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordSuccess }}</p>
+        <p v-if="passwordError" id="account-password-error" role="alert" class="rounded-md bg-accent-muted/10 text-accent-muted px-4 py-2.5 text-xs leading-relaxed break-words">{{ passwordError }}</p>
 
-        <button type="submit" :disabled="changingPassword" class="btn-primary w-full !py-3">
+        <button type="submit" :disabled="changingPassword" :aria-busy="changingPassword" :aria-describedby="passwordError ? 'account-password-error' : passwordSuccess ? 'account-password-success' : undefined" class="btn-primary w-full !py-3">
           {{ changingPassword ? '修改中…' : '修改密码' }}
         </button>
 
@@ -485,10 +486,11 @@ watch(
       </div>
 
       <!-- 关键词搜索：书名/作者，搜索回第 1 页，状态同步 URL query（alertQ/alertPage） -->
-      <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-5" @submit.prevent="submitAlertsSearch">
+      <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-5" role="search" aria-label="搜索到货提醒" @submit.prevent="submitAlertsSearch">
         <label for="stock-alert-search-input" class="sr-only">搜索到货提醒的书名或作者</label>
         <input
           id="stock-alert-search-input"
+          name="q"
           v-model="alertsKeywordInput"
           type="search"
           maxlength="100"
@@ -586,10 +588,11 @@ watch(
       </div>
 
       <!-- 关键词搜索：书名/作者/评价内容，搜索回第 1 页，状态同步 URL query（reviewQ/reviewPage） -->
-      <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-5" @submit.prevent="submitReviewsSearch">
+      <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-5" role="search" aria-label="搜索我的评价" @submit.prevent="submitReviewsSearch">
         <label for="my-review-search-input" class="sr-only">搜索我的评价的书名、作者或评价内容</label>
         <input
           id="my-review-search-input"
+          name="q"
           v-model="reviewsKeywordInput"
           type="search"
           maxlength="100"

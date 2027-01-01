@@ -269,40 +269,40 @@ watch(() => auth.token, (token) => {
     </p>
 
     <!-- 新增 / 编辑表单 -->
-    <form v-if="showForm" class="card-surface p-6 sm:p-8 mb-8 space-y-5" @submit.prevent="save">
+    <form v-if="showForm" class="card-surface p-6 sm:p-8 mb-8 space-y-5" aria-labelledby="address-form-heading" @submit.prevent="save">
       <div>
-        <h2 class="font-display text-xl font-semibold">{{ editingId ? '编辑收货地址' : '新增收货地址' }}</h2>
+        <h2 id="address-form-heading" class="font-display text-xl font-semibold">{{ editingId ? '编辑收货地址' : '新增收货地址' }}</h2>
         <p class="text-xs text-muted mt-1">只修改本人地址，服务端以登录会话为准；带 * 为必填。</p>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
           <label class="label-text" for="addr-receiver">收货人 *</label>
-          <input id="addr-receiver" v-model="form.receiver" maxlength="50" autocomplete="name" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 张三" />
+          <input id="addr-receiver" name="receiver" v-model="form.receiver" maxlength="50" autocomplete="name" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 张三" />
         </div>
         <div>
           <label class="label-text" for="addr-phone">联系电话 *</label>
-          <input id="addr-phone" v-model="form.phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" aria-required="true" enterkeyhint="next" class="input-field tabular-nums" placeholder="数字、+、- 或空格，5-20 位" />
+          <input id="addr-phone" name="phone" v-model="form.phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" aria-required="true" enterkeyhint="next" class="input-field tabular-nums" placeholder="数字、+、- 或空格，5-20 位" />
         </div>
         <div>
           <label class="label-text" for="addr-province">省份 *</label>
-          <input id="addr-province" v-model="form.province" maxlength="50" autocomplete="address-level1" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 北京市" />
+          <input id="addr-province" name="province" v-model="form.province" maxlength="50" autocomplete="address-level1" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 北京市" />
         </div>
         <div>
           <label class="label-text" for="addr-city">城市 *</label>
-          <input id="addr-city" v-model="form.city" maxlength="50" autocomplete="address-level2" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 北京市" />
+          <input id="addr-city" name="city" v-model="form.city" maxlength="50" autocomplete="address-level2" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 北京市" />
         </div>
         <div>
           <label class="label-text" for="addr-district">区/县 *</label>
-          <input id="addr-district" v-model="form.district" maxlength="50" autocomplete="address-level3" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 海淀区" />
+          <input id="addr-district" name="district" v-model="form.district" maxlength="50" autocomplete="address-level3" aria-required="true" enterkeyhint="next" class="input-field" placeholder="例如 海淀区" />
         </div>
         <div>
-          <label class="label-text" for="addr-label">标签（可空）</label>
-          <input id="addr-label" v-model="form.label" maxlength="20" autocomplete="off" enterkeyhint="next" class="input-field" placeholder="例如 家 / 学校" />
+          <label class="label-text" for="addr-label">标签（可空，{{ form.label.length }}/20）</label>
+          <input id="addr-label" name="label" v-model="form.label" maxlength="20" autocomplete="off" enterkeyhint="next" class="input-field" placeholder="例如 家 / 学校" />
         </div>
         <div class="sm:col-span-2">
-          <label class="label-text" for="addr-detail">详细地址 *</label>
-          <input id="addr-detail" v-model="form.detail" maxlength="200" autocomplete="street-address" aria-required="true" enterkeyhint="done" class="input-field" placeholder="街道、门牌号、楼栋等" />
+          <label class="label-text" for="addr-detail">详细地址 *（{{ form.detail.length }}/200）</label>
+          <input id="addr-detail" name="detail" v-model="form.detail" maxlength="200" autocomplete="street-address" aria-required="true" enterkeyhint="done" class="input-field" placeholder="街道、门牌号、楼栋等" />
         </div>
       </div>
 
@@ -313,23 +313,26 @@ watch(() => auth.token, (token) => {
           :class="form.isDefault ? 'bg-brand' : 'bg-mist'"
           class="relative w-11 h-6 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
           role="switch" :aria-checked="form.isDefault"
-          aria-label="设为默认地址"
+          aria-label="设为默认地址" aria-describedby="addr-default-hint"
         >
           <span :class="[form.isDefault ? 'translate-x-5 bg-on-brand' : 'translate-x-0 bg-accent-muted']" class="absolute left-1 top-1 w-4 h-4 rounded-full transition-transform"></span>
         </button>
-        <span class="text-xs text-muted">设为默认地址（同账号至多一个默认；第一个地址自动默认）</span>
+        <span id="addr-default-hint" class="text-xs text-muted">设为默认地址（同账号至多一个默认；第一个地址自动默认）</span>
       </div>
 
-      <p v-if="formError" role="alert" class="w-fit max-w-full rounded-full bg-accent-muted/10 px-4 py-2 text-xs leading-relaxed break-words text-accent-muted">{{ formError }}</p>
+      <p v-if="formError" id="address-form-error" role="alert" class="w-fit max-w-full rounded-full bg-accent-muted/10 px-4 py-2 text-xs leading-relaxed break-words text-accent-muted">{{ formError }}</p>
 
       <div class="flex flex-wrap gap-3">
-        <button type="submit" :disabled="saving" class="btn-primary">{{ saving ? '保存中…' : '保存地址' }}</button>
+        <button type="submit" :disabled="saving" :aria-busy="saving" :aria-describedby="formError ? 'address-form-error' : undefined" class="btn-primary">{{ saving ? '保存中…' : '保存地址' }}</button>
         <button type="button" @click="closeForm" class="btn-ghost">取消</button>
       </div>
     </form>
 
-    <form class="flex gap-2 flex-wrap mb-6" @submit.prevent="submitSearch">
+    <form class="flex gap-2 flex-wrap mb-6" role="search" aria-label="搜索收货地址" @submit.prevent="submitSearch">
+      <label for="address-search-input" class="sr-only">搜索收货地址</label>
       <input
+        id="address-search-input"
+        name="q"
         v-model="keywordInput"
         type="search"
         maxlength="100"

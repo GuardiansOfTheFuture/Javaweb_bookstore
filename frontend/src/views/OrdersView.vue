@@ -260,10 +260,11 @@ watch(
             @click="exportOrders"
           >{{ exporting ? '导出中…' : '导出 CSV' }}</button>
         </div>
-        <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg" @submit.prevent="submitSearch">
+        <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg" role="search" aria-label="搜索我的订单" @submit.prevent="submitSearch">
           <label for="order-search-input" class="sr-only">搜索订单号或书名</label>
           <input
             id="order-search-input"
+            name="q"
             v-model="keywordInput"
             type="search"
             maxlength="100"

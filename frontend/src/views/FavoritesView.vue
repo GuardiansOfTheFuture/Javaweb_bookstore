@@ -164,10 +164,11 @@ watch(
     </p>
 
     <!-- 关键词搜索：书名/作者，搜索回第 1 页，状态同步 URL query -->
-    <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-6" @submit.prevent="submitSearch">
+    <form class="flex flex-col sm:flex-row gap-2.5 max-w-lg mt-6" role="search" aria-label="搜索我的收藏" @submit.prevent="submitSearch">
       <label for="favorite-search-input" class="sr-only">搜索收藏的书名或作者</label>
       <input
         id="favorite-search-input"
+        name="q"
         v-model="keywordInput"
         type="search"
         maxlength="100"
