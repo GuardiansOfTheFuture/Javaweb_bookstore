@@ -15,6 +15,30 @@ const cart = useCartStore()
 const auth = useAuthStore()
 const toast = useToastStore()
 const submitting = ref(false)
+/** 提交失败的页面内错误（toast 之外常驻摘要区，读屏 role=alert 播报；重试开始即清除）。 */
+const checkoutError = ref('')
+/** 正在改数量/移除的图书 id：store 无 pending 守卫，连点 + 会并发以同一 quantity 计算丢一次增量，处理中禁用该条步进与移除。 */
+const pendingBookId = ref<string | null>(null)
+
+async function updateQuantity(bookId: string, quantity: number) {
+  if (pendingBookId.value) return
+  pendingBookId.value = bookId
+  try {
+    await cart.update(bookId, quantity)
+  } finally {
+    pendingBookId.value = null
+  }
+}
+
+async function removeItem(bookId: string) {
+  if (pendingBookId.value) return
+  pendingBookId.value = bookId
+  try {
+    await cart.remove(bookId)
+  } finally {
+    pendingBookId.value = null
+  }
+}
 /** 左栏下方「顺手再看看」：真实高分书填充桌面 void，过滤已在购物车的；加载失败整区隐藏。 */
 const recommendPool = ref<Book[]>([])
 const recommendBooks = computed(() => {
@@ -187,6 +211,7 @@ async function checkout() {
     return
   }
   submitting.value = true
+  checkoutError.value = ''
   try {
     const order = await api.createOrder(
       cart.cart?.cartToken,
@@ -204,7 +229,8 @@ async function checkout() {
     router.push(`/orders/${order.id}`)
   } catch (e) {
     // 失败保留同键：库存不足/网络超时后重试不会重复建单（服务端失败不占键，若首单其实已成功则返回首单）
-    toast.show(e instanceof Error ? e.message : '下单失败', 'error')
+    checkoutError.value = e instanceof Error ? e.message : '下单失败'
+    toast.show(checkoutError.value, 'error')
   } finally {
     submitting.value = false
   }
@@ -271,17 +297,21 @@ async function checkout() {
             </div>
             <div class="flex items-center gap-3 mt-3">
               <div class="flex items-center rounded-md border border-line/60 bg-canvas/60" role="group" :aria-label="`《${item.name}》数量`" :aria-describedby="item.stock !== null && item.quantity > item.stock ? `cart-stock-${item.bookId}` : undefined">
-                <button type="button" @click="cart.update(item.bookId, item.quantity - 1)" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50" :aria-label="item.quantity <= 1 ? `减少《${item.name}》数量，减到 0 将从购物车移除` : `减少《${item.name}》数量`">−</button>
-                <span class="w-8 text-center text-sm tabular-nums" aria-live="polite">{{ item.quantity }}</span>
+                <button type="button" @click="updateQuantity(item.bookId, item.quantity - 1)" :disabled="pendingBookId === item.bookId" :aria-busy="pendingBookId === item.bookId" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed" :aria-label="item.quantity <= 1 ? `减少《${item.name}》数量，减到 0 将从购物车移除` : `减少《${item.name}》数量`">−</button>
+                <span class="w-8 text-center text-sm tabular-nums">
+                  <span class="sr-only" aria-live="polite">《{{ item.name }}》当前数量 {{ item.quantity }} 本</span>
+                  <span aria-hidden="true">{{ item.quantity }}</span>
+                </span>
                 <button
                   type="button"
-                  @click="cart.update(item.bookId, item.quantity + 1)"
-                  :disabled="item.stock !== null && item.quantity >= item.stock"
+                  @click="updateQuantity(item.bookId, item.quantity + 1)"
+                  :disabled="pendingBookId === item.bookId || (item.stock !== null && item.quantity >= item.stock)"
+                  :aria-busy="pendingBookId === item.bookId"
                   class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-r-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed"
-                  :aria-label="`增加《${item.name}》数量`"
+                  :aria-label="item.stock !== null && item.quantity >= item.stock ? `增加《${item.name}》数量，已达库存上限 ${item.stock} 本` : `增加《${item.name}》数量`"
                 >+</button>
               </div>
-              <button type="button" @click="cart.remove(item.bookId)" :aria-label="`从购物车移除《${item.name}》`" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">移除</button>
+              <button type="button" @click="removeItem(item.bookId)" :disabled="pendingBookId === item.bookId" :aria-busy="pendingBookId === item.bookId" :aria-label="`从购物车移除《${item.name}》`" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed">移除</button>
               <p class="sm:hidden ml-auto text-right shrink-0">
                 <span class="block text-xs text-muted leading-none">小计</span>
                 <span class="font-display text-lg font-semibold text-ink tabular-nums">¥{{ formatPrice(item.subtotal) }}</span>
@@ -353,6 +383,7 @@ async function checkout() {
           <template v-else-if="usableCoupons.length">
             <select
               id="checkout-coupon"
+              name="couponId"
               v-model="selectedCouponId"
               class="input-field mt-2 !py-2.5 text-sm"
               :aria-describedby="selectedCoupon && couponDiscountAmount > 0 ? 'checkout-coupon-hint' : undefined"
@@ -381,6 +412,7 @@ async function checkout() {
           <label id="buyer-remark-label" for="buyer-remark" class="text-[13px] font-medium">订单备注（选填）</label>
           <textarea
             id="buyer-remark"
+            name="buyerRemark"
             v-model="buyerRemark"
             maxlength="200"
             rows="2"
@@ -388,7 +420,7 @@ async function checkout() {
             aria-describedby="buyer-remark-count"
             placeholder="如包装或送达方面的说明，商家会随订单看到"
           ></textarea>
-          <p id="buyer-remark-count" class="text-xs text-muted mt-1 text-right tabular-nums" aria-live="polite">已输入 {{ buyerRemark.length }}/200 字</p>
+          <p id="buyer-remark-count" class="text-xs text-muted mt-1 text-right tabular-nums">已输入 {{ buyerRemark.length }}/200 字</p>
         </div>
 
         <dl class="mt-6 space-y-3 text-sm">
@@ -407,7 +439,8 @@ async function checkout() {
             <dd class="font-display text-3xl font-semibold text-ink tabular-nums" aria-live="polite" aria-atomic="true">¥{{ formatPrice(payableTotal) }}</dd>
           </div>
         </dl>
-        <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary w-full mt-7 hidden lg:block">
+        <p v-if="checkoutError" id="checkout-error" role="alert" class="mt-5 inline-flex max-w-full rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ checkoutError }}</p>
+        <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-describedby="checkoutError ? 'checkout-error' : undefined" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary w-full mt-7 hidden lg:block">
           {{ submitting ? '提交中…' : '提交订单' }}
         </button>
         <p v-if="!auth.isAuthenticated" class="text-xs text-muted mt-4 leading-relaxed">
@@ -430,7 +463,7 @@ async function checkout() {
         <p class="text-xs text-muted leading-none">应付合计 · <span class="tabular-nums">{{ cart.cart.totalQuantity }} 本</span></p>
         <p class="font-display text-xl font-semibold text-ink tabular-nums leading-tight" aria-live="polite" aria-atomic="true">¥{{ formatPrice(payableTotal) }}</p>
       </div>
-      <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary flex-1 !py-3">
+      <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-describedby="checkoutError ? 'checkout-error' : undefined" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary flex-1 !py-3">
         {{ submitting ? '提交中…' : '提交订单' }}
       </button>
     </div>
