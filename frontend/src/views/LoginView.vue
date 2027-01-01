@@ -73,17 +73,20 @@ async function submit() {
   }
 }
 
-function fillDemo() {
+async function fillDemo() {
   username.value = 'demo'
   password.value = 'demo123456'
   fieldErrors.value = {}
   serverError.value = ''
+  // 填完焦点落提交钮，回车即可登录，不用再找按钮
+  await nextTick()
+  document.querySelector<HTMLButtonElement>('.auth-submit')?.focus()
 }
 </script>
 
 <template>
   <AuthShell heading="登录纸间" subheading="登录后即可提交订单、查看订单明细与到货提醒。" :variant="1">
-    <form novalidate @submit.prevent="submit">
+    <form novalidate aria-labelledby="auth-heading" @submit.prevent="submit">
       <div class="space-y-5">
         <div class="auth-field">
           <label for="username">用户名</label>
@@ -101,6 +104,7 @@ function fillDemo() {
             :aria-invalid="!!fieldErrors.username"
             :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
             @input="fieldErrors.username = undefined"
+            @blur="username = username.trim()"
           />
           <p v-if="fieldErrors.username" id="username-error" class="auth-error" role="alert">
             <span aria-hidden="true">!</span>{{ fieldErrors.username }}
@@ -122,6 +126,7 @@ function fillDemo() {
               autocomplete="current-password"
               aria-required="true"
               enterkeyhint="done"
+              maxlength="100"
               :aria-invalid="!!(fieldErrors.password || serverError)"
               :aria-describedby="passwordDescribedBy"
               @keydown="trackCapsLock"

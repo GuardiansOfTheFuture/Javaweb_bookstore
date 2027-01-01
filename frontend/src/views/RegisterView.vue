@@ -27,9 +27,17 @@ const fieldErrors = ref<Partial<Record<Field, string>>>({})
 const fieldOrder: Field[] = ['username', 'password', 'cellphone', 'email', 'phone', 'address']
 
 const passwordDescribedBy = computed(() =>
-  [fieldErrors.value.password ? 'password-error' : '', capsLock.value ? 'password-caps' : '']
-    .filter(Boolean).join(' ') || undefined,
+  ['password-hint', fieldErrors.value.password ? 'password-error' : '', capsLock.value ? 'password-caps' : '']
+    .filter(Boolean).join(' '),
 )
+
+/** 失焦即校验（仅非空字段，未填不提前报错）；粘贴带入的空格/连字符先清理再校验。 */
+function onBlurField(field: Field) {
+  if (field === 'cellphone') form.value.cellphone = form.value.cellphone.replace(/[\s-]/g, '')
+  else if (field !== 'password') form.value[field] = form.value[field].trim()
+  if (!form.value[field].trim()) return
+  fieldErrors.value = { ...fieldErrors.value, [field]: validateField(field) }
+}
 const incomplete = computed(() => Object.values(form.value).some((v) => !v.trim()))
 
 function validateField(field: Field): string | undefined {
@@ -106,6 +114,8 @@ async function submit() {
       await focusFirstError()
     } else {
       serverError.value = message
+      await nextTick()
+      document.getElementById('register-error')?.focus()
     }
   }
 }
@@ -117,7 +127,7 @@ async function submit() {
     subheading="填写基本信息，开始你的阅读清单。收货地址下单时还会让你确认。"
     :variant="2"
   >
-    <form novalidate @submit.prevent="submit">
+    <form novalidate aria-labelledby="auth-heading" @submit.prevent="submit">
       <!-- 第一组：账号 -->
       <fieldset>
         <legend class="text-[13px] font-semibold text-ink">账号</legend>
@@ -138,6 +148,7 @@ async function submit() {
               :aria-invalid="!!fieldErrors.username"
               :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
               @input="fieldErrors.username = undefined"
+              @blur="onBlurField('username')"
             />
             <p v-if="fieldErrors.username" id="username-error" class="auth-error" role="alert">
               <span aria-hidden="true">!</span>{{ fieldErrors.username }}
@@ -160,7 +171,7 @@ async function submit() {
                 :aria-describedby="passwordDescribedBy"
                 @keydown="trackCapsLock"
                 @keyup="trackCapsLock"
-                @blur="capsLock = false"
+                @blur="capsLock = false; onBlurField('password')"
                 @input="fieldErrors.password = undefined"
               />
               <button
@@ -174,6 +185,7 @@ async function submit() {
                 <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>
               </button>
             </div>
+            <p id="password-hint" class="mt-2 text-xs text-muted">密码至少 6 位</p>
             <p v-if="capsLock" id="password-caps" class="mt-2 text-xs text-muted" role="status">大写锁定已开启，密码区分大小写</p>
             <p v-if="fieldErrors.password" id="password-error" class="auth-error" role="alert">
               <span aria-hidden="true">!</span>{{ fieldErrors.password }}
@@ -201,6 +213,7 @@ async function submit() {
               :aria-invalid="!!fieldErrors.cellphone"
               :aria-describedby="fieldErrors.cellphone ? 'cellphone-error' : undefined"
               @input="fieldErrors.cellphone = undefined"
+              @blur="onBlurField('cellphone')"
             />
             <p v-if="fieldErrors.cellphone" id="cellphone-error" class="auth-error" role="alert">
               <span aria-hidden="true">!</span>{{ fieldErrors.cellphone }}
@@ -223,6 +236,7 @@ async function submit() {
               :aria-invalid="!!fieldErrors.email"
               :aria-describedby="fieldErrors.email ? 'email-error' : undefined"
               @input="fieldErrors.email = undefined"
+              @blur="onBlurField('email')"
             />
             <p v-if="fieldErrors.email" id="email-error" class="auth-error" role="alert">
               <span aria-hidden="true">!</span>{{ fieldErrors.email }}
@@ -243,6 +257,7 @@ async function submit() {
               :aria-invalid="!!fieldErrors.phone"
               :aria-describedby="fieldErrors.phone ? 'phone-error' : undefined"
               @input="fieldErrors.phone = undefined"
+              @blur="onBlurField('phone')"
             />
             <p v-if="fieldErrors.phone" id="phone-error" class="auth-error" role="alert">
               <span aria-hidden="true">!</span>{{ fieldErrors.phone }}
@@ -262,6 +277,7 @@ async function submit() {
               :aria-invalid="!!fieldErrors.address"
               :aria-describedby="fieldErrors.address ? 'address-error' : undefined"
               @input="fieldErrors.address = undefined"
+              @blur="onBlurField('address')"
             />
             <p v-if="fieldErrors.address" id="address-error" class="auth-error" role="alert">
               <span aria-hidden="true">!</span>{{ fieldErrors.address }}
@@ -270,7 +286,7 @@ async function submit() {
         </div>
       </fieldset>
 
-      <p v-if="serverError" class="auth-error mt-5" role="alert">
+      <p v-if="serverError" id="register-error" class="auth-error mt-5 outline-none" role="alert" tabindex="-1">
         <span aria-hidden="true">!</span>{{ serverError }}
       </p>
 
@@ -280,6 +296,7 @@ async function submit() {
         class="auth-submit mt-7"
         :class="{ 'is-incomplete': incomplete && !auth.loading }"
         :aria-busy="auth.loading"
+        :aria-describedby="serverError ? 'register-error' : undefined"
       >
         <span v-if="auth.loading" class="auth-spinner" aria-hidden="true"></span>
         {{ auth.loading ? '注册中…' : '注册并登录' }}
