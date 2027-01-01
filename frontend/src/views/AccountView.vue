@@ -292,6 +292,7 @@ async function load() {
 }
 
 async function saveProfile() {
+  if (savingProfile.value) return
   profileError.value = ''
   profileSuccess.value = ''
   savingProfile.value = true
@@ -316,6 +317,7 @@ async function saveProfile() {
 }
 
 async function changePassword() {
+  if (changingPassword.value) return
   passwordError.value = ''
   passwordSuccess.value = ''
   if (passwordForm.value.newPassword !== passwordForm.value.confirmPassword) {
@@ -559,7 +561,8 @@ watch(
           <button
             type="button"
             class="btn-wine-line shrink-0 ml-auto"
-            :disabled="removingBookId === item.bookId"
+            :disabled="removingBookId !== null"
+            :aria-busy="removingBookId === item.bookId"
             :aria-label="`取消《${item.bookName}》的到货提醒`"
             @click="cancelStockAlert(item)"
           >{{ removingBookId === item.bookId ? '取消中…' : '取消提醒' }}</button>
@@ -660,7 +663,8 @@ watch(
           <button
             type="button"
             class="btn-wine-line shrink-0 ml-auto"
-            :disabled="deletingBookId === item.bookId"
+            :disabled="deletingBookId !== null"
+            :aria-busy="deletingBookId === item.bookId"
             :aria-label="`删除对《${item.bookName}》的评价`"
             @click="deleteMyReview(item)"
           >{{ deletingBookId === item.bookId ? '删除中…' : '删除评价' }}</button>

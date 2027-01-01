@@ -28,6 +28,7 @@ const totalElements = ref(0)
 const totalPages = ref(0)
 const keywordInput = ref('')
 const appliedQ = ref('')
+const cancelingBookId = ref<string | null>(null)
 
 let requestSeq = 0
 
@@ -116,9 +117,15 @@ function goPage(target: number) {
 
 /** 取消收藏：同步 ids 集合（store.remove 内完成），再刷新当前页（页空自动退一页由 load 兜底）。 */
 async function cancel(book: Book) {
-  const result = await favorites.remove(book.id)
-  if (result === 'removed') {
-    await load()
+  if (cancelingBookId.value) return
+  cancelingBookId.value = book.id
+  try {
+    const result = await favorites.remove(book.id)
+    if (result === 'removed') {
+      await load()
+    }
+  } finally {
+    cancelingBookId.value = null
   }
 }
 
@@ -226,11 +233,13 @@ watch(
             <span class="text-xs text-muted tabular-nums">{{ favoritedAtText(f.favoritedAt) ? `收藏于 ${favoritedAtText(f.favoritedAt)}` : '已收藏' }}</span>
             <button
               type="button"
-              class="text-xs text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
+              class="text-xs text-muted hover:text-accent-muted transition disabled:opacity-50 disabled:cursor-not-allowed rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
+              :disabled="cancelingBookId !== null"
+              :aria-busy="cancelingBookId === f.book.id"
               :aria-label="`取消收藏《${f.book.name}》`"
               @click="cancel(f.book)"
             >
-              取消收藏
+              {{ cancelingBookId === f.book.id ? '取消中…' : '取消收藏' }}
             </button>
           </div>
           <p v-if="f.book.stock === 0" class="text-xs text-accent-muted px-1 leading-relaxed">

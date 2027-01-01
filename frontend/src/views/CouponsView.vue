@@ -61,7 +61,7 @@ function claimedText(c: CouponView): string {
 }
 
 function claimDisabled(c: CouponView): boolean {
-  return c.phase !== 'CLAIMABLE' || (myCounts.value[c.id] || 0) >= c.perUserLimit || claimingId.value === c.id
+  return c.phase !== 'CLAIMABLE' || (myCounts.value[c.id] || 0) >= c.perUserLimit || claimingId.value !== null
 }
 
 async function loadAvailable() {

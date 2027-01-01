@@ -190,6 +190,7 @@ function payload(): AddressPayload {
 }
 
 async function save() {
+  if (saving.value) return
   const error = validate()
   if (error) {
     formError.value = error
@@ -212,6 +213,7 @@ async function save() {
 }
 
 async function makeDefault(a: Address) {
+  if (workingId.value) return
   workingId.value = a.id
   try {
     await api.setDefaultAddress(a.id)
@@ -225,6 +227,7 @@ async function makeDefault(a: Address) {
 }
 
 async function confirmDelete(a: Address) {
+  if (workingId.value) return
   workingId.value = a.id
   try {
     await api.deleteAddress(a.id)
@@ -396,14 +399,14 @@ watch(() => auth.token, (token) => {
 
         <div v-if="confirmingId === a.id" class="rounded-md bg-accent-muted/10 px-4 py-3 flex flex-wrap items-center gap-3">
           <span class="text-xs text-accent-muted flex-1 min-w-[10rem]">确定删除这条地址吗？删除后无法恢复（历史订单快照不受影响）。</span>
-          <button type="button" @click="confirmDelete(a)" :disabled="workingId === a.id" :aria-busy="workingId === a.id" :aria-label="`确认删除 ${a.receiver} 的收货地址`" class="btn-primary !px-3.5 !py-1.5 text-xs">确认删除</button>
-          <button type="button" @click="confirmingId = null" class="text-xs text-muted hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">取消</button>
+          <button type="button" @click="confirmDelete(a)" :disabled="workingId !== null" :aria-busy="workingId === a.id" :aria-label="`确认删除 ${a.receiver} 的收货地址`" class="btn-primary !px-3.5 !py-1.5 text-xs">{{ workingId === a.id ? '删除中…' : '确认删除' }}</button>
+          <button type="button" @click="confirmingId = null" :disabled="workingId !== null" class="text-xs text-muted disabled:opacity-50 hover:text-accent-muted rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">取消</button>
         </div>
 
         <div class="flex flex-wrap items-center gap-4 pt-1 border-t border-line/60 text-xs">
-          <button type="button" @click="openEdit(a)" :aria-label="`编辑 ${a.receiver} 的收货地址`" class="text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
-          <button v-if="!a.isDefault" type="button" @click="makeDefault(a)" :disabled="workingId === a.id" :aria-busy="workingId === a.id" :aria-label="`将 ${a.receiver} 的地址设为默认`" class="text-muted hover:text-accent-muted transition disabled:opacity-50 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">设为默认</button>
-          <button type="button" @click="confirmingId = a.id" :aria-label="`删除 ${a.receiver} 的收货地址`" class="text-muted hover:text-accent-muted transition rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
+          <button type="button" @click="openEdit(a)" :disabled="workingId !== null" :aria-label="`编辑 ${a.receiver} 的收货地址`" class="text-muted hover:text-accent-muted transition disabled:opacity-50 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">编辑</button>
+          <button v-if="!a.isDefault" type="button" @click="makeDefault(a)" :disabled="workingId !== null" :aria-busy="workingId === a.id" :aria-label="`将 ${a.receiver} 的地址设为默认`" class="text-muted hover:text-accent-muted transition disabled:opacity-50 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">{{ workingId === a.id ? '设置中…' : '设为默认' }}</button>
+          <button type="button" @click="confirmingId = a.id" :disabled="workingId !== null" :aria-label="`删除 ${a.receiver} 的收货地址`" class="text-muted hover:text-accent-muted transition disabled:opacity-50 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">删除</button>
           <RouterLink to="/cart" class="text-muted hover:text-accent-muted transition ml-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去购物车结算 →</RouterLink>
         </div>
       </div>
