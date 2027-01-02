@@ -234,6 +234,11 @@
   .input-field {
     @apply w-full rounded-lg border border-line/60 bg-surface px-4 py-3 text-sm text-ink placeholder:text-muted/80 outline-none transition focus:border-accent-muted focus:ring-2 focus:ring-accent-muted/15;
   }
+  /* 写操作在飞冻结整表时禁用输入弱化但可读（与 .auth-input:disabled 同口径，不吃浏览器默认灰字） */
+  .input-field:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
   .label-text {
     @apply mb-1.5 block text-xs font-medium tracking-wide text-muted;
   }

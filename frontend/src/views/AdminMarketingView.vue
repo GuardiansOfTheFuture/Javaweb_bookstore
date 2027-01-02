@@ -256,7 +256,8 @@ onMounted(() => { void loadAll() })
 
     <!-- 秒杀活动 -->
     <div v-else-if="tab === 'seckill'" class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
-      <form class="card-surface p-5 sm:p-6 space-y-4" @submit.prevent="createSeckill">
+      <form class="card-surface p-5 sm:p-6" :aria-busy="seckillSaving" @submit.prevent="createSeckill">
+        <fieldset class="space-y-4 min-w-0" :disabled="seckillSaving">
         <div>
           <h2 class="font-display text-lg font-semibold">新建秒杀活动</h2>
           <p class="mt-1 text-xs text-muted">创建时会从图书库存中预占秒杀库存，关停未开始或已结束的活动会归还未售库存。</p>
@@ -312,6 +313,7 @@ onMounted(() => { void loadAll() })
           </div>
         </div>
         <button type="submit" class="btn-primary w-full" :disabled="seckillSaving">{{ seckillSaving ? '创建中…' : '创建秒杀活动' }}</button>
+        </fieldset>
       </form>
 
       <div>
@@ -339,7 +341,8 @@ onMounted(() => { void loadAll() })
               v-if="secKillCanClose(a)"
               type="button"
               class="btn-wine-line shrink-0"
-              :disabled="closingId === a.id"
+              :disabled="closingId !== null"
+              :aria-busy="closingId === a.id"
               :aria-label="`关停秒杀活动「${a.title}」并归还库存`"
               @click="closeSeckill(a)"
             >{{ closingId === a.id ? '处理中…' : '关停并归还库存' }}</button>
@@ -350,7 +353,8 @@ onMounted(() => { void loadAll() })
 
     <!-- 优惠券 -->
     <div v-else class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
-      <form class="card-surface p-5 sm:p-6 space-y-4" @submit.prevent="createCoupon">
+      <form class="card-surface p-5 sm:p-6" :aria-busy="couponSaving" @submit.prevent="createCoupon">
+        <fieldset class="space-y-4 min-w-0" :disabled="couponSaving">
         <div>
           <h2 class="font-display text-lg font-semibold">发放优惠券</h2>
           <p class="mt-1 text-xs text-muted">创建后立即出现在前台领券中心，用户登录后领取，结算时可核销。</p>
@@ -401,6 +405,7 @@ onMounted(() => { void loadAll() })
           </div>
         </div>
         <button type="submit" class="btn-primary w-full" :disabled="couponSaving">{{ couponSaving ? '发放中…' : '创建并开始发放' }}</button>
+        </fieldset>
       </form>
 
       <div>

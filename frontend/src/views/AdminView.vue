@@ -220,7 +220,11 @@ const orderFilter = ref<OrderFilter>('all')
 const exportingOrders = ref(false)
 const editingBookId = ref<string | null>(null)
 const editingFaqId = ref<string | null>(null)
-const saving = ref(false)
+// 图书保存与 FAQ 保存各用独立标记：此前共用 saving，存图书时 FAQ 钮也显示「保存中…」，
+// 并发时先完成者的 finally 还会误清后者标记、放行重复提交。
+const bookSaving = ref(false)
+const faqSaving = ref(false)
+const uploadingCover = ref(false)
 
 // 操作审计（只读）：不提供删除/修改入口，动作枚举映射为人话中文标签，未知动作原样显示。
 const auditLogs = ref<AdminAuditLog[]>([])
@@ -740,6 +744,7 @@ function clearStockSearch() {
 }
 
 async function restockBook(book: Book) {
+  if (restockingId.value !== null) return
   const raw = String(restockQty[book.id] ?? '10').trim()
   const quantity = Number(raw)
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
@@ -820,13 +825,14 @@ async function editIssueBook(item: CoverIssue) {
 }
 
 async function saveBook() {
+  if (bookSaving.value || uploadingCover.value) return
   const stockRaw = String(bookForm.stock).trim()
   const stock = stockRaw === '' ? null : Number(stockRaw)
   if (stock !== null && (!Number.isInteger(stock) || stock < 0)) {
     toast.show('库存需填写非负整数，留空表示库存未知', 'error')
     return
   }
-  saving.value = true
+  bookSaving.value = true
   try {
     const payload = {
       name: bookForm.name,
@@ -849,7 +855,7 @@ async function saveBook() {
   } catch (e) {
     fail(e, '保存图书失败')
   } finally {
-    saving.value = false
+    bookSaving.value = false
   }
 }
 
@@ -873,13 +879,17 @@ async function removeBook(id: string) {
 async function uploadCover(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  if (!file) return
+  if (!file || uploadingCover.value || bookSaving.value) return
+  uploadingCover.value = true
   try {
     const res = await api.uploadCover(file)
     bookForm.image = res.filename
     toast.show('封面已上传，保存图书后生效')
   } catch (e) {
     fail(e, '封面上传失败')
+  } finally {
+    uploadingCover.value = false
+    input.value = ''
   }
 }
 
@@ -1440,13 +1450,14 @@ function editFaq(faq: Faq) {
 }
 
 async function saveFaq() {
+  if (faqSaving.value) return
   const question = faqForm.question.trim()
   const answer = faqForm.answer.trim()
   if (!question) { toast.show('请输入常见问题的问题', 'error'); return }
   if (question.length > 200) { toast.show('问题不能超过 200 个字', 'error'); return }
   if (!answer) { toast.show('请输入常见问题的回答', 'error'); return }
   if (answer.length > 2000) { toast.show('回答不能超过 2000 个字', 'error'); return }
-  saving.value = true
+  faqSaving.value = true
   try {
     const payload = {
       question,
@@ -1467,7 +1478,7 @@ async function saveFaq() {
   } catch (e) {
     fail(e, '保存常见问题失败')
   } finally {
-    saving.value = false
+    faqSaving.value = false
   }
 }
 
@@ -2094,7 +2105,8 @@ async function confirmOrdersBatch() {
           </div>
         </section>
 
-        <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveBook">
+        <form class="lg:col-span-4 card-surface p-6" :aria-busy="bookSaving || uploadingCover" @submit.prevent="saveBook">
+          <fieldset class="space-y-4 min-w-0" :disabled="bookSaving">
           <h2 class="font-display text-lg font-semibold">{{ editingBookId ? '编辑图书' : '添加新书' }}</h2>
           <div>
             <label class="label-text" for="admin-book-name">书名 *</label>
@@ -2128,13 +2140,15 @@ async function confirmOrdersBatch() {
           </div>
           <div>
             <label class="label-text" for="admin-book-cover">封面文件（可选）</label>
-            <input id="admin-book-cover" name="bookCover" type="file" :aria-describedby="bookForm.image ? 'admin-book-cover-current' : undefined" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted file:mr-3 file:rounded-md file:border file:border-line/60 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
-            <p v-if="bookForm.image" id="admin-book-cover-current" class="text-xs text-muted mt-1">当前封面：{{ bookForm.image }}</p>
+            <input id="admin-book-cover" name="bookCover" type="file" :disabled="uploadingCover" :aria-describedby="bookForm.image ? 'admin-book-cover-current' : undefined" accept=".png,.jpg,.jpeg,.webp,.gif" class="text-xs text-muted disabled:opacity-50 file:mr-3 file:rounded-md file:border file:border-line/60 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent-muted" @change="uploadCover" />
+            <p v-if="uploadingCover" class="text-xs text-muted mt-1" role="status">封面上传中，上传完成后再保存图书…</p>
+            <p v-else-if="bookForm.image" id="admin-book-cover-current" class="text-xs text-muted mt-1">当前封面：{{ bookForm.image }}</p>
           </div>
           <div class="flex gap-2">
-            <button type="submit" :disabled="saving" class="btn-primary flex-1">{{ saving ? '保存中…' : (editingBookId ? '保存修改' : '添加图书') }}</button>
+            <button type="submit" :disabled="bookSaving || uploadingCover" class="btn-primary flex-1">{{ bookSaving ? '保存中…' : uploadingCover ? '封面上传中…' : (editingBookId ? '保存修改' : '添加图书') }}</button>
             <button v-if="editingBookId" type="button" @click="resetBookForm" class="btn-ghost">取消</button>
           </div>
+          </fieldset>
         </form>
 
         <div class="lg:col-span-8 space-y-3 min-w-0">
@@ -2419,9 +2433,9 @@ async function confirmOrdersBatch() {
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <input v-model="restockQty[book.id]" type="number" min="1" max="9999" step="1"
+              <input v-model="restockQty[book.id]" type="number" min="1" max="9999" step="1" :disabled="restockingId !== null"
                 class="input-field !w-24 !py-1.5 text-sm tabular-nums" :aria-label="`《${book.name}》补货数量`" />
-              <button type="button" @click="restockBook(book)" :disabled="restockingId === book.id"
+              <button type="button" @click="restockBook(book)" :disabled="restockingId !== null" :aria-busy="restockingId === book.id"
                 class="btn-primary !px-4 !py-2 text-xs whitespace-nowrap">
                 {{ restockingId === book.id ? '补货中…' : '一键补货' }}
               </button>
@@ -2673,7 +2687,8 @@ async function confirmOrdersBatch() {
 
       <!-- FAQ 管理（保存后立即生效于知识库检索与 AI 聊天窗） -->
       <div v-if="tab === 'faqs'" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveFaq">
+        <form class="lg:col-span-4 card-surface p-6" :aria-busy="faqSaving" @submit.prevent="saveFaq">
+          <fieldset class="space-y-4 min-w-0" :disabled="faqSaving">
           <h2 class="font-display text-lg font-semibold">{{ editingFaqId ? '编辑常见问题' : '新增常见问题' }}</h2>
           <div>
             <label class="label-text" for="admin-faq-question">问题 *</label>
@@ -2700,9 +2715,10 @@ async function confirmOrdersBatch() {
           </div>
           <p class="text-xs text-muted">保存后，知识库检索与右下角 AI 聊天窗会立即读到最新内容。</p>
           <div class="flex gap-2">
-            <button type="submit" :disabled="saving" class="btn-primary flex-1">{{ saving ? '保存中…' : (editingFaqId ? '保存修改' : '添加 FAQ') }}</button>
+            <button type="submit" :disabled="faqSaving" class="btn-primary flex-1">{{ faqSaving ? '保存中…' : (editingFaqId ? '保存修改' : '添加 FAQ') }}</button>
             <button v-if="editingFaqId" type="button" @click="resetFaqForm" class="btn-ghost">取消</button>
           </div>
+          </fieldset>
         </form>
 
         <div class="lg:col-span-8 space-y-3">
