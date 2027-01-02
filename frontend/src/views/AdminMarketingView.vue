@@ -13,6 +13,9 @@ const seckillList = ref<SeckillActivityView[]>([])
 const couponList = ref<CouponView[]>([])
 const loading = ref(true)
 const loadError = ref('')
+/** 首次加载成功标记：之后刷新（创建/关停后）保留已有内容，骨架/整页错误只留首次加载 */
+const loadedOnce = ref(false)
+let loadSeq = 0
 const seckillSaving = ref(false)
 const couponSaving = ref(false)
 const closingId = ref<string | null>(null)
@@ -76,6 +79,7 @@ function onTypeChange() {
 }
 
 async function loadAll() {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ''
   try {
@@ -84,6 +88,8 @@ async function loadAll() {
       api.adminSeckillActivities(),
       api.adminCoupons(),
     ])
+    if (seq !== loadSeq) return
+    loadedOnce.value = true
     books.value = bookPage.items
     seckillList.value = seckills
     couponList.value = coupons
@@ -93,9 +99,10 @@ async function loadAll() {
       resetSeckillPriceHint()
     }
   } catch (e) {
+    if (seq !== loadSeq) return
     loadError.value = e instanceof Error ? e.message : '营销数据加载失败，请稍后重试'
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -244,18 +251,22 @@ onMounted(() => { void loadAll() })
       </div>
     </div>
 
-    <div v-if="loading" class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]" aria-busy="true">
+    <div v-if="loading && !loadedOnce" class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[380px_minmax(0,1fr)]" aria-busy="true">
       <span class="sr-only" role="status">加载营销中心中…</span>
       <div class="skeleton h-[420px] rounded-xl" aria-hidden="true"></div>
       <div class="skeleton h-[420px] rounded-xl" aria-hidden="true"></div>
     </div>
-    <div v-else-if="loadError" class="mt-6 px-1 py-8">
-      <p class="text-sm text-muted">{{ loadError }}</p>
-      <button type="button" class="btn-ghost mt-4" @click="loadAll">重新加载</button>
+    <div v-else-if="loadError && !loadedOnce" class="mt-6 px-1 py-8" role="alert">
+      <p class="text-sm text-muted break-words">营销数据加载失败：{{ loadError }}</p>
+      <button type="button" class="btn-ghost mt-4" :disabled="loading" @click="loadAll">重新加载</button>
     </div>
+    <p v-if="loadedOnce && loadError" role="status" class="mt-6 text-xs text-muted leading-relaxed">
+      营销数据刷新失败（{{ loadError }}），以下为上次加载的内容，刚完成的操作可能尚未显示。
+      <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="loading" @click="loadAll">重新加载</button>
+    </p>
 
     <!-- 秒杀活动 -->
-    <div v-else-if="tab === 'seckill'" class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
+    <div v-if="loadedOnce && tab === 'seckill'" class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
       <form class="card-surface p-5 sm:p-6" :aria-busy="seckillSaving" @submit.prevent="createSeckill">
         <fieldset class="space-y-4 min-w-0" :disabled="seckillSaving">
         <div>
@@ -352,7 +363,7 @@ onMounted(() => { void loadAll() })
     </div>
 
     <!-- 优惠券 -->
-    <div v-else class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
+    <div v-else-if="loadedOnce && tab === 'coupons'" class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
       <form class="card-surface p-5 sm:p-6" :aria-busy="couponSaving" @submit.prevent="createCoupon">
         <fieldset class="space-y-4 min-w-0" :disabled="couponSaving">
         <div>

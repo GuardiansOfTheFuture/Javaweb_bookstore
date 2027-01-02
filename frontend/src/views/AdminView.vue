@@ -56,6 +56,9 @@ const ADMIN_BOOK_PAGE_SIZE = 20
 /** books 只保存当前页数据，不再承担全量书目缓存职责 */
 const books = ref<Book[]>([])
 const booksLoading = ref(false)
+const bookLoadedOnce = ref(false)
+/** 图书列表常驻加载错误：失败不伪装空库（与购物车第九轮同口径），无数据显错误块、有旧数据明示上次内容 */
+const bookLoadError = ref('')
 const bookPage = ref(1)
 const bookTotalElements = ref(0)
 const bookTotalPages = ref(0)
@@ -66,6 +69,9 @@ const bookAppliedKeyword = ref('')
 const bookLowStockOnly = ref(false)
 let bookListSeq = 0
 const categories = ref<Category[]>([])
+const categoriesLoadedOnce = ref(false)
+const categoryLoadError = ref('')
+let categoryListSeq = 0
 const deletingCategoryId = ref<string | null>(null)
 /** 删书/删 FAQ/FAQ 启停/单笔发货进行中标记：禁用对应按钮防连点重复请求（与删空分类/补货同口径） */
 const deletingBookId = ref<string | null>(null)
@@ -91,6 +97,7 @@ const orderTotalElements = ref(0)
 const orderTotalPages = ref(0)
 const orderLoading = ref(false)
 const orderLoadedOnce = ref(false)
+const orderLoadError = ref('')
 /** 订单关键词输入草稿：仅回车/搜索按钮提交，不逐字发请求；orderAppliedQ 为已生效关键词（导出亦用它） */
 const orderKeywordInput = ref('')
 const orderAppliedQ = ref('')
@@ -102,6 +109,7 @@ const faqTotalElements = ref(0)
 const faqTotalPages = ref(0)
 const faqLoading = ref(false)
 const faqLoadedOnce = ref(false)
+const faqLoadError = ref('')
 /** FAQ 关键词输入草稿：仅回车/搜索按钮提交；faqAppliedQ 为已生效关键词 */
 const faqKeywordInput = ref('')
 const faqAppliedQ = ref('')
@@ -114,6 +122,7 @@ const STOCK_PAGE_SIZE = 10
 const stockPage = ref(1)
 const stockLoading = ref(false)
 const stockLoadedOnce = ref(false)
+const stockLoadError = ref('')
 /** 库存预警关键词输入草稿：仅回车/搜索按钮提交；stockAppliedQ 为已生效关键词 */
 const stockKeywordInput = ref('')
 const stockAppliedQ = ref('')
@@ -167,15 +176,21 @@ function chartBarLabel(value: number): string {
   return chartMetric.value === 'orderCount' ? formatCount(value) : formatCurrency(value)
 }
 
+let overviewSeq = 0
 async function loadOverview() {
+  // 请求序号：手动刷新与写操作后 loadAll 并发时只认最新，旧响应不覆盖新数据/新错误
+  const seq = ++overviewSeq
   overviewLoading.value = true
   overviewError.value = ''
   try {
-    overview.value = await api.getAdminOverview()
+    const data = await api.getAdminOverview()
+    if (seq !== overviewSeq) return
+    overview.value = data
   } catch (e) {
+    if (seq !== overviewSeq) return
     overviewError.value = e instanceof Error ? e.message : '数据概览暂时加载失败，请稍后重试'
   } finally {
-    overviewLoading.value = false
+    if (seq === overviewSeq) overviewLoading.value = false
   }
 }
 
@@ -236,6 +251,7 @@ const auditAction = ref('')
 const auditKeywordInput = ref('')
 const auditAppliedQ = ref('')
 const auditLoadedOnce = ref(false)
+const auditLoadError = ref('')
 const auditLoading = ref(false)
 let auditRequestSeq = 0
 
@@ -292,6 +308,22 @@ function fail(e: unknown, fallback: string) {
   toast.show(e instanceof Error ? e.message : fallback, 'error')
 }
 
+/** 分类列表独立加载：失败记常驻错误（分类页/导入提示区分加载失败与真空），保留旧列表不伪装「共 0 个分类」。 */
+async function loadCategories() {
+  const seq = ++categoryListSeq
+  categoryLoadError.value = ''
+  try {
+    const c = await api.adminCategories()
+    if (seq !== categoryListSeq) return
+    categories.value = c
+    categoriesLoadedOnce.value = true
+    if (!bookForm.categoryId && c.length) bookForm.categoryId = c[0].id
+  } catch (e) {
+    if (seq !== categoryListSeq) return
+    categoryLoadError.value = e instanceof Error ? e.message : '分类列表加载失败，请稍后重试'
+  }
+}
+
 async function loadAll() {
   // 图书列表走独立分页/筛选加载（保留当前页与已生效筛选，内部自 catch）；概览与零结果词亦自 catch。
   const overviewPromise = loadOverview()
@@ -303,13 +335,8 @@ async function loadAll() {
   const faqsPromise = loadFaqs()
   // 库存预警走独立分页加载（保留当前页/搜索，内部自 catch 保留旧列表，补货后页空自动回退）
   const stockPromise = loadLowStock()
-  try {
-    const c = await api.adminCategories()
-    categories.value = c
-    if (!bookForm.categoryId && c.length) bookForm.categoryId = c[0].id
-  } catch (e) {
-    fail(e, '后台数据加载失败')
-  }
+  const categoriesPromise = loadCategories()
+  await categoriesPromise
   await stockPromise
   await booksPromise
   await ordersPromise
@@ -348,6 +375,7 @@ function syncFaqQuery() {
 async function loadFaqs(targetPage: number = faqPage.value) {
   const seq = ++faqListSeq
   faqLoading.value = true
+  faqLoadError.value = ''
   try {
     const res = await api.adminFaqs({
       page: targetPage,
@@ -368,7 +396,7 @@ async function loadFaqs(targetPage: number = faqPage.value) {
     syncFaqQuery()
   } catch (e) {
     if (seq !== faqListSeq) return
-    fail(e, '常见问题列表加载失败，请稍后重试')
+    faqLoadError.value = e instanceof Error ? e.message : '常见问题列表加载失败，请稍后重试'
   } finally {
     if (seq === faqListSeq) faqLoading.value = false
   }
@@ -414,6 +442,7 @@ function clearFaqFilters() {
 async function loadOrders(targetPage: number = orderPage.value) {
   const seq = ++orderListSeq
   orderLoading.value = true
+  orderLoadError.value = ''
   try {
     const res = await api.adminOrders({
       page: targetPage,
@@ -433,7 +462,7 @@ async function loadOrders(targetPage: number = orderPage.value) {
     orderLoadedOnce.value = true
   } catch (e) {
     if (seq !== orderListSeq) return
-    fail(e, '订单列表加载失败，请稍后重试')
+    orderLoadError.value = e instanceof Error ? e.message : '订单列表加载失败，请稍后重试'
   } finally {
     if (seq === orderListSeq) orderLoading.value = false
   }
@@ -485,6 +514,7 @@ function goOrderPage(target: number) {
 async function loadBooks(targetPage: number = bookPage.value) {
   const seq = ++bookListSeq
   booksLoading.value = true
+  bookLoadError.value = ''
   try {
     const res = await api.adminBooks(
       targetPage,
@@ -495,13 +525,14 @@ async function loadBooks(targetPage: number = bookPage.value) {
     )
     if (seq !== bookListSeq) return
     books.value = res.items
+    bookLoadedOnce.value = true
     bookPage.value = res.page
     bookTotalElements.value = res.totalElements
     bookTotalPages.value = res.totalPages
   } catch (e) {
-    // 失败 toast 后端人话 message，不清空 books / 页码 / 分页计数，旧列表与旧页码原样保留不白屏。
+    // 失败记常驻错误，不清空 books / 页码 / 分页计数，旧列表与旧页码原样保留不白屏、不伪装空库。
     if (seq !== bookListSeq) return
-    fail(e, '图书列表加载失败，请稍后重试')
+    bookLoadError.value = e instanceof Error ? e.message : '图书列表加载失败，请稍后重试'
   } finally {
     if (seq === bookListSeq) booksLoading.value = false
   }
@@ -585,6 +616,7 @@ watch(
 async function loadAuditLogs() {
   const seq = ++auditRequestSeq
   auditLoading.value = true
+  auditLoadError.value = ''
   try {
     const res = await api.adminAuditLogs({
       page: auditPage.value,
@@ -606,8 +638,8 @@ async function loadAuditLogs() {
     auditLoadedOnce.value = true
   } catch (e) {
     if (seq !== auditRequestSeq) return
-    // 失败保留旧列表/旧总数，只 toast 人话，不白屏
-    fail(e, '操作审计加载失败')
+    // 失败保留旧列表/旧总数并记常驻错误，不白屏、不伪装「还没有操作记录」
+    auditLoadError.value = e instanceof Error ? e.message : '操作审计加载失败，请稍后重试'
   } finally {
     if (seq === auditRequestSeq) auditLoading.value = false
   }
@@ -697,6 +729,7 @@ function syncStockQuery() {
 async function loadLowStock(targetPage: number = stockPage.value) {
   const seq = ++stockListSeq
   stockLoading.value = true
+  stockLoadError.value = ''
   try {
     const res = await api.lowStockAlerts({
       page: targetPage,
@@ -717,7 +750,7 @@ async function loadLowStock(targetPage: number = stockPage.value) {
     syncStockQuery()
   } catch (e) {
     if (seq !== stockListSeq) return
-    fail(e, '低库存预警加载失败，请稍后重试')
+    stockLoadError.value = e instanceof Error ? e.message : '低库存预警加载失败，请稍后重试'
   } finally {
     if (seq === stockListSeq) stockLoading.value = false
   }
@@ -2220,6 +2253,10 @@ async function confirmOrdersBatch() {
             </div>
           </section>
 
+          <p v-if="books.length && bookLoadError" role="status" class="text-xs text-muted leading-relaxed">
+            图书列表刷新失败（{{ bookLoadError }}），以下为上次加载的内容。
+            <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="booksLoading" @click="loadBooks()">重新加载</button>
+          </p>
           <div v-if="books.length" class="space-y-3" :aria-busy="booksLoading">
             <div v-for="book in books" :key="book.id" class="card-surface p-4 flex items-center gap-4">
               <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
@@ -2243,15 +2280,24 @@ async function confirmOrdersBatch() {
           <div v-else-if="booksLoading" class="card-surface px-6 py-8 text-center text-sm text-muted" aria-busy="true">
             正在加载图书列表…
           </div>
-          <div v-else class="card-surface px-6 py-8 text-center" aria-live="polite">
+          <div v-else-if="bookLoadError" class="card-surface px-6 py-8 text-center" role="alert">
+            <h3 class="font-display text-base font-semibold text-ink">图书列表加载失败</h3>
+            <p class="text-xs text-muted mt-2 break-words">{{ bookLoadError }}</p>
+            <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" :disabled="booksLoading" @click="loadBooks()">重新加载</button>
+          </div>
+          <div v-else-if="bookLoadedOnce" class="card-surface px-6 py-8 text-center" aria-live="polite">
             <h3 class="font-display text-base font-semibold text-ink">{{ bookEmptyState.title }}</h3>
             <p class="text-xs text-muted mt-2 break-words">{{ bookEmptyState.hint }}</p>
+          </div>
+          <div v-else class="card-surface px-6 py-8 text-center text-sm text-muted" aria-busy="true">
+            正在加载图书列表…
           </div>
 
           <!-- 分页栏：复用操作审计上一页/下一页 + 页码/总本数样式，加载中禁用防重复请求 -->
           <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
             <p class="text-xs text-muted">
-              第 {{ bookPage }} / {{ Math.max(1, bookTotalPages) }} 页 · 共 {{ bookTotalElements }} 本
+              <template v-if="bookLoadError && !bookLoadedOnce">图书总数暂时无法确认</template>
+              <template v-else>第 {{ bookPage }} / {{ Math.max(1, bookTotalPages) }} 页 · 共 {{ bookTotalElements }} 本</template>
             </p>
             <div class="flex gap-2">
               <button type="button" class="btn-ghost !px-4 !py-2 text-xs disabled:opacity-60"
@@ -2295,6 +2341,7 @@ async function confirmOrdersBatch() {
             </ul>
             <p class="text-xs break-words">
               <template v-if="categories.length">现有分类：{{ categories.map(c => c.name).join('、') }}，categoryName 请填其中之一</template>
+              <template v-else-if="categoryLoadError">分类列表加载失败（{{ categoryLoadError }}），现有分类暂时无法确认，可到「分类管理」标签重新加载后再导入</template>
               <template v-else>当前还没有现有分类，请先在上方「分类管理」标签中新建分类，再把分类名填入 categoryName</template>
             </p>
           </div>
@@ -2396,9 +2443,9 @@ async function confirmOrdersBatch() {
             </p>
           </div>
           <div class="flex flex-wrap gap-2 text-xs shrink-0">
-            <span class="text-ink font-medium">缺货 {{ stockAlerts?.outOfStockCount ?? 0 }}</span>
-            <span class="text-ink font-medium">低库存 {{ stockAlerts?.lowStockCount ?? 0 }}</span>
-            <span class="text-muted">库存未知 {{ stockAlerts?.unknownCount ?? 0 }}</span>
+            <span class="text-ink font-medium">缺货 {{ stockAlerts?.outOfStockCount ?? '—' }}</span>
+            <span class="text-ink font-medium">低库存 {{ stockAlerts?.lowStockCount ?? '—' }}</span>
+            <span class="text-muted">库存未知 {{ stockAlerts?.unknownCount ?? '—' }}</span>
             <span class="text-muted">阈值 ≤ {{ stockAlerts?.threshold ?? 5 }}</span>
           </div>
         </div>
@@ -2413,6 +2460,10 @@ async function confirmOrdersBatch() {
             @click="clearStockSearch">清除</button>
         </form>
 
+        <p v-if="(stockAlerts?.items?.length) && stockLoadError" role="status" class="text-xs text-muted leading-relaxed mb-3">
+          库存预警刷新失败（{{ stockLoadError }}），以下为上次加载的内容。
+          <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="stockLoading" @click="loadLowStock()">重新加载</button>
+        </p>
         <div class="space-y-3">
           <div v-for="book in stockAlerts?.items ?? []" :key="book.id" class="card-surface p-4 flex flex-col sm:flex-row sm:items-center gap-4">
             <div class="w-12 h-16 rounded-lg overflow-hidden bg-accent-soft shrink-0">
@@ -2443,6 +2494,11 @@ async function confirmOrdersBatch() {
           </div>
 
           <p v-if="stockLoading && !stockAlerts" class="text-sm text-muted text-center py-10">正在加载库存预警…</p>
+          <div v-else-if="stockLoadError && !(stockAlerts?.items?.length)" class="px-1 py-8" role="alert">
+            <h3 class="font-display text-base font-semibold">低库存预警加载失败</h3>
+            <p class="text-xs text-muted mt-2 break-words">{{ stockLoadError }}</p>
+            <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" :disabled="stockLoading" @click="loadLowStock()">重新加载</button>
+          </div>
           <div v-else-if="stockLoadedOnce && !(stockAlerts?.items?.length) && stockAppliedQ" class="px-1 py-8">
             <h3 class="font-display text-base font-semibold">没有匹配的低库存图书</h3>
             <p class="text-xs text-muted mt-2">换个关键词试试，或清除搜索查看全部预警图书（统计数字仍为全量口径）。</p>
@@ -2476,8 +2532,17 @@ async function confirmOrdersBatch() {
           <button type="submit" class="btn-primary w-full">添加分类</button>
         </form>
         <div class="lg:col-span-8 space-y-3 min-w-0">
-          <!-- 汇总行：空分类为 0 时也是正常统计文案，不使用告警色 -->
-          <div class="px-1 pb-1">
+          <p v-if="categories.length && categoryLoadError" role="status" class="text-xs text-muted leading-relaxed">
+            分类列表刷新失败（{{ categoryLoadError }}），以下为上次加载的内容。
+            <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadCategories()">重新加载</button>
+          </p>
+          <div v-if="!categories.length && categoryLoadError" class="px-1 py-8" role="alert">
+            <h3 class="font-display text-base font-semibold">分类列表加载失败</h3>
+            <p class="text-xs text-muted mt-2 break-words">{{ categoryLoadError }}</p>
+            <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" @click="loadCategories()">重新加载</button>
+          </div>
+          <!-- 汇总行：空分类为 0 时也是正常统计文案，不使用告警色；加载失败且无旧数据时不报「共 0 个」伪装真空 -->
+          <div v-if="categories.length || (categoriesLoadedOnce && !categoryLoadError)" class="px-1 pb-1">
             <p class="text-sm text-ink">共 {{ categories.length }} 个分类，其中 {{ emptyCategoryCount }} 个空分类</p>
             <p class="text-xs text-muted mt-1">列表顺序即前台与后台分类展示顺序，可点「上移 / 下移」调整；空分类可安全清理，有书分类可「合并到…」或先移走图书。</p>
           </div>
@@ -2648,6 +2713,10 @@ async function confirmOrdersBatch() {
           <p v-else class="text-xs text-muted mt-2">本次没有失败订单；部分失败不回滚已成功的订单。</p>
         </div>
 
+        <p v-if="filteredOrders.length && orderLoadError" role="status" class="text-xs text-muted leading-relaxed mb-3">
+          订单列表刷新失败（{{ orderLoadError }}），以下为上次加载的内容。
+          <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="orderLoading" @click="loadOrders()">重新加载</button>
+        </p>
         <div class="bg-surface rounded-lg px-4">
           <div v-for="order in filteredOrders" :key="order.id" class="py-3 border-b border-line/60 last:border-0 flex flex-col sm:flex-row sm:items-center gap-3">
             <input v-if="orderEffectiveStatus(order) === 'PENDING'"
@@ -2675,6 +2744,10 @@ async function confirmOrdersBatch() {
             </div>
           </div>
           <div v-if="orderLoading && !orderLoadedOnce" class="text-sm text-muted text-center py-10" aria-busy="true">订单加载中…</div>
+          <div v-else-if="orderLoadError && !filteredOrders.length" class="text-center py-10" role="alert">
+            <p class="text-sm text-muted break-words">订单列表加载失败：{{ orderLoadError }}</p>
+            <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" :disabled="orderLoading" @click="loadOrders()">重新加载</button>
+          </div>
           <div v-else-if="orderLoadedOnce && !filteredOrders.length && hasOrderFilter" class="text-center py-10">
             <p class="text-sm text-muted">没有符合条件的订单</p>
             <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" @click="clearOrderFilters">清除筛选</button>
@@ -2747,6 +2820,10 @@ async function confirmOrdersBatch() {
                 @click="clearFaqSearch">清除</button>
             </form>
           </div>
+          <p v-if="faqs.length && faqLoadError" role="status" class="text-xs text-muted leading-relaxed">
+            常见问题列表刷新失败（{{ faqLoadError }}），以下为上次加载的内容。
+            <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="faqLoading" @click="loadFaqs()">重新加载</button>
+          </p>
           <div v-for="faq in faqs" :key="faq.id" class="card-surface p-5 flex flex-col sm:flex-row sm:items-start gap-4">
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -2773,6 +2850,10 @@ async function confirmOrdersBatch() {
             <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" :disabled="faqLoading" @click="clearFaqFilters">清除筛选</button>
           </div>
           <p v-else-if="!faqs.length && faqLoadedOnce" class="text-sm text-muted text-center py-10">暂无常见问题，可在左侧新增</p>
+          <div v-else-if="!faqs.length && faqLoadError" class="text-center py-10" role="alert">
+            <p class="text-sm text-muted break-words">常见问题列表加载失败：{{ faqLoadError }}</p>
+            <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" :disabled="faqLoading" @click="loadFaqs()">重新加载</button>
+          </div>
           <p v-else-if="!faqs.length" class="text-sm text-muted text-center py-10">正在加载常见问题…</p>
           <PaginationBar :page="faqPage" :total-pages="faqTotalPages" :total-elements="faqTotalElements"
             unit="条" :disabled="faqLoading" @change="goFaqPage" />
@@ -3048,6 +3129,10 @@ async function confirmOrdersBatch() {
           </div>
         </div>
 
+        <p v-if="auditLogs.length && auditLoadError" role="status" class="text-xs text-muted leading-relaxed mb-3">
+          操作审计刷新失败（{{ auditLoadError }}），以下为上次加载的内容。
+          <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="auditLoading" @click="loadAuditLogs()">重新加载</button>
+        </p>
         <div class="card-surface overflow-x-auto">
           <table v-if="auditLogs.length" class="w-full min-w-[720px] text-left text-sm">
             <caption class="sr-only">后台操作审计记录，按时间倒序</caption>
@@ -3078,7 +3163,12 @@ async function confirmOrdersBatch() {
             <p class="text-xs text-muted mt-2">换个关键词或动作再试，或清除筛选看全部记录。</p>
             <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" @click="clearAuditFilters">清除筛选</button>
           </div>
-          <div v-else-if="!auditLoading" class="px-6 py-9 text-center">
+          <div v-else-if="!auditLoading && auditLoadError" class="px-6 py-9 text-center" role="alert">
+            <h3 class="font-display text-lg font-semibold">操作审计加载失败</h3>
+            <p class="text-xs text-muted mt-2 break-words">{{ auditLoadError }}</p>
+            <button type="button" class="btn-ghost !px-5 !py-2 text-xs mt-4" :disabled="auditLoading" @click="loadAuditLogs()">重新加载</button>
+          </div>
+          <div v-else-if="!auditLoading && auditLoadedOnce" class="px-6 py-9 text-center">
             <h3 class="font-display text-lg font-semibold">还没有后台操作记录</h3>
             <p class="text-xs text-muted mt-2">完成一次后台操作（如新增图书、确认发货）后，记录会自动出现在这里。</p>
           </div>
