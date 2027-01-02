@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, coverUrl, formatPrice } from '@/api/client'
 import type { Address, Book, UserCouponView } from '@/api/types'
@@ -19,25 +19,35 @@ const submitting = ref(false)
 const checkoutError = ref('')
 /** 正在改数量/移除的图书 id：store 无 pending 守卫，连点 + 会并发以同一 quantity 计算丢一次增量，处理中禁用该条步进与移除。 */
 const pendingBookId = ref<string | null>(null)
+/** 购物车标题：条目被移除/减到 0 后被点按钮随行卸载，焦点落回标题不掉 body。 */
+const cartHeading = ref<HTMLElement | null>(null)
+
+async function focusHeadingIfItemGone(bookId: string) {
+  if (cart.cart?.items.some(i => i.bookId === bookId)) return
+  await nextTick()
+  cartHeading.value?.focus()
+}
 
 async function updateQuantity(bookId: string, quantity: number) {
-  if (pendingBookId.value) return
+  if (pendingBookId.value || submitting.value) return
   pendingBookId.value = bookId
   try {
     await cart.update(bookId, quantity)
   } finally {
     pendingBookId.value = null
   }
+  await focusHeadingIfItemGone(bookId)
 }
 
 async function removeItem(bookId: string) {
-  if (pendingBookId.value) return
+  if (pendingBookId.value || submitting.value) return
   pendingBookId.value = bookId
   try {
     await cart.remove(bookId)
   } finally {
     pendingBookId.value = null
   }
+  await focusHeadingIfItemGone(bookId)
 }
 /** 左栏下方「顺手再看看」：真实高分书填充桌面 void，过滤已在购物车的；加载失败整区隐藏。 */
 const recommendPool = ref<Book[]>([])
@@ -203,14 +213,28 @@ watch(cartTotal, (total) => {
   selectBestCoupon(total)
 })
 
+/**
+ * 提交前状态未落定的原因（购物车第八轮）：改量/加购在飞时订单按服务端购物车
+ * 生成、可能与所见数量金额不一致；地址/券加载中提交会丢默认地址与最优券全价下单。
+ * 未落定时提交钮禁用并明示原因，checkout() 入口同守卫。
+ */
+const checkoutBlockedReason = computed(() => {
+  if (pendingBookId.value) return '正在更新购物车数量，更新完成后可提交订单。'
+  if (cart.addingBookId) return '正在将图书加入购物车，完成后可提交订单。'
+  if (auth.isAuthenticated && addressesLoading.value) return '正在加载收货地址，加载完成后可提交订单。'
+  if (auth.isAuthenticated && couponsLoading.value) return '正在加载优惠券，加载完成后可提交订单。'
+  return ''
+})
+
 async function checkout() {
-  if (submitting.value) return
+  if (submitting.value || checkoutBlockedReason.value) return
   if (!auth.isAuthenticated) {
     toast.show('请先登录后再提交订单')
     router.push({ path: '/login', query: { redirect: '/cart' } })
     return
   }
   submitting.value = true
+  cart.checkoutInProgress = true
   checkoutError.value = ''
   try {
     const order = await api.createOrder(
@@ -233,6 +257,7 @@ async function checkout() {
     toast.show(checkoutError.value, 'error')
   } finally {
     submitting.value = false
+    cart.checkoutInProgress = false
   }
 }
 </script>
@@ -240,7 +265,7 @@ async function checkout() {
 <template>
   <div class="pb-24 lg:pb-0">
     <div class="flex items-baseline justify-between gap-4 mt-1">
-      <h1 class="text-xl font-semibold">购物车<span v-if="cart.cart?.items.length" class="text-sm font-normal text-muted ml-2 tabular-nums">{{ cart.cart.totalQuantity }} 本</span></h1>
+      <h1 ref="cartHeading" tabindex="-1" class="text-xl font-semibold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">购物车<span v-if="cart.cart?.items.length" class="text-sm font-normal text-muted ml-2 tabular-nums">{{ cart.cart.totalQuantity }} 本</span></h1>
       <RouterLink v-if="cart.cart?.items.length" to="/" class="text-[13px] text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">继续选书 →</RouterLink>
     </div>
 
@@ -297,7 +322,7 @@ async function checkout() {
             </div>
             <div class="flex items-center gap-3 mt-3">
               <div class="flex items-center rounded-md border border-line/60 bg-canvas/60" role="group" :aria-label="`《${item.name}》数量`" :aria-describedby="item.stock !== null && item.quantity > item.stock ? `cart-stock-${item.bookId}` : undefined">
-                <button type="button" @click="updateQuantity(item.bookId, item.quantity - 1)" :disabled="pendingBookId === item.bookId" :aria-busy="pendingBookId === item.bookId" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed" :aria-label="item.quantity <= 1 ? `减少《${item.name}》数量，减到 0 将从购物车移除` : `减少《${item.name}》数量`">−</button>
+                <button type="button" @click="updateQuantity(item.bookId, item.quantity - 1)" :disabled="pendingBookId === item.bookId || submitting" :aria-busy="pendingBookId === item.bookId" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed" :aria-label="item.quantity <= 1 ? `减少《${item.name}》数量，减到 0 将从购物车移除` : `减少《${item.name}》数量`">−</button>
                 <span class="w-8 text-center text-sm tabular-nums">
                   <span class="sr-only" aria-live="polite">《{{ item.name }}》当前数量 {{ item.quantity }} 本</span>
                   <span aria-hidden="true">{{ item.quantity }}</span>
@@ -305,13 +330,13 @@ async function checkout() {
                 <button
                   type="button"
                   @click="updateQuantity(item.bookId, item.quantity + 1)"
-                  :disabled="pendingBookId === item.bookId || (item.stock !== null && item.quantity >= item.stock)"
+                  :disabled="pendingBookId === item.bookId || submitting || (item.stock !== null && item.quantity >= item.stock)"
                   :aria-busy="pendingBookId === item.bookId"
                   class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-r-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed"
                   :aria-label="item.stock !== null && item.quantity >= item.stock ? `增加《${item.name}》数量，已达库存上限 ${item.stock} 本` : `增加《${item.name}》数量`"
                 >+</button>
               </div>
-              <button type="button" @click="removeItem(item.bookId)" :disabled="pendingBookId === item.bookId" :aria-busy="pendingBookId === item.bookId" :aria-label="`从购物车移除《${item.name}》`" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed">移除</button>
+              <button type="button" @click="removeItem(item.bookId)" :disabled="pendingBookId === item.bookId || submitting" :aria-busy="pendingBookId === item.bookId" :aria-label="`从购物车移除《${item.name}》`" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed">移除</button>
               <p class="sm:hidden ml-auto text-right shrink-0">
                 <span class="block text-xs text-muted leading-none">小计</span>
                 <span class="font-display text-lg font-semibold text-ink tabular-nums">¥{{ formatPrice(item.subtotal) }}</span>
@@ -357,7 +382,7 @@ async function checkout() {
               class="flex gap-2.5 items-start rounded-md px-2.5 py-2 cursor-pointer transition border focus-within:ring-2 focus-within:ring-accent-muted/50"
               :class="selectedAddressId === a.id ? 'bg-canvas border-accent-muted/40' : 'border-transparent hover:bg-canvas/50'"
             >
-              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" class="mt-0.5 h-4 w-4 shrink-0 accent-accent-muted" :aria-label="`收货地址：${a.receiver}，${a.phone}，${addressText(a)}${a.isDefault ? '（默认地址）' : ''}`" />
+              <input type="radio" name="checkout-address" :value="a.id" v-model="selectedAddressId" :disabled="submitting" class="mt-0.5 h-4 w-4 shrink-0 accent-accent-muted disabled:cursor-not-allowed" :aria-label="`收货地址：${a.receiver}，${a.phone}，${addressText(a)}${a.isDefault ? '（默认地址）' : ''}`" />
               <span class="min-w-0 text-xs leading-relaxed">
                 <span class="font-medium break-words">{{ a.receiver }} · <span class="tabular-nums">{{ a.phone }}</span></span>
                 <span v-if="a.label" class="ml-1 text-muted">「{{ a.label }}」</span>
@@ -385,7 +410,8 @@ async function checkout() {
               id="checkout-coupon"
               name="couponId"
               v-model="selectedCouponId"
-              class="input-field mt-2 !py-2.5 text-sm"
+              :disabled="submitting"
+              class="input-field mt-2 !py-2.5 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
               :aria-describedby="selectedCoupon && couponDiscountAmount > 0 ? 'checkout-coupon-hint' : undefined"
               @change="onCouponChange"
             >
@@ -414,9 +440,10 @@ async function checkout() {
             id="buyer-remark"
             name="buyerRemark"
             v-model="buyerRemark"
+            :disabled="submitting"
             maxlength="200"
             rows="2"
-            class="input-field mt-2 resize-none text-sm"
+            class="input-field mt-2 resize-none text-sm disabled:opacity-60 disabled:cursor-not-allowed"
             aria-describedby="buyer-remark-count"
             placeholder="如包装或送达方面的说明，商家会随订单看到"
           ></textarea>
@@ -440,7 +467,8 @@ async function checkout() {
           </div>
         </dl>
         <p v-if="checkoutError" id="checkout-error" role="alert" class="mt-5 inline-flex max-w-full rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ checkoutError }}</p>
-        <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-describedby="checkoutError ? 'checkout-error' : undefined" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary w-full mt-7 hidden lg:block">
+        <p v-if="checkoutBlockedReason && !submitting" id="checkout-blocked-reason" role="status" class="mt-5 text-xs text-muted leading-relaxed">{{ checkoutBlockedReason }}</p>
+        <button type="button" @click="checkout" :disabled="submitting || !!checkoutBlockedReason" :aria-busy="submitting" :aria-describedby="[checkoutError ? 'checkout-error' : '', checkoutBlockedReason && !submitting ? 'checkout-blocked-reason' : ''].filter(Boolean).join(' ') || undefined" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary w-full mt-7 hidden lg:block">
           {{ submitting ? '提交中…' : '提交订单' }}
         </button>
         <p v-if="!auth.isAuthenticated" class="text-xs text-muted mt-4 leading-relaxed">
@@ -463,7 +491,7 @@ async function checkout() {
         <p class="text-xs text-muted leading-none">应付合计 · <span class="tabular-nums">{{ cart.cart.totalQuantity }} 本</span></p>
         <p class="font-display text-xl font-semibold text-ink tabular-nums leading-tight" aria-live="polite" aria-atomic="true">¥{{ formatPrice(payableTotal) }}</p>
       </div>
-      <button type="button" @click="checkout" :disabled="submitting" :aria-busy="submitting" :aria-describedby="checkoutError ? 'checkout-error' : undefined" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary flex-1 !py-3">
+      <button type="button" @click="checkout" :disabled="submitting || !!checkoutBlockedReason" :aria-busy="submitting" :aria-describedby="[checkoutError ? 'checkout-error' : '', checkoutBlockedReason && !submitting ? 'checkout-blocked-reason' : ''].filter(Boolean).join(' ') || undefined" :aria-label="auth.isAuthenticated ? `提交订单，应付 ¥${formatPrice(payableTotal)}` : `提交订单，应付 ¥${formatPrice(payableTotal)}，需先登录`" class="btn-primary flex-1 !py-3">
         {{ submitting ? '提交中…' : '提交订单' }}
       </button>
     </div>

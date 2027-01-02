@@ -15,7 +15,7 @@ const previewStore = usePreviewStore()
 const hasPreview = computed(() => previewStore.hasPreview(props.book.id))
 // 加购 pending 以 cart store 互斥标记为准：同书多卡同步，本书显示「加入中…」。
 const addingThis = computed(() => cart.addingBookId === props.book.id)
-const addDisabled = computed(() => props.book.stock === 0 || cart.addingBookId !== null)
+const addDisabled = computed(() => props.book.stock === 0 || cart.addingBookId !== null || cart.checkoutInProgress)
 const hasRating = computed(() =>
   props.book.averageRating !== null
   && props.book.averageRating !== undefined

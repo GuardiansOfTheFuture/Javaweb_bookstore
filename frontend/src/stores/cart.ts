@@ -11,6 +11,10 @@ export const useCartStore = defineStore('cart', () => {
   // 书卡本地 pending 同步不了跨实例；且并发加购的完整购物车响应乱序到达会让徽标
   // 短暂回退。store 级单标记：处理中全部加购钮禁用，本书显示「加入中…」。
   const addingBookId = ref<string | null>(null)
+  // 结算提交中标记（购物车第八轮）：下单会按服务端购物车建单并清车，
+  // 提交中再加购会与清车竞态、刚加的书可能被清掉；标记下沉 store，
+  // 购物车推荐卡等所有加购入口同受益。由 CartView checkout() 置位/复位。
+  const checkoutInProgress = ref(false)
   const totalQuantity = computed(() => cart.value?.totalQuantity ?? 0)
   const totalPrice = computed(() => cart.value?.totalPrice ?? 0)
 
@@ -29,8 +33,12 @@ export const useCartStore = defineStore('cart', () => {
   // 「立即购买」据此决定要不要跳购物车（详情第八轮，此前失败也跳）。
   async function add(bookId: string, quantity = 1): Promise<boolean> {
     if (addingBookId.value !== null) return false
-    addingBookId.value = bookId
     const toast = useToastStore()
+    if (checkoutInProgress.value) {
+      toast.show('正在提交订单，稍后再加入购物车', 'error')
+      return false
+    }
+    addingBookId.value = bookId
     try {
       cart.value = await api.addToCart(bookId, quantity)
       toast.show('已加入购物车')
@@ -71,5 +79,5 @@ export const useCartStore = defineStore('cart', () => {
     return result
   }
 
-  return { cart, loading, addingBookId, totalQuantity, totalPrice, refresh, add, update, remove, clear, buyAgain }
+  return { cart, loading, addingBookId, checkoutInProgress, totalQuantity, totalPrice, refresh, add, update, remove, clear, buyAgain }
 })
