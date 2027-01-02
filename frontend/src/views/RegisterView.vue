@@ -69,8 +69,13 @@ function onBlurField(field: Field) {
 }
 const incomplete = computed(() => Object.values(form.value).some((v) => !v.trim()))
 
-// 用户开始修正后旧汇总与服务端错误即失效，不留在 DOM 里被读屏重复播报（与登录页同口径）
-watch(form, () => { errorSummary.value = ''; serverError.value = '' }, { deep: true })
+// 真实输入才清旧汇总与服务端错误：失焦 trim/清理等程序化改值不许误清，用户没修正错误不能自己消失。
+function onInput(field: Field) {
+  if (field === 'cellphone') form.value.cellphone = form.value.cellphone.replace(/[\s-]/g, '')
+  fieldErrors.value[field] = undefined
+  errorSummary.value = ''
+  serverError.value = ''
+}
 
 // 已登录访问 /register 直接回 redirect 或首页（与登录页同口径），不静默注册新账号切换会话。
 watch(
@@ -89,7 +94,8 @@ function validateField(field: Field): string | undefined {
       if (v.length < 2 || v.length > 40) return '用户名需为 2-40 个字符'
       return undefined
     case 'password':
-      if (!form.value.password) return '请输入密码'
+      // 全空格密码后端 @NotBlank 必拒，前端先拦贴字段（密码本身不 trim，长度按原文计）
+      if (!form.value.password.trim()) return '请输入密码'
       if (form.value.password.length < 6) return '密码至少 6 位'
       if (form.value.password.length > 100) return '密码不能超过 100 位'
       return undefined
@@ -152,9 +158,18 @@ async function submit() {
   } catch (e) {
     showPassword.value = false // 失败后回到隐藏，保留的密码不继续明文展示
     const message = e instanceof Error ? e.message : '注册失败，请稍后重试'
-    // 能归属字段的服务端错误贴回字段（如用户名已被注册），其余贴按钮上方；输入全部保留
-    if (message.includes('用户名')) {
-      fieldErrors.value = { ...fieldErrors.value, username: message }
+    // 能归属字段的服务端错误贴回字段（用户名已被注册/邮箱格式/手机号等），其余贴按钮上方；输入全部保留。
+    // 顺序注意：「联系电话」先于「手机号」判，避免电话文案误贴手机号字段。
+    const attributed: Field | undefined =
+      message.includes('用户名') ? 'username'
+      : message.includes('联系电话') ? 'phone'
+      : message.includes('手机号') ? 'cellphone'
+      : message.includes('邮箱') ? 'email'
+      : message.includes('收货地址') ? 'address'
+      : message.includes('密码') ? 'password'
+      : undefined
+    if (attributed) {
+      fieldErrors.value = { ...fieldErrors.value, [attributed]: message }
       await focusFirstError()
     } else {
       serverError.value = message
@@ -191,7 +206,7 @@ async function submit() {
               maxlength="40"
               :aria-invalid="!!fieldErrors.username"
               :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
-              @input="fieldErrors.username = undefined"
+              @input="onInput('username')"
               @blur="onBlurField('username')"
             />
             <p v-if="fieldErrors.username" id="username-error" class="auth-error" role="alert">
@@ -218,7 +233,7 @@ async function submit() {
                 @keydown="trackCapsLock"
                 @keyup="trackCapsLock"
                 @blur="capsLock = false; onBlurField('password')"
-                @input="fieldErrors.password = undefined"
+                @input="onInput('password')"
               />
               <button
                 type="button"
@@ -260,7 +275,7 @@ async function submit() {
               maxlength="15"
               :aria-invalid="!!fieldErrors.cellphone"
               :aria-describedby="fieldErrors.cellphone ? 'cellphone-error' : undefined"
-              @input="form.cellphone = form.cellphone.replace(/[\s-]/g, ''); fieldErrors.cellphone = undefined"
+              @input="onInput('cellphone')"
               @blur="onBlurField('cellphone')"
             />
             <p v-if="fieldErrors.cellphone" id="cellphone-error" class="auth-error" role="alert">
@@ -285,7 +300,7 @@ async function submit() {
               maxlength="40"
               :aria-invalid="!!fieldErrors.email"
               :aria-describedby="fieldErrors.email ? 'email-error' : undefined"
-              @input="fieldErrors.email = undefined"
+              @input="onInput('email')"
               @blur="onBlurField('email')"
             />
             <p v-if="fieldErrors.email" id="email-error" class="auth-error" role="alert">
@@ -307,7 +322,7 @@ async function submit() {
               maxlength="40"
               :aria-invalid="!!fieldErrors.phone"
               :aria-describedby="fieldErrors.phone ? 'phone-error' : undefined"
-              @input="fieldErrors.phone = undefined"
+              @input="onInput('phone')"
               @blur="onBlurField('phone')"
             />
             <p v-if="fieldErrors.phone" id="phone-error" class="auth-error" role="alert">
@@ -331,7 +346,7 @@ async function submit() {
               maxlength="255"
               :aria-invalid="!!fieldErrors.address"
               :aria-describedby="fieldErrors.address ? 'address-error' : undefined"
-              @input="fieldErrors.address = undefined"
+              @input="onInput('address')"
               @blur="onBlurField('address')"
             />
             <p v-if="fieldErrors.address" id="address-error" class="auth-error" role="alert">

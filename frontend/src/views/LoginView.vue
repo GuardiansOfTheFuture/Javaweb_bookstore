@@ -17,13 +17,15 @@ const capsLock = ref(false)
 function trackCapsLock(e: KeyboardEvent) { capsLock.value = !!e.getModifierState?.('CapsLock') }
 /** 服务端错误（账号/口令/限流）：贴在密码字段下，保留用户名、只清密码。 */
 const serverError = ref('')
+/** 非凭据错误（账号锁定/限流/网络/5xx）：密码未被证明有误，落按钮上方表单级错误、不清密码不误标字段。 */
+const formError = ref('')
 const fieldErrors = ref<{ username?: string; password?: string }>({})
 
 const passwordDescribedBy = computed(() =>
   [fieldErrors.value.password ? 'password-error' : serverError.value ? 'login-error' : '', capsLock.value ? 'password-caps' : '']
     .filter(Boolean).join(' ') || undefined,
 )
-const incomplete = computed(() => !username.value.trim() || !password.value)
+const incomplete = computed(() => !username.value.trim() || !password.value.trim())
 
 /** 仅允许站内相对路径 redirect（防 // 外部跳转），否则回首页。 */
 function redirectTarget(): string {
@@ -69,7 +71,8 @@ watch([username, password], () => { errorSummary.value = '' })
 function validate(): boolean {
   const errors: typeof fieldErrors.value = {}
   if (!username.value.trim()) errors.username = '请输入用户名'
-  if (!password.value) errors.password = '请输入密码'
+  // 全空格密码后端 @NotBlank 必拒，前端先拦贴字段，不发请求（密码本身不 trim，含内容按原文提交）
+  if (!password.value.trim()) errors.password = '请输入密码'
   fieldErrors.value = errors
   return Object.keys(errors).length === 0
 }
@@ -83,6 +86,7 @@ async function focusFirstError() {
 async function submit() {
   if (auth.loading) return // 防重复提交；按钮 loading 期间同步禁用且不移位
   serverError.value = ''
+  formError.value = ''
   errorSummary.value = ''
   if (!validate()) {
     errorSummary.value = `有 ${Object.keys(fieldErrors.value).length} 处需要修正，已定位到第一处`
@@ -94,11 +98,20 @@ async function submit() {
     toast.show('欢迎回来')
     router.replace(redirectTarget())
   } catch (e) {
-    serverError.value = e instanceof Error ? e.message : '登录失败，请稍后重试'
-    password.value = '' // 保留用户名，只清密码，改完直接重提
-    showPassword.value = false // 清密码同时回到隐藏，下一次输入不许明文可见
-    await nextTick()
-    document.getElementById('password')?.focus()
+    const message = e instanceof Error ? e.message : '登录失败，请稍后重试'
+    showPassword.value = false // 失败后回到隐藏，保留的密码不继续明文展示
+    if (message === '用户名或密码不正确') {
+      // 只有凭据错误贴密码字段：保留用户名、只清密码，改完直接重提
+      serverError.value = message
+      password.value = ''
+      await nextTick()
+      document.getElementById('password')?.focus()
+    } else {
+      // 锁定/限流/网络等非凭据错误：密码可能本来是对的，不清不误标，表单级明示并聚焦
+      formError.value = message
+      await nextTick()
+      document.getElementById('login-form-error')?.focus()
+    }
   }
 }
 
@@ -111,6 +124,7 @@ async function fillDemo() {
   errorSummary.value = ''
   fieldErrors.value = {}
   serverError.value = ''
+  formError.value = ''
   // 填完焦点落提交钮，回车即可登录，不用再找按钮
   await nextTick()
   document.querySelector<HTMLButtonElement>('.auth-submit')?.focus()
@@ -140,7 +154,7 @@ async function fillDemo() {
             spellcheck="false"
             :aria-invalid="!!fieldErrors.username"
             :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
-            @input="fieldErrors.username = undefined; serverError = ''"
+            @input="fieldErrors.username = undefined; serverError = ''; formError = ''"
             @blur="username = username.trim()"
           />
           <p v-if="fieldErrors.username" id="username-error" class="auth-error" role="alert">
@@ -171,7 +185,7 @@ async function fillDemo() {
               @keydown="trackCapsLock"
               @keyup="trackCapsLock"
               @blur="capsLock = false"
-              @input="fieldErrors.password = undefined; serverError = ''"
+              @input="fieldErrors.password = undefined; serverError = ''; formError = ''"
             />
             <button
               type="button"
@@ -196,10 +210,15 @@ async function fillDemo() {
         </div>
       </div>
 
+      <p v-if="formError" id="login-form-error" class="auth-error mt-5 outline-none" role="alert" tabindex="-1">
+        <span aria-hidden="true">!</span>{{ formError }}
+      </p>
+
       <button
         type="submit"
         :disabled="auth.loading"
         class="auth-submit mt-7"
+        :aria-describedby="formError ? 'login-form-error' : undefined"
         :class="{ 'is-incomplete': incomplete && !auth.loading }"
         :aria-busy="auth.loading"
       >

@@ -38,7 +38,7 @@ onMounted(async () => {
         <div class="mt-auto pt-10">
           <p class="auth-statement">先翻开，<br />再决定带不带走。</p>
           <p class="mt-4 max-w-xs text-sm leading-relaxed text-white/75">每本书可试读前 10%。AI 荐书只查店内书目与 FAQ，查不到的，不瞎编。</p>
-          <!-- 书封条预留 148px：接口回来前骨架占位，说明文字不跳版；无封面整条收起且不留误导说明 -->
+          <!-- 书封条预留 148px：接口回来前骨架占位，说明文字不跳版；无封面/封面坏图整条收起且不留误导说明（@error 逐张剔除，不露破图） -->
           <div v-if="coversLoading || covers.length" class="mt-7 flex h-[148px] items-end">
             <template v-if="coversLoading">
               <div v-for="i in 4" :key="i" class="auth-cover animate-pulse bg-white/10"
@@ -46,6 +46,7 @@ onMounted(async () => {
             </template>
             <template v-else>
               <img v-for="(b, i) in covers" :key="b.id" :src="coverUrl(b.image)" alt="" loading="lazy" decoding="async" draggable="false"
+              @error="covers = covers.filter((c) => c.id !== b.id)"
               class="auth-cover" :style="{ height: `${124 + (i % 2) * 24}px`, transform: `rotate(${(i - 1.5) * 2.2}deg)`, marginLeft: i ? '-14px' : '0', zIndex: i }" />
             </template>
           </div>
