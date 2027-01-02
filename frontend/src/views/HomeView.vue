@@ -12,7 +12,6 @@ import HeroCarousel from '@/components/HeroCarousel.vue'
 import HotSearchKeywords from '@/components/HotSearchKeywords.vue'
 import PaginationBar from '@/components/PaginationBar.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
-import { useToastStore } from '@/stores/toast'
 
 type HeroSlideItem =
   | { key: string; kind: 'book'; book: Book }
@@ -26,11 +25,13 @@ interface TopicBlock {
 
 const route = useRoute()
 const router = useRouter()
-const toast = useToastStore()
 
 const categories = ref<Category[]>([])
 const result = ref<PageResponse<Book> | null>(null)
 const loading = ref(true)
+// 书目加载失败常驻错误（首页第十轮）：首载失败显加载失败不伪装无商品，
+// 刷新失败保留旧网格并明示上次内容+重试，不只靠 toast（与各列表第九轮同口径）。
+const loadError = ref('')
 // 页码与排序筛选同口径入 URL（首页第九轮）：刷新/分享/后退都能恢复，page=1 省略保干净。
 function parsePage(raw: unknown): number {
   const n = typeof raw === 'string' ? Number(raw) : NaN
@@ -220,24 +221,29 @@ async function loadZeroResultFallback() {
 }
 
 // 列表请求序号（首页第八轮）：快速切换筛选/翻页时旧响应可能后到并覆盖新结果，
-// 只让最新一次 load 落地（结果/零结果兜底/toast/loading 收尾同理）。
+// 只让最新一次 load 落地（结果/零结果兜底/loadError/loading 收尾同理）。
 let loadSeq = 0
 
 async function load() {
   const seq = ++loadSeq
   loading.value = true
+  // 分类与书目解耦（首页第十轮）：此前 Promise.all 分类失败连带丢弃已成功的书目、
+  // 整区伪装空；现分类失败保留旧分类，书目成功即落地。
+  const [catsRes, dataRes] = await Promise.allSettled([
+    api.categories(),
+    api.books({
+      page: page.value,
+      size: 24,
+      categoryId: activeCategory.value || undefined,
+      q: query.value || undefined,
+      ...filters.value,
+    }),
+  ])
+  if (seq !== loadSeq) return
   try {
-    const [cats, data] = await Promise.all([
-      api.categories(),
-      api.books({
-        page: page.value,
-        size: 24,
-        categoryId: activeCategory.value || undefined,
-        q: query.value || undefined,
-        ...filters.value,
-      }),
-    ])
-    if (seq !== loadSeq) return
+    if (catsRes.status === 'fulfilled') categories.value = catsRes.value
+    if (dataRes.status === 'rejected') throw dataRes.reason
+    const data = dataRes.value
     // URL 页码越界钳制：超过末页 replace 到末页、结果为 0 却带 page>1 去掉 page，
     // 不把「页码不存在」误报成没有符合条件的商品；watch 会以新页码重新 load。
     if (page.value > 1 && page.value > data.totalPages) {
@@ -245,8 +251,8 @@ async function load() {
       await router.replace({ path: '/', query: { ...route.query, page: target > 1 ? String(target) : undefined } }).catch(() => undefined)
       return
     }
-    categories.value = cats
     result.value = data
+    loadError.value = ''
     // 仅当 URL q 非空且本次真实结果为 0 时才拉兜底推荐；其它情况清空并作废在途推荐请求。
     const urlQ = typeof route.query.q === 'string' ? route.query.q.trim() : ''
     if (urlQ && data.items.length === 0) {
@@ -259,7 +265,8 @@ async function load() {
     if (seq !== loadSeq) return
     zeroResultFallbackSeq++
     zeroResultBooks.value = []
-    toast.show(e instanceof Error ? e.message : '书目加载失败', 'error')
+    // 失败保留旧 result 不白屏；常驻 loadError 明示（首载走错误态，刷新失败上方提示+重试）。
+    loadError.value = e instanceof Error ? e.message : '书目加载失败，请稍后重试'
   } finally {
     if (seq === loadSeq) loading.value = false
   }
@@ -398,11 +405,26 @@ async function changePage(p: number) {
         <CatalogToolbar :filters="filters" @change="changeFilters" />
       </div>
 
-      <div v-if="loading" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+      <!-- 骨架只留尚无数据的首载（首页第十轮）：已有网格刷新时保留旧内容，不整表替换跳版 -->
+      <div v-if="loading && !result" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
         <p class="sr-only" role="status">正在加载书目…</p>
         <SkeletonCard v-for="n in 12" :key="n" aria-hidden="true" />
       </div>
-      <template v-else-if="!result || result.items.length === 0">
+      <!-- 首载失败显加载失败+重试，不伪装「没有找到符合条件的商品」 -->
+      <EmptyState
+        v-else-if="loadError && !result"
+        title="书目加载失败"
+        :description="`没能加载书目（${loadError}），请检查网络后重试。`"
+        class="mt-4"
+      >
+        <button type="button" class="btn-primary" @click="load">重新加载</button>
+      </EmptyState>
+      <template v-else>
+      <p v-if="loadError && result" role="status" class="mt-1 mb-3 text-xs text-muted leading-relaxed">
+        书目刷新失败（{{ loadError }}），以下为上次加载的内容。
+        <button type="button" class="ml-1 font-medium text-brand-text underline underline-offset-4 rounded-sm focus-visible:ring-2 ring-accent-muted/50 outline-none" @click="load">重新加载</button>
+      </p>
+      <template v-if="!result || result.items.length === 0">
         <!-- 区分「搜索零结果（URL q 非空）」与「分类/筛选为空」；q 用 Vue 插值天然转义，不用 v-html -->
         <EmptyState
           :title="emptySearchQuery ? `没找到「${emptySearchQuery}」相关的书` : '没有找到符合条件的商品'"
@@ -432,6 +454,7 @@ async function changePage(p: number) {
           :total-elements="result.totalElements"
           @change="changePage"
         />
+      </template>
       </template>
     </section>
 
