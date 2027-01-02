@@ -28,7 +28,11 @@ const incomplete = computed(() => !username.value.trim() || !password.value)
 /** 仅允许站内相对路径 redirect（防 // 外部跳转），否则回首页。 */
 function redirectTarget(): string {
   const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
+  // 自指认证页（/login、/register）会成功后又被送回认证页；反斜杠形 /\evil 浏览器按站外解析，一并回首页。
+  const pathOnly = raw.split(/[?#]/)[0]
+  const ok = raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\')
+    && pathOnly !== '/login' && pathOnly !== '/register'
+  return ok ? raw : '/'
 }
 const hasRedirect = computed(() => redirectTarget() !== '/')
 /** 带 redirect 进来时明示登录后回哪，不让用户猜刚才的页面还在不在。 */
@@ -136,7 +140,7 @@ async function fillDemo() {
             spellcheck="false"
             :aria-invalid="!!fieldErrors.username"
             :aria-describedby="fieldErrors.username ? 'username-error' : undefined"
-            @input="fieldErrors.username = undefined"
+            @input="fieldErrors.username = undefined; serverError = ''"
             @blur="username = username.trim()"
           />
           <p v-if="fieldErrors.username" id="username-error" class="auth-error" role="alert">

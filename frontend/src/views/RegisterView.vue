@@ -30,7 +30,11 @@ const fieldOrder: Field[] = ['username', 'password', 'cellphone', 'email', 'phon
 /** 仅允许站内相对路径 redirect（防 // 外部跳转），否则回首页；与登录页同口径。 */
 function redirectTarget(): string {
   const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-  return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
+  // 自指认证页（/login、/register）会成功后又被送回认证页；反斜杠形 /\evil 浏览器按站外解析，一并回首页。
+  const pathOnly = raw.split(/[?#]/)[0]
+  const ok = raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\')
+    && pathOnly !== '/login' && pathOnly !== '/register'
+  return ok ? raw : '/'
 }
 const hasRedirect = computed(() => redirectTarget() !== '/')
 const subheading = computed(() =>
@@ -65,8 +69,17 @@ function onBlurField(field: Field) {
 }
 const incomplete = computed(() => Object.values(form.value).some((v) => !v.trim()))
 
-// 用户开始修正后旧汇总即失效，不留在 DOM 里被读屏重复播报（与登录页同口径）
-watch(form, () => { errorSummary.value = '' }, { deep: true })
+// 用户开始修正后旧汇总与服务端错误即失效，不留在 DOM 里被读屏重复播报（与登录页同口径）
+watch(form, () => { errorSummary.value = ''; serverError.value = '' }, { deep: true })
+
+// 已登录访问 /register 直接回 redirect 或首页（与登录页同口径），不静默注册新账号切换会话。
+watch(
+  () => auth.isAuthenticated,
+  (loggedIn) => {
+    if (loggedIn) router.replace(redirectTarget())
+  },
+  { immediate: true },
+)
 
 function validateField(field: Field): string | undefined {
   const v = form.value[field].trim()
