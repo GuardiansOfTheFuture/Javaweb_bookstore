@@ -31,7 +31,12 @@ const toast = useToastStore()
 const categories = ref<Category[]>([])
 const result = ref<PageResponse<Book> | null>(null)
 const loading = ref(true)
-const page = ref(1)
+// 页码与排序筛选同口径入 URL（首页第九轮）：刷新/分享/后退都能恢复，page=1 省略保干净。
+function parsePage(raw: unknown): number {
+  const n = typeof raw === 'string' ? Number(raw) : NaN
+  return Number.isInteger(n) && n >= 1 && n <= 10000 ? n : 1
+}
+const page = ref(parsePage(route.query.page))
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const activeCategory = ref<string | null>(typeof route.query.categoryId === 'string' ? route.query.categoryId : null)
 // 排序/筛选状态来自 URL query，刷新或分享链接都能原样恢复。
@@ -233,6 +238,13 @@ async function load() {
       }),
     ])
     if (seq !== loadSeq) return
+    // URL 页码越界钳制：超过末页 replace 到末页、结果为 0 却带 page>1 去掉 page，
+    // 不把「页码不存在」误报成没有符合条件的商品；watch 会以新页码重新 load。
+    if (page.value > 1 && page.value > data.totalPages) {
+      const target = data.totalPages >= 1 ? data.totalPages : 1
+      await router.replace({ path: '/', query: { ...route.query, page: target > 1 ? String(target) : undefined } }).catch(() => undefined)
+      return
+    }
     categories.value = cats
     result.value = data
     // 仅当 URL q 非空且本次真实结果为 0 时才拉兜底推荐；其它情况清空并作废在途推荐请求。
@@ -261,8 +273,8 @@ onMounted(() => {
 watch(() => route.query, () => {
   query.value = typeof route.query.q === 'string' ? route.query.q : ''
   activeCategory.value = typeof route.query.categoryId === 'string' ? route.query.categoryId : null
-  // 切换任何条件都回到第 1 页，避免停在不存在的页码上。
-  page.value = 1
+  // 页码以 URL 为准；搜索/分类/筛选变更的导航都不带 page，自然回到第 1 页。
+  page.value = parsePage(route.query.page)
   load()
 })
 
@@ -307,9 +319,11 @@ function clearFilters() {
   router.push({ path: '/', query: {} })
 }
 
-function changePage(p: number) {
-  page.value = p
-  load()
+async function changePage(p: number) {
+  if (p === page.value || loading.value) return
+  // 页码写进 URL（push，后退可回上一页）；load 由 route.query watch 触发。
+  await router.push({ path: '/', query: { ...route.query, page: p > 1 ? String(p) : undefined } }).catch(() => undefined)
+  await nextTick()
   scrollToCatalog()
 }
 </script>

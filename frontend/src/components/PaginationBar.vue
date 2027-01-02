@@ -45,7 +45,7 @@ const pageItems = computed<Array<number | 'ellipsis'>>(() => {
         <button
           v-else
           type="button"
-          :disabled="disabled"
+          :disabled="disabled || item === page"
           :aria-label="`第 ${item} 页`"
           :aria-current="item === page ? 'page' : undefined"
           @click="emit('change', item)"

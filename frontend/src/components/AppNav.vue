@@ -21,6 +21,7 @@ const toast = useToastStore()
 type SearchScope = 'desktop' | 'mobile'
 
 const search = ref('')
+const loggingOut = ref(false)
 const mobileOpen = ref(false)
 const userMenuOpen = ref(false)
 
@@ -77,7 +78,21 @@ function scheduleSuggest() {
   }, 250)
 }
 
-watch(search, scheduleSuggest, { flush: 'sync' })
+// 程序化同步搜索框（URL q 变化）时不触发联想，避免导航后下拉自己弹出来。
+let suppressSuggest = false
+watch(search, () => { if (!suppressSuggest) scheduleSuggest() }, { flush: 'sync' })
+
+// 搜索词与 URL q 同步（首页第九轮）：只在 q 本身变化时同步（返回完整首页/分类/后退
+// 不再留旧词），排序等 q 不变的 query 变化不打扰未提交草稿。
+watch(() => route.query.q, (q) => {
+  if (route.path !== '/') return
+  const next = typeof q === 'string' ? q : ''
+  if (next === search.value) return
+  suppressSuggest = true
+  search.value = next
+  suppressSuggest = false
+  closeSuggestions()
+}, { immediate: true })
 
 function focusSearch(scope: SearchScope) {
   suggestScope.value = scope
@@ -137,10 +152,16 @@ function submitSearch() {
 }
 
 async function handleLogout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
   userMenuOpen.value = false
-  await auth.logout()
-  toast.show('已退出登录')
-  router.push('/')
+  try {
+    await auth.logout()
+    toast.show('已退出登录')
+    router.push('/')
+  } finally {
+    loggingOut.value = false
+  }
 }
 </script>
 
@@ -272,7 +293,7 @@ async function handleLogout() {
                 <RouterLink to="/addresses" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition focus-visible:ring-2 ring-inset ring-accent-muted/50 outline-none">收货地址</RouterLink>
                 <RouterLink to="/account" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition focus-visible:ring-2 ring-inset ring-accent-muted/50 outline-none">账号设置</RouterLink>
                 <RouterLink v-if="auth.isAdmin" to="/admin" class="px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition focus-visible:ring-2 ring-inset ring-accent-muted/50 outline-none">运营台</RouterLink>
-                <button @click="handleLogout" class="text-left px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition border-t border-line/60 mt-0.5 focus-visible:ring-2 ring-inset ring-accent-muted/50 outline-none">退出登录</button>
+                <button @click="handleLogout" :disabled="loggingOut" :aria-busy="loggingOut" class="text-left px-3 py-2 rounded-md text-sm text-muted hover:text-ink hover:bg-canvas transition border-t border-line/60 mt-0.5 focus-visible:ring-2 ring-inset ring-accent-muted/50 outline-none disabled:opacity-60">{{ loggingOut ? '退出中…' : '退出登录' }}</button>
               </div>
             </div>
           </template>
@@ -360,7 +381,7 @@ async function handleLogout() {
           <RouterLink v-if="auth.isAuthenticated" to="/addresses" @click="mobileOpen = false" class="pill">收货地址</RouterLink>
           <RouterLink v-if="auth.isAuthenticated" to="/account" @click="mobileOpen = false" class="pill">账号设置</RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin" @click="mobileOpen = false" class="pill">运营台</RouterLink>
-          <button v-if="auth.isAuthenticated" @click="handleLogout(); mobileOpen = false" class="pill">退出登录</button>
+          <button v-if="auth.isAuthenticated" @click="handleLogout(); mobileOpen = false" :disabled="loggingOut" :aria-busy="loggingOut" class="pill disabled:opacity-60">{{ loggingOut ? '退出中…' : '退出登录' }}</button>
           <RouterLink v-if="!auth.isAuthenticated" to="/login" @click="mobileOpen = false" class="pill">登录</RouterLink>
         </div>
       </div>

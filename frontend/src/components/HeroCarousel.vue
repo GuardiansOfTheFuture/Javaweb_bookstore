@@ -31,9 +31,10 @@ const isHovered = ref(false)
 const isFocused = ref(false)
 const isTouching = ref(false)
 const reducedMotion = ref(false)
+const isDocumentHidden = ref(false)
 
 const isPaused = computed(() =>
-  isHovered.value || isFocused.value || isTouching.value || reducedMotion.value)
+  isHovered.value || isFocused.value || isTouching.value || reducedMotion.value || isDocumentHidden.value)
 
 function hasRating(book: Book) {
   return book.averageRating !== null && book.averageRating !== undefined
@@ -91,13 +92,21 @@ function clearTimer() {
 
 function schedule() {
   clearTimer()
-  if (props.slides.length <= 1 || reducedMotion.value) return
+  // 暂停态不排定时器（首页第九轮）：恢复时 isPaused watch 重新计满 5 秒，
+  // 不再出现切后台回来立刻翻页、当前张没看满的情况。
+  if (props.slides.length <= 1 || isPaused.value) return
   timer = setTimeout(() => {
-    if (!isPaused.value && !document.hidden) {
+    if (!isPaused.value) {
       activeIndex.value = (activeIndex.value + 1) % props.slides.length
     }
     schedule()
   }, 5000)
+}
+
+function onVisibilityChange() {
+  isDocumentHidden.value = document.hidden
+  // 隐藏时 isPaused watch 只负责恢复重排，正在跑的定时器在这里清掉。
+  if (document.hidden) clearTimer()
 }
 
 function goTo(index: number) {
@@ -163,6 +172,12 @@ function onTouchEnd(event: TouchEvent) {
   }
 }
 
+// 系统取消触摸（来电/手势接管）只收尾不翻页，不能复用 onTouchEnd 的滑动判定。
+function onTouchCancel() {
+  isTouching.value = false
+  touchDeltaX = 0
+}
+
 function onSlideClick(slide: HeroSlide, event: MouseEvent) {
   if ((event.target as HTMLElement | null)?.closest('a, button')) return
   if (slide.kind === 'book') router.push(`/books/${slide.book.id}`)
@@ -188,12 +203,15 @@ onMounted(() => {
     reducedMotion.value = mediaQuery.matches
     mediaQuery.addEventListener('change', onMotionChange)
   }
+  isDocumentHidden.value = document.hidden
+  document.addEventListener('visibilitychange', onVisibilityChange)
   schedule()
 })
 
 onBeforeUnmount(() => {
   clearTimer()
   mediaQuery?.removeEventListener('change', onMotionChange)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 
@@ -214,7 +232,7 @@ onBeforeUnmount(() => {
       @touchstart.passive="onTouchStart"
       @touchmove.passive="onTouchMove"
       @touchend="onTouchEnd"
-      @touchcancel="onTouchEnd"
+      @touchcancel="onTouchCancel"
     >
       <p class="sr-only" aria-live="polite" aria-atomic="true">{{ liveText }}</p>
 
@@ -1065,6 +1083,13 @@ onBeforeUnmount(() => {
   .hero-desc { font-size: 14px; }
 }
 @media (max-width: 767px) {
+  /* 热词行在移动端会把文案卡顶高、书封压进底部信息带与统计数字重叠（首页第九轮截图抓到）：
+     移动端隐藏卡内热词（筛选视图热门搜索仍在），分类入口单行横滑不换行撑高信息带。 */
+  .hero-hot-in-card { display: none; }
+  .hero-cats { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .hero-cats::-webkit-scrollbar { display: none; }
+  .hero-cat { white-space: nowrap; }
+  .hero-slide-body { padding-bottom: 148px; }
   .hero-strip { gap: 8px 18px; padding: 12px 16px 14px; }
   .hero-stats { gap: 16px; }
   .hero-stat dd { font-size: 18px; }
