@@ -308,6 +308,53 @@ function fail(e: unknown, fallback: string) {
   toast.show(e instanceof Error ? e.message : fallback, 'error')
 }
 
+// ---- 后台表单字段级错误（第十轮）：校验与服务端字段错误贴字段下方胶囊，不只弹 toast ----
+type FieldErrors = Record<string, string>
+const bookErrors = reactive<FieldErrors>({})
+const categoryErrors = reactive<FieldErrors>({})
+const categoryEditErrors = reactive<FieldErrors>({})
+const faqErrors = reactive<FieldErrors>({})
+const previewErrors = reactive<FieldErrors>({})
+/** 低库存补货数量错误按图书 id 存，每行独立贴行内 */
+const restockErrors = reactive<FieldErrors>({})
+/** 分类新增提交中标记：此前只有编辑态有守卫，连点可重复提交 */
+const categoryCreating = ref(false)
+
+function clearFieldErrors(errors: FieldErrors) {
+  for (const k of Object.keys(errors)) delete errors[k]
+}
+function clearFieldError(errors: FieldErrors, field: string) {
+  delete errors[field]
+}
+function focusField(id: string) {
+  void nextTick(() => document.getElementById(id)?.focus())
+}
+/** 把本轮校验结果写入 errors 并聚焦第一个错误字段；无错误返回 true。 */
+function applyFieldErrors(errors: FieldErrors, next: FieldErrors, focusIds: Record<string, string>): boolean {
+  clearFieldErrors(errors)
+  Object.assign(errors, next)
+  const first = Object.keys(next)[0]
+  if (!first) return true
+  if (focusIds[first]) focusField(focusIds[first])
+  return false
+}
+/**
+ * 服务端错误按文案关键词归属到字段（规则 [关键词, 字段, 聚焦 id]，顺序即优先级）：
+ * 归属成功贴字段并聚焦返回 true；无法归属（网络/5xx/权限）返回 false 由调用方 toast，不双报。
+ */
+function applyServerFieldError(errors: FieldErrors, e: unknown, rules: [string, string, string][]): boolean {
+  const msg = e instanceof Error ? e.message : ''
+  for (const [keyword, field, focusId] of rules) {
+    if (msg.includes(keyword)) {
+      clearFieldErrors(errors)
+      errors[field] = msg
+      focusField(focusId)
+      return true
+    }
+  }
+  return false
+}
+
 /** 分类列表独立加载：失败记常驻错误（分类页/导入提示区分加载失败与真空），保留旧列表不伪装「共 0 个分类」。 */
 async function loadCategories() {
   const seq = ++categoryListSeq
@@ -781,9 +828,11 @@ async function restockBook(book: Book) {
   const raw = String(restockQty[book.id] ?? '10').trim()
   const quantity = Number(raw)
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
-    toast.show('补货数量需填写 1 到 9999 之间的整数', 'error')
+    restockErrors[book.id] = '补货数量需填写 1 到 9999 之间的整数'
+    focusField(`restock-qty-${book.id}`)
     return
   }
+  delete restockErrors[book.id]
   if (!window.confirm(`确定为《${book.name}》补货 +${quantity} 本吗？`)) return
   restockingId.value = book.id
   try {
@@ -800,11 +849,13 @@ async function restockBook(book: Book) {
 
 function resetBookForm() {
   editingBookId.value = null
+  clearFieldErrors(bookErrors)
   Object.assign(bookForm, { name: '', author: '', price: 0, stock: '', categoryId: categories.value[0]?.id || '', description: '', image: '' })
 }
 
 function editBook(book: Book) {
   editingBookId.value = book.id
+  clearFieldErrors(bookErrors)
   Object.assign(bookForm, {
     name: book.name,
     author: book.author,
@@ -859,18 +910,27 @@ async function editIssueBook(item: CoverIssue) {
 
 async function saveBook() {
   if (bookSaving.value || uploadingCover.value) return
+  const name = bookForm.name.trim()
+  const author = bookForm.author.trim()
+  const price = Number(bookForm.price)
   const stockRaw = String(bookForm.stock).trim()
   const stock = stockRaw === '' ? null : Number(stockRaw)
-  if (stock !== null && (!Number.isInteger(stock) || stock < 0)) {
-    toast.show('库存需填写非负整数，留空表示库存未知', 'error')
-    return
-  }
+  const next: FieldErrors = {}
+  if (!name) next.name = '请输入书名'
+  if (!author) next.author = '请输入作者'
+  if (!Number.isFinite(price) || price <= 0) next.price = '价格必须大于 0'
+  if (!bookForm.categoryId) next.categoryId = '请选择分类'
+  if (stock !== null && (!Number.isInteger(stock) || stock < 0)) next.stock = '库存需填写非负整数，留空表示库存未知'
+  if (!applyFieldErrors(bookErrors, next, {
+    name: 'admin-book-name', author: 'admin-book-author', price: 'admin-book-price',
+    categoryId: 'admin-book-category', stock: 'admin-book-stock',
+  })) return
   bookSaving.value = true
   try {
     const payload = {
-      name: bookForm.name,
-      author: bookForm.author,
-      price: Number(bookForm.price),
+      name,
+      author,
+      price,
       stock,
       categoryId: bookForm.categoryId,
       description: bookForm.description || null,
@@ -886,7 +946,11 @@ async function saveBook() {
     resetBookForm()
     await loadAll()
   } catch (e) {
-    fail(e, '保存图书失败')
+    if (!applyServerFieldError(bookErrors, e, [
+      ['书名', 'name', 'admin-book-name'], ['作者', 'author', 'admin-book-author'],
+      ['价格', 'price', 'admin-book-price'], ['分类', 'categoryId', 'admin-book-category'],
+      ['库存', 'stock', 'admin-book-stock'], ['简介', 'description', 'admin-book-description'],
+    ])) fail(e, '保存图书失败')
   } finally {
     bookSaving.value = false
   }
@@ -1204,14 +1268,25 @@ async function runImportFile(dryRun: boolean) {
 }
 
 async function saveCategory() {
+  if (categoryCreating.value) return
+  const name = categoryForm.name.trim()
+  const description = categoryForm.description.trim()
+  if (!applyFieldErrors(categoryErrors, name ? {} : { name: '请输入分类名称' },
+    { name: 'admin-category-name' })) return
+  categoryCreating.value = true
   try {
-    await api.createCategory(categoryForm.name, categoryForm.description)
+    await api.createCategory(name, description)
     categoryForm.name = ''
     categoryForm.description = ''
+    clearFieldErrors(categoryErrors)
     toast.show('分类已添加')
     await loadAll()
   } catch (e) {
-    fail(e, '添加分类失败')
+    if (!applyServerFieldError(categoryErrors, e, [['分类', 'name', 'admin-category-name']])) {
+      fail(e, '添加分类失败')
+    }
+  } finally {
+    categoryCreating.value = false
   }
 }
 
@@ -1225,6 +1300,7 @@ function startEditCategory(category: Category) {
   mergingCategoryId.value = null
   mergeTargetId.value = ''
   editingCategoryId.value = category.id
+  clearFieldErrors(categoryEditErrors)
   categoryEditForm.name = category.name
   categoryEditForm.description = category.description ?? ''
 }
@@ -1232,6 +1308,7 @@ function startEditCategory(category: Category) {
 function cancelEditCategory() {
   if (categorySaving.value) return
   editingCategoryId.value = null
+  clearFieldErrors(categoryEditErrors)
   categoryEditForm.name = ''
   categoryEditForm.description = ''
 }
@@ -1240,22 +1317,24 @@ async function saveEditedCategory() {
   if (categorySaving.value || !editingCategoryId.value) return
   const name = categoryEditForm.name.trim()
   const description = categoryEditForm.description.trim()
-  if (!name) {
-    toast.show('请输入分类名称', 'error')
-    return
-  }
+  if (!applyFieldErrors(categoryEditErrors, name ? {} : { name: '请输入分类名称' },
+    { name: `category-edit-name-${editingCategoryId.value}` })) return
   const id = editingCategoryId.value
   categorySaving.value = true
   try {
     await api.updateCategory(id, { name, description })
     toast.show(`分类「${name}」已更新`)
     editingCategoryId.value = null
+    clearFieldErrors(categoryEditErrors)
     categoryEditForm.name = ''
     categoryEditForm.description = ''
     await loadAll()
   } catch (e) {
-    // 失败不退出编辑态、不刷新覆盖表单：保留用户已填内容，toast 展示后端人话 message。
-    fail(e, '保存分类失败，请稍后重试')
+    // 失败不退出编辑态、不刷新覆盖表单：保留用户已填内容，字段错误贴名称、其余 toast 后端人话。
+    if (!applyServerFieldError(categoryEditErrors, e,
+      [['分类', 'name', `category-edit-name-${id}`]])) {
+      fail(e, '保存分类失败，请稍后重试')
+    }
   } finally {
     categorySaving.value = false
   }
@@ -1467,11 +1546,13 @@ async function exportOrders() {
 
 function resetFaqForm() {
   editingFaqId.value = null
+  clearFieldErrors(faqErrors)
   Object.assign(faqForm, { question: '', answer: '', keywords: '', sortOrder: 0, enabled: true })
 }
 
 function editFaq(faq: Faq) {
   editingFaqId.value = faq.id
+  clearFieldErrors(faqErrors)
   Object.assign(faqForm, {
     question: faq.question,
     answer: faq.answer,
@@ -1486,10 +1567,13 @@ async function saveFaq() {
   if (faqSaving.value) return
   const question = faqForm.question.trim()
   const answer = faqForm.answer.trim()
-  if (!question) { toast.show('请输入常见问题的问题', 'error'); return }
-  if (question.length > 200) { toast.show('问题不能超过 200 个字', 'error'); return }
-  if (!answer) { toast.show('请输入常见问题的回答', 'error'); return }
-  if (answer.length > 2000) { toast.show('回答不能超过 2000 个字', 'error'); return }
+  const next: FieldErrors = {}
+  if (!question) next.question = '请输入常见问题的问题'
+  else if (question.length > 200) next.question = '问题不能超过 200 个字'
+  if (!answer) next.answer = '请输入常见问题的回答'
+  else if (answer.length > 2000) next.answer = '回答不能超过 2000 个字'
+  if (!applyFieldErrors(faqErrors, next,
+    { question: 'admin-faq-question', answer: 'admin-faq-answer' })) return
   faqSaving.value = true
   try {
     const payload = {
@@ -1509,7 +1593,10 @@ async function saveFaq() {
     resetFaqForm()
     await loadAll()
   } catch (e) {
-    fail(e, '保存常见问题失败')
+    if (!applyServerFieldError(faqErrors, e, [
+      ['问题', 'question', 'admin-faq-question'], ['回答', 'answer', 'admin-faq-answer'],
+      ['关键词', 'keywords', 'admin-faq-keywords'],
+    ])) fail(e, '保存常见问题失败')
   } finally {
     faqSaving.value = false
   }
@@ -1618,6 +1705,7 @@ const suggestedNextChapterNo = computed(() =>
 
 function resetPreviewForm() {
   editingPreviewId.value = null
+  clearFieldErrors(previewErrors)
   previewForm.chapterNo = suggestedNextChapterNo.value
   previewForm.title = ''
   previewForm.content = ''
@@ -1683,6 +1771,7 @@ async function onPreviewBookSelect() {
 
 function editPreviewChapter(row: AdminPreviewChapter) {
   editingPreviewId.value = row.id
+  clearFieldErrors(previewErrors)
   previewForm.chapterNo = row.chapterNo
   previewForm.title = row.title
   previewForm.content = row.content
@@ -1691,33 +1780,20 @@ function editPreviewChapter(row: AdminPreviewChapter) {
 async function savePreviewChapter() {
   if (previewSaving.value) return
   const bookId = previewBookId.value
-  if (!bookId) {
-    toast.show('请先选择要维护试读的图书', 'error')
-    return
-  }
   const chapterNo = Number(previewForm.chapterNo)
   const title = previewForm.title.trim()
   const content = previewForm.content.trim()
-  if (!Number.isInteger(chapterNo) || chapterNo < 1) {
-    toast.show('章序必须为不小于 1 的整数', 'error')
-    return
-  }
-  if (!title) {
-    toast.show('请输入章节标题', 'error')
-    return
-  }
-  if (title.length > 200) {
-    toast.show('章节标题不能超过 200 个字', 'error')
-    return
-  }
-  if (!content) {
-    toast.show('请输入章节试读正文', 'error')
-    return
-  }
-  if (content.length > 20000) {
-    toast.show('章节试读正文不能超过 20000 个字', 'error')
-    return
-  }
+  const next: FieldErrors = {}
+  if (!bookId) next.bookId = '请先选择要维护试读的图书'
+  if (!Number.isInteger(chapterNo) || chapterNo < 1) next.chapterNo = '章序必须为不小于 1 的整数'
+  if (!title) next.title = '请输入章节标题'
+  else if (title.length > 200) next.title = '章节标题不能超过 200 个字'
+  if (!content) next.content = '请输入章节试读正文'
+  else if (content.length > 20000) next.content = '章节试读正文不能超过 20000 个字'
+  if (!applyFieldErrors(previewErrors, next, {
+    bookId: 'preview-book-select', chapterNo: 'admin-preview-chapter-no',
+    title: 'admin-preview-title', content: 'admin-preview-content',
+  })) return
   previewSaving.value = true
   try {
     const payload = { chapterNo, title, content }
@@ -1732,7 +1808,10 @@ async function savePreviewChapter() {
     resetPreviewForm()
     await Promise.all([loadKnowledgeOverview(), previewStore.refresh()])
   } catch (e) {
-    fail(e, '保存试读章节失败')
+    if (!applyServerFieldError(previewErrors, e, [
+      ['章序', 'chapterNo', 'admin-preview-chapter-no'], ['正文', 'content', 'admin-preview-content'],
+      ['标题', 'title', 'admin-preview-title'], ['图书', 'bookId', 'preview-book-select'],
+    ])) fail(e, '保存试读章节失败')
   } finally {
     previewSaving.value = false
   }
@@ -2138,38 +2217,57 @@ async function confirmOrdersBatch() {
           </div>
         </section>
 
-        <form class="lg:col-span-4 card-surface p-6" :aria-busy="bookSaving || uploadingCover" @submit.prevent="saveBook">
+        <form class="lg:col-span-4 card-surface p-6" novalidate :aria-busy="bookSaving || uploadingCover" @submit.prevent="saveBook">
           <fieldset class="space-y-4 min-w-0" :disabled="bookSaving">
           <h2 class="font-display text-lg font-semibold">{{ editingBookId ? '编辑图书' : '添加新书' }}</h2>
           <div>
             <label class="label-text" for="admin-book-name">书名 *</label>
-            <input id="admin-book-name" name="bookName" v-model="bookForm.name" required aria-required="true" maxlength="100" class="input-field" />
+            <input id="admin-book-name" name="bookName" v-model="bookForm.name" required aria-required="true" maxlength="100" class="input-field"
+              :aria-invalid="bookErrors.name ? 'true' : undefined" :aria-describedby="bookErrors.name ? 'admin-book-name-error' : undefined"
+              @input="clearFieldError(bookErrors, 'name')" />
+            <p v-if="bookErrors.name" id="admin-book-name-error" class="field-error" role="alert">{{ bookErrors.name }}</p>
           </div>
           <div>
             <label class="label-text" for="admin-book-author">作者 *</label>
-            <input id="admin-book-author" name="bookAuthor" v-model="bookForm.author" required aria-required="true" maxlength="100" class="input-field" />
+            <input id="admin-book-author" name="bookAuthor" v-model="bookForm.author" required aria-required="true" maxlength="100" class="input-field"
+              :aria-invalid="bookErrors.author ? 'true' : undefined" :aria-describedby="bookErrors.author ? 'admin-book-author-error' : undefined"
+              @input="clearFieldError(bookErrors, 'author')" />
+            <p v-if="bookErrors.author" id="admin-book-author-error" class="field-error" role="alert">{{ bookErrors.author }}</p>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="label-text" for="admin-book-price">价格 *</label>
-              <input id="admin-book-price" name="bookPrice" v-model.number="bookForm.price" type="number" inputmode="decimal" step="0.01" min="0.01" required aria-required="true" class="input-field tabular-nums" />
+              <input id="admin-book-price" name="bookPrice" v-model.number="bookForm.price" type="number" inputmode="decimal" step="0.01" min="0.01" required aria-required="true" class="input-field tabular-nums"
+                :aria-invalid="bookErrors.price ? 'true' : undefined" :aria-describedby="bookErrors.price ? 'admin-book-price-error' : undefined"
+                @input="clearFieldError(bookErrors, 'price')" />
+              <p v-if="bookErrors.price" id="admin-book-price-error" class="field-error" role="alert">{{ bookErrors.price }}</p>
             </div>
             <div>
               <label class="label-text" for="admin-book-category">分类 *</label>
-              <select id="admin-book-category" name="bookCategory" v-model="bookForm.categoryId" required aria-required="true" class="input-field">
+              <select id="admin-book-category" name="bookCategory" v-model="bookForm.categoryId" required aria-required="true" class="input-field"
+                :aria-invalid="bookErrors.categoryId ? 'true' : undefined" :aria-describedby="bookErrors.categoryId ? 'admin-book-category-error' : undefined"
+                @change="clearFieldError(bookErrors, 'categoryId')">
                 <option disabled value="">选择分类</option>
                 <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
+              <p v-if="bookErrors.categoryId" id="admin-book-category-error" class="field-error" role="alert">{{ bookErrors.categoryId }}</p>
             </div>
           </div>
           <div>
             <label class="label-text" for="admin-book-stock">库存（留空 = 未知）</label>
-            <input id="admin-book-stock" name="bookStock" v-model="bookForm.stock" type="text" inputmode="numeric" aria-describedby="admin-book-stock-hint" placeholder="留空表示库存未知；0 表示缺货" class="input-field tabular-nums" />
+            <input id="admin-book-stock" name="bookStock" v-model="bookForm.stock" type="text" inputmode="numeric" placeholder="留空表示库存未知；0 表示缺货" class="input-field tabular-nums"
+              :aria-invalid="bookErrors.stock ? 'true' : undefined"
+              :aria-describedby="bookErrors.stock ? 'admin-book-stock-hint admin-book-stock-error' : 'admin-book-stock-hint'"
+              @input="clearFieldError(bookErrors, 'stock')" />
+            <p v-if="bookErrors.stock" id="admin-book-stock-error" class="field-error" role="alert">{{ bookErrors.stock }}</p>
             <p id="admin-book-stock-hint" class="text-xs text-muted mt-1">不填为「库存未知」，0 为「缺货」，正整数为在售库存。</p>
           </div>
           <div>
             <label class="label-text" for="admin-book-description">简介（{{ bookForm.description.length }}/255）</label>
-            <textarea id="admin-book-description" name="bookDescription" v-model="bookForm.description" rows="3" maxlength="255" class="input-field resize-none"></textarea>
+            <textarea id="admin-book-description" name="bookDescription" v-model="bookForm.description" rows="3" maxlength="255" class="input-field resize-none"
+              :aria-invalid="bookErrors.description ? 'true' : undefined" :aria-describedby="bookErrors.description ? 'admin-book-description-error' : undefined"
+              @input="clearFieldError(bookErrors, 'description')"></textarea>
+            <p v-if="bookErrors.description" id="admin-book-description-error" class="field-error" role="alert">{{ bookErrors.description }}</p>
           </div>
           <div>
             <label class="label-text" for="admin-book-cover">封面文件（可选）</label>
@@ -2483,13 +2581,19 @@ async function confirmOrdersBatch() {
                 <StockBadge :stock="book.stock" />
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <input v-model="restockQty[book.id]" type="number" min="1" max="9999" step="1" :disabled="restockingId !== null"
-                class="input-field !w-24 !py-1.5 text-sm tabular-nums" :aria-label="`《${book.name}》补货数量`" />
-              <button type="button" @click="restockBook(book)" :disabled="restockingId !== null" :aria-busy="restockingId === book.id"
-                class="btn-primary !px-4 !py-2 text-xs whitespace-nowrap">
-                {{ restockingId === book.id ? '补货中…' : '一键补货' }}
-              </button>
+            <div class="flex flex-col items-end gap-1 shrink-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <input :id="`restock-qty-${book.id}`" v-model="restockQty[book.id]" type="number" min="1" max="9999" step="1" :disabled="restockingId !== null"
+                  class="input-field !w-24 !py-1.5 text-sm tabular-nums" :aria-label="`《${book.name}》补货数量`"
+                  :aria-invalid="restockErrors[book.id] ? 'true' : undefined"
+                  :aria-describedby="restockErrors[book.id] ? `restock-qty-error-${book.id}` : undefined"
+                  @input="delete restockErrors[book.id]" />
+                <button type="button" @click="restockBook(book)" :disabled="restockingId !== null" :aria-busy="restockingId === book.id"
+                  class="btn-primary !px-4 !py-2 text-xs whitespace-nowrap">
+                  {{ restockingId === book.id ? '补货中…' : '一键补货' }}
+                </button>
+              </div>
+              <p v-if="restockErrors[book.id]" :id="`restock-qty-error-${book.id}`" class="field-error" role="alert">{{ restockErrors[book.id] }}</p>
             </div>
           </div>
 
@@ -2519,17 +2623,22 @@ async function confirmOrdersBatch() {
 
       <!-- 分类管理 -->
       <div v-if="tab === 'categories'" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <form class="lg:col-span-4 card-surface p-6 space-y-4" @submit.prevent="saveCategory">
+        <form class="lg:col-span-4 card-surface p-6" novalidate :aria-busy="categoryCreating" @submit.prevent="saveCategory">
+          <fieldset class="space-y-4 min-w-0" :disabled="categoryCreating">
           <h2 class="font-display text-lg font-semibold">新增分类</h2>
           <div>
             <label class="label-text" for="admin-category-name">分类名称 *</label>
-            <input id="admin-category-name" name="categoryName" v-model="categoryForm.name" required aria-required="true" maxlength="100" class="input-field" />
+            <input id="admin-category-name" name="categoryName" v-model="categoryForm.name" required aria-required="true" maxlength="100" class="input-field"
+              :aria-invalid="categoryErrors.name ? 'true' : undefined" :aria-describedby="categoryErrors.name ? 'admin-category-name-error' : undefined"
+              @input="clearFieldError(categoryErrors, 'name')" />
+            <p v-if="categoryErrors.name" id="admin-category-name-error" class="field-error" role="alert">{{ categoryErrors.name }}</p>
           </div>
           <div>
             <label class="label-text" for="admin-category-description">描述</label>
             <input id="admin-category-description" name="categoryDescription" v-model="categoryForm.description" maxlength="255" class="input-field" />
           </div>
-          <button type="submit" class="btn-primary w-full">添加分类</button>
+          <button type="submit" class="btn-primary w-full" :disabled="categoryCreating">{{ categoryCreating ? '添加中…' : '添加分类' }}</button>
+          </fieldset>
         </form>
         <div class="lg:col-span-8 space-y-3 min-w-0">
           <p v-if="categories.length && categoryLoadError" role="status" class="text-xs text-muted leading-relaxed">
@@ -2548,7 +2657,7 @@ async function confirmOrdersBatch() {
           </div>
           <div v-for="(c, index) in categories" :key="c.id" class="card-surface px-5 py-4 min-w-0">
             <!-- 编辑态：名称/描述就地可改，保存/取消；保存中禁用防重复提交 -->
-            <form v-if="editingCategoryId === c.id" class="space-y-3" @submit.prevent="saveEditedCategory">
+            <form v-if="editingCategoryId === c.id" class="space-y-3" novalidate @submit.prevent="saveEditedCategory">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="font-display font-semibold text-sm">编辑分类</p>
                 <span class="text-xs text-muted font-mono break-all">{{ c.id }}</span>
@@ -2556,7 +2665,11 @@ async function confirmOrdersBatch() {
               <div>
                 <label class="label-text" :for="`category-edit-name-${c.id}`">分类名称 *</label>
                 <input :id="`category-edit-name-${c.id}`" v-model="categoryEditForm.name"
-                  maxlength="100" class="input-field" :disabled="categorySaving" placeholder="请输入分类名称" />
+                  maxlength="100" class="input-field" :disabled="categorySaving" placeholder="请输入分类名称"
+                  :aria-invalid="categoryEditErrors.name ? 'true' : undefined"
+                  :aria-describedby="categoryEditErrors.name ? `category-edit-name-error-${c.id}` : undefined"
+                  @input="clearFieldError(categoryEditErrors, 'name')" />
+                <p v-if="categoryEditErrors.name" :id="`category-edit-name-error-${c.id}`" class="field-error" role="alert">{{ categoryEditErrors.name }}</p>
               </div>
               <div>
                 <label class="label-text" :for="`category-edit-desc-${c.id}`">描述</label>
@@ -2760,20 +2873,30 @@ async function confirmOrdersBatch() {
 
       <!-- FAQ 管理（保存后立即生效于知识库检索与 AI 聊天窗） -->
       <div v-if="tab === 'faqs'" class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <form class="lg:col-span-4 card-surface p-6" :aria-busy="faqSaving" @submit.prevent="saveFaq">
+        <form class="lg:col-span-4 card-surface p-6" novalidate :aria-busy="faqSaving" @submit.prevent="saveFaq">
           <fieldset class="space-y-4 min-w-0" :disabled="faqSaving">
           <h2 class="font-display text-lg font-semibold">{{ editingFaqId ? '编辑常见问题' : '新增常见问题' }}</h2>
           <div>
             <label class="label-text" for="admin-faq-question">问题 *</label>
-            <input id="admin-faq-question" name="faqQuestion" v-model="faqForm.question" required aria-required="true" maxlength="200" class="input-field" placeholder="例如：怎么查看我的订单？" />
+            <input id="admin-faq-question" name="faqQuestion" v-model="faqForm.question" required aria-required="true" maxlength="200" class="input-field" placeholder="例如：怎么查看我的订单？"
+              :aria-invalid="faqErrors.question ? 'true' : undefined" :aria-describedby="faqErrors.question ? 'admin-faq-question-error' : undefined"
+              @input="clearFieldError(faqErrors, 'question')" />
+            <p v-if="faqErrors.question" id="admin-faq-question-error" class="field-error" role="alert">{{ faqErrors.question }}</p>
           </div>
           <div>
             <label class="label-text" for="admin-faq-answer">回答 *（{{ faqForm.answer.length }}/2000）</label>
-            <textarea id="admin-faq-answer" name="faqAnswer" v-model="faqForm.answer" required aria-required="true" rows="5" maxlength="2000" class="input-field resize-none" placeholder="填写客服回答，不会自动编造运费或退换规则"></textarea>
+            <textarea id="admin-faq-answer" name="faqAnswer" v-model="faqForm.answer" required aria-required="true" rows="5" maxlength="2000" class="input-field resize-none" placeholder="填写客服回答，不会自动编造运费或退换规则"
+              :aria-invalid="faqErrors.answer ? 'true' : undefined" :aria-describedby="faqErrors.answer ? 'admin-faq-answer-error' : undefined"
+              @input="clearFieldError(faqErrors, 'answer')"></textarea>
+            <p v-if="faqErrors.answer" id="admin-faq-answer-error" class="field-error" role="alert">{{ faqErrors.answer }}</p>
           </div>
           <div>
             <label class="label-text" for="admin-faq-keywords">关键词（逗号分隔）</label>
-            <input id="admin-faq-keywords" name="faqKeywords" v-model="faqForm.keywords" maxlength="500" aria-describedby="admin-faq-keywords-hint" class="input-field" placeholder="买书,下单,购物车" />
+            <input id="admin-faq-keywords" name="faqKeywords" v-model="faqForm.keywords" maxlength="500" class="input-field" placeholder="买书,下单,购物车"
+              :aria-invalid="faqErrors.keywords ? 'true' : undefined"
+              :aria-describedby="faqErrors.keywords ? 'admin-faq-keywords-hint admin-faq-keywords-error' : 'admin-faq-keywords-hint'"
+              @input="clearFieldError(faqErrors, 'keywords')" />
+            <p v-if="faqErrors.keywords" id="admin-faq-keywords-error" class="field-error" role="alert">{{ faqErrors.keywords }}</p>
             <p id="admin-faq-keywords-hint" class="text-xs text-muted mt-1">检索命中依据，支持中英文逗号分隔。</p>
           </div>
           <div class="grid grid-cols-2 gap-3 items-end">
@@ -3024,28 +3147,40 @@ async function confirmOrdersBatch() {
             </form>
             <div>
               <label for="preview-book-select" class="label-text">选择图书</label>
-              <select id="preview-book-select" name="previewBook" v-model="previewBookId" class="input-field !py-2.5 text-sm" @change="onPreviewBookSelect">
+              <select id="preview-book-select" name="previewBook" v-model="previewBookId" class="input-field !py-2.5 text-sm"
+                :aria-invalid="previewErrors.bookId ? 'true' : undefined" :aria-describedby="previewErrors.bookId ? 'preview-book-error' : undefined"
+                @change="onPreviewBookSelect">
                 <option value="" disabled>请选择图书（当前候选 {{ previewBookOptions.length }} 本）</option>
                 <option v-for="b in previewBookOptions" :key="b.id" :value="b.id">{{ b.name }} · {{ b.author }}</option>
               </select>
+              <p v-if="previewErrors.bookId" id="preview-book-error" class="field-error" role="alert">{{ previewErrors.bookId }}</p>
             </div>
 
-            <form class="space-y-3.5 pt-3 border-t border-line/60" @submit.prevent="savePreviewChapter">
+            <form class="space-y-3.5 pt-3 border-t border-line/60" novalidate @submit.prevent="savePreviewChapter">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-semibold text-ink">{{ editingPreviewId ? '编辑试读章节' : '新增试读章节' }}</h3>
                 <span v-if="previewBookTitle" class="text-xs text-muted truncate max-w-[180px]">{{ previewBookTitle }}</span>
               </div>
               <div>
                 <label class="label-text" for="admin-preview-chapter-no">章序（整数，同书内唯一）*</label>
-                <input id="admin-preview-chapter-no" name="previewChapterNo" v-model.number="previewForm.chapterNo" type="number" inputmode="numeric" min="1" step="1" required aria-required="true" class="input-field tabular-nums" />
+                <input id="admin-preview-chapter-no" name="previewChapterNo" v-model.number="previewForm.chapterNo" type="number" inputmode="numeric" min="1" step="1" required aria-required="true" class="input-field tabular-nums"
+                  :aria-invalid="previewErrors.chapterNo ? 'true' : undefined" :aria-describedby="previewErrors.chapterNo ? 'admin-preview-chapter-no-error' : undefined"
+                  @input="clearFieldError(previewErrors, 'chapterNo')" />
+                <p v-if="previewErrors.chapterNo" id="admin-preview-chapter-no-error" class="field-error" role="alert">{{ previewErrors.chapterNo }}</p>
               </div>
               <div>
                 <label class="label-text" for="admin-preview-title">章节标题 *（{{ previewForm.title.length }}/200）</label>
-                <input id="admin-preview-title" name="previewTitle" v-model="previewForm.title" maxlength="200" required aria-required="true" placeholder="例如：演示试读 · 核心看点导读" class="input-field" />
+                <input id="admin-preview-title" name="previewTitle" v-model="previewForm.title" maxlength="200" required aria-required="true" placeholder="例如：演示试读 · 核心看点导读" class="input-field"
+                  :aria-invalid="previewErrors.title ? 'true' : undefined" :aria-describedby="previewErrors.title ? 'admin-preview-title-error' : undefined"
+                  @input="clearFieldError(previewErrors, 'title')" />
+                <p v-if="previewErrors.title" id="admin-preview-title-error" class="field-error" role="alert">{{ previewErrors.title }}</p>
               </div>
               <div>
                 <label class="label-text" for="admin-preview-content">章节正文 *（{{ previewForm.content.length }}/20000）</label>
-                <textarea id="admin-preview-content" name="previewContent" v-model="previewForm.content" rows="6" maxlength="20000" required aria-required="true" placeholder="填写该章公开试读内容。注意：公开接口只按总字数 10% 返回，超出部分读者需购买后阅读。" class="input-field resize-y leading-relaxed"></textarea>
+                <textarea id="admin-preview-content" name="previewContent" v-model="previewForm.content" rows="6" maxlength="20000" required aria-required="true" placeholder="填写该章公开试读内容。注意：公开接口只按总字数 10% 返回，超出部分读者需购买后阅读。" class="input-field resize-y leading-relaxed"
+                  :aria-invalid="previewErrors.content ? 'true' : undefined" :aria-describedby="previewErrors.content ? 'admin-preview-content-error' : undefined"
+                  @input="clearFieldError(previewErrors, 'content')"></textarea>
+                <p v-if="previewErrors.content" id="admin-preview-content-error" class="field-error" role="alert">{{ previewErrors.content }}</p>
               </div>
               <div class="flex gap-2">
                 <button type="submit" class="btn-primary flex-1" :disabled="previewSaving || !previewBookId">

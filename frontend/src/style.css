@@ -239,6 +239,14 @@
     cursor: not-allowed;
     opacity: 0.55;
   }
+  /* 字段级错误标记（后台第十轮）：钢蓝左边线+深边，不用红，与 .auth-input 同口径 */
+  .input-field[aria-invalid="true"] {
+    border-color: rgb(78 85 96);
+    box-shadow: inset 3px 0 0 rgb(60 90 107);
+  }
+  .input-field[aria-invalid="true"]:focus {
+    box-shadow: inset 3px 0 0 rgb(60 90 107), 0 0 0 2px rgba(60, 90, 107, 0.35);
+  }
   .label-text {
     @apply mb-1.5 block text-xs font-medium tracking-wide text-muted;
   }
@@ -286,7 +294,7 @@
     box-shadow: inset 3px 0 0 rgb(60 90 107), 0 0 0 2px rgba(60, 90, 107, 0.35);
   }
   /* 错误深灰玻璃胶囊（浩哥定版）：不用红，深灰半透底+hairline 边贴字段下方 */
-  .auth-error {
+  .auth-error, .field-error {
     @apply mt-2 inline-flex max-w-full items-start gap-1.5 rounded-full px-2.5 py-1 text-xs leading-relaxed [overflow-wrap:anywhere];
     color: rgb(51 65 85);
     background: rgba(51, 65, 85, 0.08);
@@ -365,10 +373,17 @@
   .dark .auth-input[aria-invalid="true"]:focus {
     box-shadow: inset 3px 0 0 rgb(143 180 204), 0 0 0 2px rgba(143, 180, 204, 0.35);
   }
-  .dark .auth-error {
+  .dark .auth-error, .dark .field-error {
     color: rgb(195 206 218);
     background: rgba(143, 180, 204, 0.12);
     border-color: rgba(143, 180, 204, 0.28);
+  }
+  .dark .input-field[aria-invalid="true"] {
+    border-color: rgb(120 140 162);
+    box-shadow: inset 3px 0 0 rgb(143 180 204);
+  }
+  .dark .input-field[aria-invalid="true"]:focus {
+    box-shadow: inset 3px 0 0 rgb(143 180 204), 0 0 0 2px rgba(143, 180, 204, 0.35);
   }
   .dark .auth-submit { background: #EDF2F7; color: #0A1018; }
   .dark .auth-submit:hover:not(:disabled) { background: #8FB4CC; color: #0A1018; }
