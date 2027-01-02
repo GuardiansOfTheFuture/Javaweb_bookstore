@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, formatPrice, stockLabel } from '@/api/client'
 import type { Book, BookPreview, RelatedBook, RelatedBookReason } from '@/api/types'
@@ -39,6 +39,7 @@ const activeGalleryThumb = ref<'cover' | 'preview'>('cover')
 const activeTab = ref<'detail' | 'preview' | 'specs' | 'reviews' | 'related'>('detail')
 
 let detailSeq = 0
+let hashAppliedForId = ''
 let relatedSeq = 0
 let previewSeq = 0
 
@@ -97,10 +98,22 @@ async function load() {
     book.value = loaded
     quantity.value = 1
     activeGalleryThumb.value = 'cover'
+    // 分区在图书渲染后才存在：hash 深链（如 #section-reviews）须等渲染完再落位，
+    // 路由 scrollBehavior 恒回顶部、浏览器原生锚点此时也找不到目标。
+    void nextTick(() => {
+      if (seq !== detailSeq) return
+      setupScrollSpy()
+      // 只在每本书首次渲染时落 hash：到货提醒 409 触发的刷新不把用户拽回旧分区。
+      if (hashAppliedForId !== String(route.params.id)) {
+        hashAppliedForId = String(route.params.id)
+        applyHashSection()
+      }
+    })
   } catch (e) {
     if (seq !== detailSeq) return
     error.value = e instanceof Error ? e.message : '图书加载失败'
     book.value = null
+    teardownScrollSpy()
   } finally {
     if (seq === detailSeq) loading.value = false
   }
@@ -151,6 +164,11 @@ function loadPage() {
 onMounted(loadPage)
 watch(() => route.params.id, () => {
   drawerOpen.value = false
+  // 跳另一本书不带上一本的分区：清 hash、Tab 回商品详情，从页首看新书。
+  activeTab.value = 'detail'
+  if (detailTabs.some(t => `#${t.targetId}` === window.location.hash)) {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }
   loadPage()
 })
 
@@ -176,13 +194,75 @@ async function addToCart(goToCart = false) {
   if (goToCart && added) router.push('/cart')
 }
 
+function revealTab(key: typeof activeTab.value) {
+  // 移动端 Tab 栏横滑：高亮分区（如 hash 直达评价）须滚进可见区，不停在栏外只露半个字。
+  // 只调栏自身 scrollLeft，不用 scrollIntoView（会连带滚动整页、与分区定位打架）。
+  const btn = document.querySelector<HTMLElement>(`[data-tab="${key}"]`)
+  const bar = btn?.parentElement
+  if (!btn || !bar) return
+  const left = btn.offsetLeft - (bar.clientWidth - btn.clientWidth) / 2
+  bar.scrollTo({ left: Math.max(0, left), behavior: 'auto' })
+}
+
 function scrollToTab(key: typeof activeTab.value) {
   activeTab.value = key
+  revealTab(key)
   const item = detailTabs.find(t => t.key === key)
   if (!item) return
+  // 分区写入 hash 供刷新/分享落回同一区；用 replaceState 不走 router，
+  // 避免 scrollBehavior 回顶部与平滑滚动打架，也不污染后退栈。
+  window.history.replaceState(null, '', `#${item.targetId}`)
+  spySuppressedUntil = Date.now() + 900
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   document.getElementById(item.targetId)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
 }
+
+// 手动滚动时 Tab 高亮随所见分区走（此前只在点击时更新、与所见不一致）。
+let scrollSpy: IntersectionObserver | null = null
+let spySuppressedUntil = 0
+
+function teardownScrollSpy() {
+  scrollSpy?.disconnect()
+  scrollSpy = null
+}
+
+function setupScrollSpy() {
+  teardownScrollSpy()
+  if (typeof IntersectionObserver === 'undefined') return
+  scrollSpy = new IntersectionObserver((entries) => {
+    if (Date.now() < spySuppressedUntil) return
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const tab = detailTabs.find(t => t.targetId === entry.target.id)
+      if (tab && tab.key !== activeTab.value) {
+        activeTab.value = tab.key
+        revealTab(tab.key)
+      }
+    }
+  }, { rootMargin: '-25% 0px -65% 0px' })
+  for (const tab of detailTabs) {
+    const el = document.getElementById(tab.targetId)
+    if (el) scrollSpy.observe(el)
+  }
+}
+
+function applyHashSection() {
+  const tab = detailTabs.find(t => `#${t.targetId}` === window.location.hash)
+  if (!tab) return
+  activeTab.value = tab.key
+  revealTab(tab.key)
+  spySuppressedUntil = Date.now() + 1600
+  document.getElementById(tab.targetId)?.scrollIntoView({ behavior: 'auto', block: 'start' })
+  // 试读/相关推荐异步展开会把目标分区顶偏（移动端尤甚），落稳后再对齐一次；
+  // hash 已被用户改动（点了别的 Tab）则不抢滚动。
+  window.setTimeout(() => {
+    if (window.location.hash === `#${tab.targetId}`) {
+      document.getElementById(tab.targetId)?.scrollIntoView({ behavior: 'auto', block: 'start' })
+    }
+  }, 700)
+}
+
+onBeforeUnmount(teardownScrollSpy)
 </script>
 
 <template>
@@ -215,7 +295,10 @@ function scrollToTab(key: typeof activeTab.value) {
     </div>
 
     <EmptyState v-else-if="!book" title="没有找到这本书" :description="error" class="mt-6">
-      <RouterLink to="/" class="btn-primary">去看看其他书</RouterLink>
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <button type="button" class="btn-primary" @click="loadPage">重新加载</button>
+        <RouterLink to="/" class="btn-ghost">去看看其他书</RouterLink>
+      </div>
     </EmptyState>
 
     <template v-else>
@@ -404,6 +487,7 @@ function scrollToTab(key: typeof activeTab.value) {
           v-for="t in detailTabs"
           :key="t.key"
           type="button"
+          :data-tab="t.key"
           :aria-current="activeTab === t.key ? 'true' : undefined"
           @click="scrollToTab(t.key)"
           class="py-3.5 px-3 sm:px-2 text-sm whitespace-nowrap border-b-2 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50"

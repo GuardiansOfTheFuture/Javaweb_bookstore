@@ -92,8 +92,31 @@ function goNextChapter() {
   if (next) selectChapter(next)
 }
 
+const dialogRoot = ref<HTMLElement | null>(null)
+
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open) emit('close')
+  if (!props.open) return
+  if (e.key === 'Escape') {
+    emit('close')
+    return
+  }
+  // aria-modal 抽屉焦点圈闭：Tab/Shift+Tab 只在抽屉内循环，
+  // 不穿出落到被遮罩盖住的详情页控件上；焦点已在外时拉回首/末控件。
+  if (e.key !== 'Tab' || !dialogRoot.value) return
+  const focusables = Array.from(dialogRoot.value.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )).filter(el => el.offsetParent !== null || el === document.activeElement)
+  if (!focusables.length) return
+  const first = focusables[0]
+  const last = focusables[focusables.length - 1]
+  const active = document.activeElement
+  if (e.shiftKey && (active === first || !dialogRoot.value.contains(active))) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && (active === last || !dialogRoot.value.contains(active))) {
+    e.preventDefault()
+    first.focus()
+  }
 }
 
 watch(() => [props.open, props.initialChapterNo, props.preview?.bookId], ([isOpen]) => {
@@ -134,7 +157,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="drawer-fade">
-      <div v-if="open" class="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" aria-labelledby="preview-drawer-title">
+      <div v-if="open" ref="dialogRoot" class="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" aria-labelledby="preview-drawer-title">
         <!-- 遮罩 -->
         <div class="absolute inset-0 bg-black/45 backdrop-blur-[1px]" @click="emit('close')"></div>
 

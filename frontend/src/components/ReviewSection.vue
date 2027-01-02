@@ -68,25 +68,34 @@ function syncForm() {
  * 失败时人话报错且不清空旧列表。syncForm 只在首次加载、换书、发表/删除后回填编辑框，
  * 翻页切筛选不打扰正在输入的内容。
  */
+let loadSeq = 0
+
 async function load(options: { syncForm?: boolean } = {}) {
+  const seq = ++loadSeq
   if (summary.value) refreshing.value = true
   else loading.value = true
   error.value = ''
   try {
-    summary.value = await api.reviews(props.bookId, {
+    const data = await api.reviews(props.bookId, {
       page: page.value,
       size: PAGE_SIZE,
       rating: ratingFilter.value,
     })
+    // 发表/删除刷新、登录态变化、翻页切筛选并发时只认最新一次，旧响应后到不覆盖。
+    if (seq !== loadSeq) return
+    summary.value = data
     // 后端钳制后的页码为准（超页时列表为空但页码如实回显，分页条仍可点回）。
     page.value = summary.value.page
     if (options.syncForm) syncForm()
   } catch (e) {
+    if (seq !== loadSeq) return
     error.value = message(e, '评价暂时加载不出来，请稍后重试')
     if (!summary.value) summary.value = null
   } finally {
-    loading.value = false
-    refreshing.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
@@ -148,7 +157,9 @@ async function submit() {
   try {
     await api.saveReview(props.bookId, { rating: rating.value, content: text })
     toast.show(editing ? '评价已更新' : '评价已发布，感谢分享')
-    // 本人评价 updated_at 最新排最前：刷新当前筛选第 1 页，并同步 mine 与全量汇总。
+    // 本人评价 updated_at 最新排最前：回全部筛选第 1 页才看得见刚发的评价
+    //（停在不匹配的星级筛选下会像没发成功），并同步 mine 与全量汇总。
+    ratingFilter.value = null
     page.value = 1
     await load({ syncForm: true })
   } catch (e) {
@@ -164,6 +175,7 @@ async function removeMine() {
   try {
     await api.deleteMyReview(props.bookId)
     toast.show('已删除我的评价')
+    ratingFilter.value = null
     page.value = 1
     await load({ syncForm: true })
   } catch (e) {
@@ -238,7 +250,7 @@ async function removeMine() {
             aria-describedby="review-content-count"
           ></textarea>
           <div class="mt-4 flex flex-wrap items-center gap-3">
-            <button type="submit" class="btn-primary" :disabled="busy" :aria-busy="busy" :aria-label="bookName ? `${myReview ? '修改' : '发表'}《${bookName}》的评价` : undefined" @click="submit">
+            <button type="submit" class="btn-primary" :disabled="busy" :aria-busy="busy" :aria-label="bookName ? `${myReview ? '修改' : '发表'}《${bookName}》的评价` : undefined">
               {{ busy ? '提交中…' : myReview ? '修改评价' : '发表评价' }}
             </button>
             <button v-if="myReview" type="button" class="rounded text-xs text-muted hover:text-accent-muted transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
