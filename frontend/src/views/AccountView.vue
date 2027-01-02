@@ -403,12 +403,13 @@ watch(
 
     <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       <!-- 本人资料 -->
-      <form class="card-surface p-6 sm:p-8 space-y-5" aria-labelledby="account-profile-heading" @submit.prevent="saveProfile">
+      <form class="card-surface p-6 sm:p-8 space-y-5" aria-labelledby="account-profile-heading" :aria-busy="savingProfile" @submit.prevent="saveProfile">
         <div>
           <h2 id="account-profile-heading" class="font-display text-xl font-semibold">账号资料</h2>
           <p class="text-xs text-muted mt-1">仅可修改本人信息，服务端以登录会话为准。</p>
         </div>
 
+        <fieldset class="space-y-5 min-w-0" :disabled="savingProfile">
         <div>
           <label class="label-text" for="account-username">用户名（不可修改）</label>
           <input id="account-username" name="username" :value="username" disabled autocomplete="username" aria-describedby="account-username-hint" class="input-field opacity-60 cursor-not-allowed" />
@@ -440,15 +441,17 @@ watch(
         <button type="submit" :disabled="savingProfile" :aria-busy="savingProfile" :aria-describedby="profileError ? 'account-profile-error' : profileSuccess ? 'account-profile-success' : undefined" class="btn-primary w-full !py-3">
           {{ savingProfile ? '保存中…' : '保存资料' }}
         </button>
+        </fieldset>
       </form>
 
       <!-- 修改密码 -->
-      <form class="card-surface p-6 sm:p-8 space-y-5" aria-labelledby="account-password-heading" @submit.prevent="changePassword">
+      <form class="card-surface p-6 sm:p-8 space-y-5" aria-labelledby="account-password-heading" :aria-busy="changingPassword" @submit.prevent="changePassword">
         <div>
           <h2 id="account-password-heading" class="font-display text-xl font-semibold">修改密码</h2>
           <p class="text-xs text-muted mt-1">需要先验证当前密码，新密码至少 6 个字符。</p>
         </div>
 
+        <fieldset class="space-y-5 min-w-0" :disabled="changingPassword">
         <div>
           <label class="label-text" for="current-password">当前密码 *</label>
           <input id="current-password" name="currentPassword" v-model="passwordForm.currentPassword" type="password" required aria-required="true" maxlength="100" enterkeyhint="next" class="input-field" placeholder="请输入当前密码" autocomplete="current-password" />
@@ -469,6 +472,7 @@ watch(
         <button type="submit" :disabled="changingPassword" :aria-busy="changingPassword" :aria-describedby="passwordError ? 'account-password-error' : passwordSuccess ? 'account-password-success' : undefined" class="btn-primary w-full !py-3">
           {{ changingPassword ? '修改中…' : '修改密码' }}
         </button>
+        </fieldset>
 
         <div class="text-xs text-muted space-y-1.5 pt-1 border-t border-line/60">
           <p>改密成功后，除当前设备外的其他登录会话会失效，当前设备保持登录；口令继续以 PBKDF2 哈希存储。</p>

@@ -116,7 +116,7 @@ function goPage(target: number) {
 
 /** 点击一条：先标记已读（幂等），优先跳关联订单详情，其次跳通知自带的站内 link（如到货通知跳图书详情）。 */
 async function openNotification(n: Notification) {
-  if (openingId.value) return
+  if (openingId.value || markingAll.value) return
   openingId.value = n.id
   try {
     if (!n.isRead) {
@@ -144,7 +144,7 @@ async function openNotification(n: Notification) {
 }
 
 async function markAllRead() {
-  if (markingAll.value || unreadStore.unreadCount === 0) return
+  if (markingAll.value || openingId.value || unreadStore.unreadCount === 0) return
   markingAll.value = true
   try {
     const res = await api.markAllNotificationsRead()
@@ -244,10 +244,10 @@ onMounted(() => {
       <button
         type="button"
         class="btn-ghost !px-4 !py-2 text-xs sm:text-sm"
-        :disabled="markingAll || unreadStore.unreadCount === 0"
+        :disabled="markingAll || openingId !== null || unreadStore.unreadCount === 0"
         :aria-busy="markingAll"
         :aria-label="`将 ${unreadStore.unreadCount} 条未读通知全部标为已读`"
-        :class="(markingAll || unreadStore.unreadCount === 0) ? 'opacity-50 cursor-not-allowed' : ''"
+        :class="(markingAll || openingId !== null || unreadStore.unreadCount === 0) ? 'opacity-50 cursor-not-allowed' : ''"
         @click="markAllRead"
       >{{ markingAll ? '处理中…' : '全部已读' }}</button>
     </div>
@@ -299,7 +299,7 @@ onMounted(() => {
             type="button"
             class="w-full text-left card-surface p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition hover:border-accent-muted/50 disabled:opacity-70 outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50"
             :class="!n.isRead ? 'border-accent-muted/50 bg-canvas/50' : ''"
-            :disabled="openingId === n.id"
+            :disabled="openingId !== null || markingAll"
             :aria-busy="openingId === n.id"
             :aria-label="`${n.isRead ? '已读' : '未读'}通知：${n.title}`"
             @click="openNotification(n)"
