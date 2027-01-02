@@ -9,7 +9,6 @@ import PaginationBar from '@/components/PaginationBar.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useFavoritesStore } from '@/stores/favorites'
-import { useToastStore } from '@/stores/toast'
 
 const PAGE_SIZE = 12
 
@@ -17,12 +16,12 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const favorites = useFavoritesStore()
-const toast = useToastStore()
 
 const items = ref<Favorite[]>([])
 const loading = ref(false)
 const loadedOnce = ref(false)
 const loadFailed = ref(false)
+const loadError = ref('')
 const page = ref(1)
 const totalElements = ref(0)
 const totalPages = ref(0)
@@ -79,11 +78,12 @@ async function load() {
     totalPages.value = res.totalPages
     loadedOnce.value = true
     loadFailed.value = false
+    loadError.value = ''
   } catch (e) {
     if (seq !== requestSeq) return
-    // 失败保留旧列表不白屏，只 toast 人话
+    // 失败保留旧列表不白屏；常驻 loadError 明示（首载走整页错误态，刷新失败上方提示+重试，不只靠 toast）
     loadFailed.value = true
-    toast.show(e instanceof Error ? e.message : '收藏加载失败', 'error')
+    loadError.value = e instanceof Error ? e.message : '收藏加载失败，请稍后重试'
   } finally {
     if (seq === requestSeq) loading.value = false
   }
@@ -193,6 +193,11 @@ watch(
         @click="clearSearch"
       >清除</button>
     </form>
+
+    <p v-if="loadedOnce && loadError" role="status" class="mt-5 text-xs text-muted leading-relaxed">
+        收藏列表刷新失败（{{ loadError }}），以下为上次加载的内容。
+        <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="loading" @click="load">重新加载</button>
+      </p>
 
     <div v-if="loading && !loadedOnce" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5" aria-busy="true"><span class="sr-only" role="status">收藏加载中</span>
       <SkeletonCard v-for="n in 3" :key="n" />

@@ -19,7 +19,10 @@ const coupons = ref<CouponView[]>([])
 const mine = ref<UserCouponView[]>([])
 const loading = ref(true)
 const loadError = ref('')
+const loadedOnce = ref(false)
 const mineLoading = ref(false)
+const mineLoadError = ref('')
+const mineLoadedOnce = ref(false)
 const claimingId = ref<string | null>(null)
 
 const myCounts = computed<Record<string, number>>(() => {
@@ -64,30 +67,48 @@ function claimDisabled(c: CouponView): boolean {
   return c.phase !== 'CLAIMABLE' || (myCounts.value[c.id] || 0) >= c.perUserLimit || claimingId.value !== null
 }
 
+let availableSeq = 0
+let mineSeq = 0
+
 async function loadAvailable() {
+  const seq = ++availableSeq
   loading.value = true
-  loadError.value = ''
   try {
-    coupons.value = await api.couponsAvailable()
+    const res = await api.couponsAvailable()
+    if (seq !== availableSeq) return
+    coupons.value = res
+    loadedOnce.value = true
+    loadError.value = ''
   } catch (e) {
+    if (seq !== availableSeq) return
+    // 常驻 loadError：首载失败整页错误态，刷新失败保留旧券并上方明示+重试
     loadError.value = e instanceof Error ? e.message : '优惠券加载失败，请稍后重试'
   } finally {
-    loading.value = false
+    if (seq === availableSeq) loading.value = false
   }
 }
 
 async function loadMine() {
   if (!auth.isAuthenticated) {
     mine.value = []
+    mineLoadedOnce.value = false
+    mineLoadError.value = ''
     return
   }
+  const seq = ++mineSeq
   mineLoading.value = true
   try {
-    mine.value = await api.myCoupons()
+    const res = await api.myCoupons()
+    if (seq !== mineSeq) return
+    mine.value = res
+    mineLoadedOnce.value = true
+    mineLoadError.value = ''
   } catch (e) {
-    toast.show(e instanceof Error ? e.message : '我的优惠券加载失败', 'error')
+    if (seq !== mineSeq) return
+    // 常驻 mineLoadError：首载失败不伪装空券包，刷新失败保留旧券包并上方明示+重试，不只靠 toast
+    mineLoadError.value = e instanceof Error ? e.message : '我的优惠券加载失败，请稍后重试'
   } finally {
-    mineLoading.value = false
+    if (seq === mineSeq) mineLoading.value = false
   }
 }
 
@@ -154,10 +175,14 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
 
     <!-- 领券中心 -->
     <div v-if="mainTab === 'center'" class="mt-6">
-      <div v-if="loading" class="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-busy="true"><span class="sr-only" role="status">优惠券加载中</span>
+      <p v-if="loadedOnce && loadError" role="status" class="mb-5 text-xs text-muted leading-relaxed">
+        优惠券列表刷新失败（{{ loadError }}），以下为上次加载的内容。
+        <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="loading" @click="loadAvailable">重新加载</button>
+      </p>
+      <div v-if="loading && !loadedOnce" class="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-busy="true"><span class="sr-only" role="status">优惠券加载中</span>
         <div v-for="n in 4" :key="n" class="skeleton h-40 rounded-xl"></div>
       </div>
-      <div v-else-if="loadError" class="py-5">
+      <div v-else-if="loadError && !loadedOnce" class="py-5">
         <p class="text-sm text-muted">{{ loadError }}</p>
         <button type="button" class="btn-ghost mt-4" @click="loadAvailable">重新加载</button>
       </div>
@@ -218,8 +243,16 @@ watch(() => auth.isAuthenticated, () => { void loadMine() })
           >{{ f.label }}</button>
         </div>
 
-        <div v-if="mineLoading" class="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2" aria-busy="true"><span class="sr-only" role="status">券包加载中</span>
+        <p v-if="mineLoadedOnce && mineLoadError" role="status" class="mt-5 text-xs text-muted leading-relaxed">
+          券包刷新失败（{{ mineLoadError }}），以下为上次加载的内容。
+          <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="mineLoading" @click="loadMine">重新加载</button>
+        </p>
+        <div v-if="mineLoading && !mineLoadedOnce" class="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2" aria-busy="true"><span class="sr-only" role="status">券包加载中</span>
           <div v-for="n in 2" :key="n" class="skeleton h-36 rounded-xl"></div>
+        </div>
+        <div v-else-if="mineLoadError && !mineLoadedOnce" class="mt-5 py-5">
+          <p class="text-sm text-muted">券包加载失败：{{ mineLoadError }}</p>
+          <button type="button" class="btn-ghost mt-4" @click="loadMine">重新加载</button>
         </div>
         <div v-else-if="!filteredMine.length" class="mt-5 py-5">
           <p class="text-sm text-muted">{{ mineFilter === 'ALL' ? '券包还是空的，去领券中心看看。' : '这个分类下暂时没有优惠券。' }}</p>

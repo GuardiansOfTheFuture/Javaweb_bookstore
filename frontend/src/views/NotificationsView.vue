@@ -24,6 +24,7 @@ const keywordInput = ref('')
 const appliedQ = ref('')
 const loadedOnce = ref(false)
 const loading = ref(false)
+const loadError = ref('')
 const markingAll = ref(false)
 const openingId = ref<string | null>(null)
 
@@ -71,10 +72,11 @@ async function load() {
     totalElements.value = res.totalElements
     totalPages.value = res.totalPages
     loadedOnce.value = true
+    loadError.value = ''
   } catch (e) {
     if (seq !== requestSeq) return
-    // 失败保留旧列表/旧总数，只 toast 人话，不白屏
-    toast.show(e instanceof Error ? e.message : '通知加载失败，请稍后重试', 'error')
+    // 失败保留旧列表/旧总数；常驻 loadError 明示（首载走整页错误态，刷新失败上方提示+重试，不只靠 toast）
+    loadError.value = e instanceof Error ? e.message : '通知加载失败，请稍后重试'
   } finally {
     if (seq === requestSeq) loading.value = false
   }
@@ -252,7 +254,12 @@ onMounted(() => {
       >{{ markingAll ? '处理中…' : '全部已读' }}</button>
     </div>
 
-    <div v-if="loading && !items.length" class="mt-6 space-y-3" aria-busy="true"><span class="sr-only" role="status">通知加载中</span>
+    <p v-if="loadedOnce && loadError" role="status" class="mt-6 text-xs text-muted leading-relaxed">
+      通知列表刷新失败（{{ loadError }}），以下为上次加载的内容。
+      <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="loading" @click="load">重新加载</button>
+    </p>
+
+    <div v-if="loading && !loadedOnce" class="mt-6 space-y-3" aria-busy="true"><span class="sr-only" role="status">通知加载中</span>
       <div v-for="n in 4" :key="n" class="skeleton h-24 rounded-2xl"></div>
     </div>
 

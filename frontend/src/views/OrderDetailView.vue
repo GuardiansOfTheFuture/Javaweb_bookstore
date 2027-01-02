@@ -24,6 +24,8 @@ const toast = useToastStore()
 const cartStore = useCartStore()
 const order = ref<Order | null>(null)
 const loading = ref(true)
+const loadError = ref('')
+const notFound = ref(false)
 const acting = ref(false)
 const actionError = ref('')
 const buyAgainLoading = ref(false)
@@ -44,22 +46,38 @@ const normalSteps = computed(() => {
   ]
 })
 
+let requestSeq = 0
+
 async function load() {
+  const seq = ++requestSeq
   loading.value = true
   buyAgainResult.value = null
+  loadError.value = ''
+  notFound.value = false
   try {
-    order.value = await api.order(String(route.params.id))
+    const res = await api.order(String(route.params.id))
+    if (seq !== requestSeq) return
+    order.value = res
   } catch (e) {
+    if (seq !== requestSeq) return
     order.value = null
-    toast.show(e instanceof Error ? e.message : '订单加载失败', 'error')
+    // 403/404 才是「不存在/不属于你」；其余（500/断网）显加载失败+重试，不误报不存在
+    if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+      notFound.value = true
+    } else {
+      loadError.value = e instanceof Error ? e.message : '订单加载失败，请稍后重试'
+    }
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
 async function refreshQuietly() {
+  const seq = ++requestSeq
   try {
-    order.value = await api.order(String(route.params.id))
+    const res = await api.order(String(route.params.id))
+    if (seq !== requestSeq) return
+    order.value = res
   } catch {
     // 保留当前已展示的订单，不覆盖主要报错信息
   }
@@ -145,6 +163,13 @@ watch(() => route.params.id, load)
       <div class="skeleton h-24 rounded-2xl"></div>
       <div class="skeleton h-64 rounded-2xl"></div>
     </div>
+
+    <EmptyState v-else-if="!order && loadError" title="订单加载失败" :description="loadError" class="mt-5 print:hidden">
+      <div class="flex flex-wrap gap-3">
+        <button type="button" class="btn-primary" @click="load">重新加载</button>
+        <RouterLink to="/orders" class="btn-ghost">返回订单列表</RouterLink>
+      </div>
+    </EmptyState>
 
     <EmptyState v-else-if="!order" title="无法查看该订单" description="订单不存在，或你不是该订单的持有人。" class="mt-5 print:hidden">
       <RouterLink to="/orders" class="btn-primary">返回订单列表</RouterLink>

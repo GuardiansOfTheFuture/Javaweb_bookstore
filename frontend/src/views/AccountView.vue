@@ -15,6 +15,8 @@ const auth = useAuthStore()
 const toast = useToastStore()
 
 const loading = ref(true)
+const profileLoaded = ref(false)
+const loadProfileError = ref('')
 const username = ref('')
 const profile = ref<ProfilePayload>({ phone: '', cellphone: '', email: '', address: '' })
 const profileError = ref('')
@@ -273,7 +275,7 @@ async function deleteMyReview(item: MyReview) {
 
 async function load() {
   loading.value = true
-  profileError.value = ''
+  loadProfileError.value = ''
   try {
     const user: User = await api.profile()
     username.value = user.username
@@ -284,8 +286,10 @@ async function load() {
       address: user.address,
     }
     auth.setUser(user)
+    profileLoaded.value = true
   } catch (e) {
-    profileError.value = e instanceof Error ? e.message : '资料加载失败，请稍后重试'
+    // 加载失败单独记：上方常驻提示+重试，未成功加载前资料表单冻结不可保存（不与保存错误混杂）
+    loadProfileError.value = e instanceof Error ? e.message : '资料加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
@@ -401,7 +405,12 @@ watch(
       <div v-for="n in 2" :key="n" class="skeleton h-96 rounded-2xl"></div>
     </div>
 
-    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+    <p v-if="!loading && loadProfileError" role="status" class="mb-5 text-xs text-muted leading-relaxed">
+      账号资料加载失败（{{ loadProfileError }}），资料表单已暂停编辑，加载成功后可继续修改。
+      <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="load">重新加载</button>
+    </p>
+
+    <div v-if="!loading" class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       <!-- 本人资料 -->
       <form class="card-surface p-6 sm:p-8 space-y-5" aria-labelledby="account-profile-heading" :aria-busy="savingProfile" @submit.prevent="saveProfile">
         <div>
@@ -409,7 +418,7 @@ watch(
           <p class="text-xs text-muted mt-1">仅可修改本人信息，服务端以登录会话为准。</p>
         </div>
 
-        <fieldset class="space-y-5 min-w-0" :disabled="savingProfile">
+        <fieldset class="space-y-5 min-w-0" :disabled="savingProfile || !profileLoaded">
         <div>
           <label class="label-text" for="account-username">用户名（不可修改）</label>
           <input id="account-username" name="username" :value="username" disabled autocomplete="username" aria-describedby="account-username-hint" class="input-field opacity-60 cursor-not-allowed" />

@@ -92,10 +92,8 @@ async function load() {
     loadError.value = ''
   } catch (e) {
     if (seq !== requestSeq) return
-    const message = e instanceof Error ? e.message : '收货地址加载失败，请稍后重试'
-    // 已有旧列表时失败只 toast、保留旧列表；首载失败才显示整页错误
-    if (loadedOnce.value) toast.show(message, 'error')
-    else loadError.value = message
+    // 常驻 loadError：首载失败整页错误态，刷新失败保留旧列表并上方明示+重试，不只靠 toast
+    loadError.value = e instanceof Error ? e.message : '收货地址加载失败，请稍后重试'
   } finally {
     if (seq === requestSeq) loading.value = false
   }
@@ -362,11 +360,16 @@ watch(() => auth.token, (token) => {
       >清除</button>
     </form>
 
-    <div v-if="loading && !addresses.length" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <p v-if="loadedOnce && loadError" role="status" class="mb-5 text-xs text-muted leading-relaxed">
+      地址列表刷新失败（{{ loadError }}），以下为上次加载的内容。
+      <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" :disabled="loading" @click="load">重新加载</button>
+    </p>
+
+    <div v-if="loading && !loadedOnce" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div v-for="n in 2" :key="n" class="skeleton h-44 rounded-2xl"></div>
     </div>
 
-    <div v-else-if="loadError" class="py-5">
+    <div v-else-if="loadError && !loadedOnce" class="py-5">
       <p class="text-sm text-muted">{{ loadError }}</p>
       <button type="button" @click="load" class="btn-ghost mt-4">重新加载</button>
     </div>
