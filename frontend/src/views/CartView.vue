@@ -89,6 +89,11 @@ const couponsLoading = ref(false)
 const couponError = ref('')
 /** 用户手动改过券选择后，不再自动改选最优券；下次进入结算/下单成功后重置。 */
 let couponTouched = false
+/** 手动选的券因金额跌破门槛被清除时的说明（第九轮：此前静默清除、应付跳变无解释）。 */
+const couponNotice = ref('')
+/** 地址/优惠券加载请求序号：登录态变化与手动重试并发时只认最新响应。 */
+let addressesSeq = 0
+let couponsSeq = 0
 
 function addressText(a: Address): string {
   return [a.province, a.city, a.district, a.detail].filter(Boolean).join(' ')
@@ -96,24 +101,29 @@ function addressText(a: Address): string {
 
 /** 登录后加载本人地址并默认选中默认地址；未登录时不请求地址接口（仍可加购）。 */
 async function loadAddresses() {
+  const seq = ++addressesSeq
   if (!auth.isAuthenticated) {
     addresses.value = []
     selectedAddressId.value = null
+    addressesLoading.value = false
     return
   }
   addressesLoading.value = true
   addressError.value = ''
   try {
     // 结算选地址需全量：size=100 一次取完（本人上限 10 条），默认地址仍排第一
-    addresses.value = (await api.addresses(1, 100)).items
+    const items = (await api.addresses(1, 100)).items
+    if (seq !== addressesSeq) return
+    addresses.value = items
     const def = addresses.value.find(a => a.isDefault)
     selectedAddressId.value = def ? def.id : (addresses.value[0]?.id ?? null)
   } catch (e) {
+    if (seq !== addressesSeq) return
     addresses.value = []
     selectedAddressId.value = null
     addressError.value = e instanceof Error ? e.message : '收货地址加载失败'
   } finally {
-    addressesLoading.value = false
+    if (seq === addressesSeq) addressesLoading.value = false
   }
 }
 
@@ -127,6 +137,7 @@ onMounted(() => {
 watch(() => auth.isAuthenticated, () => {
   void loadAddresses()
   couponTouched = false
+  couponNotice.value = ''
   selectedCouponId.value = ''
   void loadCoupons()
 })
@@ -159,15 +170,19 @@ function couponOptionLabel(c: UserCouponView, total: number): string {
 }
 
 async function loadCoupons() {
+  const seq = ++couponsSeq
   if (!auth.isAuthenticated) {
     usableCoupons.value = []
     selectedCouponId.value = ''
+    couponsLoading.value = false
     return
   }
   couponsLoading.value = true
   couponError.value = ''
   try {
-    usableCoupons.value = await api.usableCoupons()
+    const coupons = await api.usableCoupons()
+    if (seq !== couponsSeq) return
+    usableCoupons.value = coupons
     if (selectedCouponId.value && !usableCoupons.value.some(c =>
       c.id === selectedCouponId.value && couponEligible(c, cartTotal.value))) {
       selectedCouponId.value = ''
@@ -176,16 +191,18 @@ async function loadCoupons() {
       selectBestCoupon(cartTotal.value)
     }
   } catch (e) {
+    if (seq !== couponsSeq) return
     usableCoupons.value = []
     selectedCouponId.value = ''
     couponError.value = e instanceof Error ? e.message : '优惠券加载失败'
   } finally {
-    couponsLoading.value = false
+    if (seq === couponsSeq) couponsLoading.value = false
   }
 }
 
 function onCouponChange() {
   couponTouched = true
+  couponNotice.value = ''
 }
 
 function selectBestCoupon(total: number) {
@@ -204,13 +221,21 @@ function selectBestCoupon(total: number) {
 // 数量变化会改变门槛与最优券：用户没手动改过时自动重选最优券；手动改过时只清理已不可用的选择。
 watch(cartTotal, (total) => {
   if (couponTouched) {
+    const cleared = usableCoupons.value.find(c => c.id === selectedCouponId.value)
     if (selectedCouponId.value && !usableCoupons.value.some(c =>
       c.id === selectedCouponId.value && couponEligible(c, total))) {
       selectedCouponId.value = ''
+      // 静默清除会让应付无故跳变：明示哪张券因未达门槛被取消使用
+      if (cleared) couponNotice.value = `「${cleared.name}」本单未达使用门槛，已取消使用。`
     }
     return
   }
   selectBestCoupon(total)
+})
+
+// 提交失败后用户改了数量/地址/券，旧失败原因与当前状态已不一致，清掉常驻错误。
+watch([cartTotal, selectedAddressId, selectedCouponId], () => {
+  if (!submitting.value) checkoutError.value = ''
 })
 
 /**
@@ -247,6 +272,7 @@ async function checkout() {
     idempotencyKey.value = newIdempotencyKey()
     buyerRemark.value = ''
     selectedCouponId.value = ''
+    couponNotice.value = ''
     couponTouched = false
     await cart.refresh()
     toast.show('下单成功')
@@ -269,7 +295,7 @@ async function checkout() {
       <RouterLink v-if="cart.cart?.items.length" to="/" class="text-[13px] text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">继续选书 →</RouterLink>
     </div>
 
-    <div v-if="cart.loading" class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" aria-busy="true">
+    <div v-if="cart.loading && !cart.cart" class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" aria-busy="true">
       <p class="sr-only" role="status">加载购物车中…</p>
       <div class="lg:col-span-8 card-surface border border-line/60 divide-y divide-line/60 overflow-hidden" aria-hidden="true">
         <div v-for="n in 2" :key="n" class="p-4 sm:p-5 flex gap-4 items-center">
@@ -290,11 +316,21 @@ async function checkout() {
       </div>
     </div>
 
+    <EmptyState v-else-if="!cart.cart?.items.length && cart.loadError" title="购物车加载失败" :description="cart.loadError" class="mt-5">
+      <button type="button" class="btn-primary" @click="cart.refresh()">重新加载</button>
+      <RouterLink to="/" class="btn-ghost">去选书</RouterLink>
+    </EmptyState>
+
     <EmptyState v-else-if="!cart.cart?.items.length" title="购物车还是空的" description="去挑一本喜欢的书，开启一段安静的阅读。" class="mt-5">
       <RouterLink to="/" class="btn-primary">去选书</RouterLink>
     </EmptyState>
 
-    <div v-else class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <p v-if="cart.cart?.items.length && cart.loadError" role="status" class="mt-5 text-xs text-muted leading-relaxed">
+      购物车刷新失败（{{ cart.loadError }}），以下为上次加载的内容。
+      <button type="button" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="cart.refresh()">重新加载</button>
+    </p>
+
+    <div v-if="cart.cart?.items.length" class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div class="lg:col-span-8">
         <section class="card-surface border border-line/60 overflow-hidden" aria-label="购物车图书">
         <div
@@ -322,7 +358,7 @@ async function checkout() {
             </div>
             <div class="flex items-center gap-3 mt-3">
               <div class="flex items-center rounded-md border border-line/60 bg-canvas/60" role="group" :aria-label="`《${item.name}》数量`" :aria-describedby="item.stock !== null && item.quantity > item.stock ? `cart-stock-${item.bookId}` : undefined">
-                <button type="button" @click="updateQuantity(item.bookId, item.quantity - 1)" :disabled="pendingBookId === item.bookId || submitting" :aria-busy="pendingBookId === item.bookId" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed" :aria-label="item.quantity <= 1 ? `减少《${item.name}》数量，减到 0 将从购物车移除` : `减少《${item.name}》数量`">−</button>
+                <button type="button" @click="updateQuantity(item.bookId, item.quantity - 1)" :disabled="pendingBookId !== null || submitting" :aria-busy="pendingBookId === item.bookId" class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-l-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed" :aria-label="item.quantity <= 1 ? `减少《${item.name}》数量，减到 0 将从购物车移除` : `减少《${item.name}》数量`">−</button>
                 <span class="w-8 text-center text-sm tabular-nums">
                   <span class="sr-only" aria-live="polite">《{{ item.name }}》当前数量 {{ item.quantity }} 本</span>
                   <span aria-hidden="true">{{ item.quantity }}</span>
@@ -330,13 +366,13 @@ async function checkout() {
                 <button
                   type="button"
                   @click="updateQuantity(item.bookId, item.quantity + 1)"
-                  :disabled="pendingBookId === item.bookId || submitting || (item.stock !== null && item.quantity >= item.stock)"
+                  :disabled="pendingBookId !== null || submitting || (item.stock !== null && item.quantity >= item.stock)"
                   :aria-busy="pendingBookId === item.bookId"
                   class="w-9 h-9 text-base text-muted hover:text-accent-muted hover:bg-surface/70 rounded-r-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed"
                   :aria-label="item.stock !== null && item.quantity >= item.stock ? `增加《${item.name}》数量，已达库存上限 ${item.stock} 本` : `增加《${item.name}》数量`"
                 >+</button>
               </div>
-              <button type="button" @click="removeItem(item.bookId)" :disabled="pendingBookId === item.bookId || submitting" :aria-busy="pendingBookId === item.bookId" :aria-label="`从购物车移除《${item.name}》`" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed">移除</button>
+              <button type="button" @click="removeItem(item.bookId)" :disabled="pendingBookId !== null || submitting" :aria-busy="pendingBookId === item.bookId" :aria-label="`从购物车移除《${item.name}》`" class="text-xs text-muted hover:text-accent-muted transition px-2 py-2 -my-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:opacity-40 disabled:cursor-not-allowed">移除</button>
               <p class="sm:hidden ml-auto text-right shrink-0">
                 <span class="block text-xs text-muted leading-none">小计</span>
                 <span class="font-display text-lg font-semibold text-ink tabular-nums">¥{{ formatPrice(item.subtotal) }}</span>
@@ -391,11 +427,11 @@ async function checkout() {
               </span>
             </label>
           </div>
-          <div v-else class="mt-3 text-xs text-muted leading-relaxed">
+          <div v-else-if="!addressError" class="mt-3 text-xs text-muted leading-relaxed">
             <p>还没有收货地址，<RouterLink to="/addresses" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去新增收货地址</RouterLink>。</p>
             <p class="mt-1.5">不选地址也可下单，将用注册时填写的地址收货。</p>
           </div>
-          <p v-if="addressError" role="alert" class="mt-2 inline-flex rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ addressError }}</p>
+          <p v-if="addressError" role="alert" class="mt-2 inline-flex items-center gap-2 rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ addressError }}<button type="button" class="text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadAddresses()">重新加载</button></p>
         </div>
 
         <!-- 优惠券：登录后加载本人可用券，默认自动选优惠最大的一张，可手动改为不使用 -->
@@ -427,10 +463,11 @@ async function checkout() {
               已选「{{ selectedCoupon.name }}」，本单可优惠 <span class="tabular-nums">¥{{ formatPrice(couponDiscountAmount) }}</span>。
             </p>
           </template>
-          <p v-else class="text-xs text-muted mt-2 leading-relaxed">
+          <p v-if="couponNotice" role="status" class="text-xs text-muted mt-2 leading-relaxed">{{ couponNotice }}</p>
+          <p v-else-if="!usableCoupons.length && !couponsLoading && !couponError" class="text-xs text-muted mt-2 leading-relaxed">
             暂无可用优惠券，<RouterLink to="/coupons" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去领券中心看看</RouterLink>。
           </p>
-          <p v-if="couponError" role="alert" class="mt-2 inline-flex rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ couponError }}</p>
+          <p v-if="couponError" role="alert" class="mt-2 inline-flex items-center gap-2 rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ couponError }}<button type="button" class="text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadCoupons()">重新加载</button></p>
         </div>
 
         <!-- 买家备注：选填、最多 200 字，随订单给商家看；不承诺商家一定照办 -->

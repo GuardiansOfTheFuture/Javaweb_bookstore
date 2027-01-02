@@ -18,14 +18,25 @@ export const useCartStore = defineStore('cart', () => {
   const totalQuantity = computed(() => cart.value?.totalQuantity ?? 0)
   const totalPrice = computed(() => cart.value?.totalPrice ?? 0)
 
+  // 刷新失败原因（购物车第九轮）：此前失败被吞、首次加载失败时购物车页
+  // 显示「购物车还是空的」假空状态且无重试。失败保留旧数据并记原因，
+  // 页面据此区分真空与加载失败；成功即清除。
+  const loadError = ref('')
+  let refreshSeq = 0
+
   async function refresh() {
+    const seq = ++refreshSeq
     loading.value = true
     try {
-      cart.value = await api.getCart()
-    } catch {
-      // Non-blocking: display empty state rather than breaking the page.
+      const fresh = await api.getCart()
+      if (seq !== refreshSeq) return // 并发刷新只认最新，旧响应不覆盖
+      cart.value = fresh
+      loadError.value = ''
+    } catch (e) {
+      if (seq !== refreshSeq) return
+      loadError.value = e instanceof Error ? e.message : '购物车加载失败'
     } finally {
-      loading.value = false
+      if (seq === refreshSeq) loading.value = false
     }
   }
 
@@ -79,5 +90,5 @@ export const useCartStore = defineStore('cart', () => {
     return result
   }
 
-  return { cart, loading, addingBookId, checkoutInProgress, totalQuantity, totalPrice, refresh, add, update, remove, clear, buyAgain }
+  return { cart, loading, loadError, addingBookId, checkoutInProgress, totalQuantity, totalPrice, refresh, add, update, remove, clear, buyAgain }
 })
