@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, formatPrice, stockLabel } from '@/api/client'
+import { api, ApiError, formatPrice, stockLabel } from '@/api/client'
 import type { Book, BookPreview, RelatedBook, RelatedBookReason } from '@/api/types'
 import BookCover from '@/components/BookCover.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -25,6 +25,10 @@ const book = ref<Book | null>(null)
 const loading = ref(true)
 const quantity = ref(1)
 const error = ref('')
+// 404 才是「没有找到这本书」；500/断网显加载失败带重试，不误报不存在（详情第十轮）。
+const notFound = ref(false)
+// 同书刷新（到货提醒 409）失败保留旧详情，常驻明示上次内容带重试，不整页丢失。
+const refreshError = ref('')
 const related = ref<RelatedBook[]>([])
 const relatedLoading = ref(true)
 const relatedError = ref('')
@@ -90,14 +94,23 @@ const specRows = computed(() => {
 
 async function load() {
   const seq = ++detailSeq
-  loading.value = true
+  // 同书刷新保留旧详情与数量、不整页骨架；首载/跳另一本书才骨架（不显旧书冒充新书）。
+  const isRefresh = book.value !== null && book.value.id === String(route.params.id)
+  if (!isRefresh) loading.value = true
   error.value = ''
+  refreshError.value = ''
   try {
     const loaded = await api.book(String(route.params.id))
     if (seq !== detailSeq) return
     book.value = loaded
-    quantity.value = 1
-    activeGalleryThumb.value = 'cover'
+    notFound.value = false
+    if (!isRefresh) {
+      quantity.value = 1
+      activeGalleryThumb.value = 'cover'
+    } else if (loaded.stock !== null && loaded.stock > 0) {
+      // 刷新后库存可能变小：数量钳制到可购上限，不保留超库存数量。
+      quantity.value = Math.min(quantity.value, Math.max(1, Math.min(99, loaded.stock)))
+    }
     // 分区在图书渲染后才存在：hash 深链（如 #section-reviews）须等渲染完再落位，
     // 路由 scrollBehavior 恒回顶部、浏览器原生锚点此时也找不到目标。
     void nextTick(() => {
@@ -111,9 +124,16 @@ async function load() {
     })
   } catch (e) {
     if (seq !== detailSeq) return
-    error.value = e instanceof Error ? e.message : '图书加载失败'
-    book.value = null
-    teardownScrollSpy()
+    const message = e instanceof Error && e.message ? e.message : '图书加载失败，请稍后重试'
+    if (isRefresh) {
+      // 刷新失败保留旧详情常驻明示，不把已打开的书整页丢掉。
+      refreshError.value = message
+    } else {
+      error.value = message
+      notFound.value = e instanceof ApiError && e.status === 404
+      book.value = null
+      teardownScrollSpy()
+    }
   } finally {
     if (seq === detailSeq) loading.value = false
   }
@@ -294,7 +314,7 @@ onBeforeUnmount(teardownScrollSpy)
       </div>
     </div>
 
-    <EmptyState v-else-if="!book" title="没有找到这本书" :description="error" class="mt-6">
+    <EmptyState v-else-if="!book" :title="notFound ? '没有找到这本书' : '图书加载失败'" :description="error" class="mt-6">
       <div class="flex flex-wrap items-center justify-center gap-3">
         <button type="button" class="btn-primary" @click="loadPage">重新加载</button>
         <RouterLink to="/" class="btn-ghost">去看看其他书</RouterLink>
@@ -302,6 +322,11 @@ onBeforeUnmount(teardownScrollSpy)
     </EmptyState>
 
     <template v-else>
+      <!-- 同书刷新失败：保留旧详情，常驻明示上次内容带重试 -->
+      <div v-if="refreshError" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-accent-muted/10 px-3.5 py-2.5 text-xs text-muted leading-relaxed" role="alert">
+        <span>图书信息刷新失败（{{ refreshError }}），以下为上次加载的内容，库存与价格可能已变化。</span>
+        <button type="button" class="rounded font-medium text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" aria-label="重新加载图书信息" @click="load">重新加载</button>
+      </div>
       <!-- 桌面三栏：左封面画廊 / 中购买区 / 右同类推荐 -->
       <div class="mt-2 grid grid-cols-1 lg:grid-cols-12 gap-7 xl:gap-9 items-start">
         <!-- 左：封面画廊 + 缩略图 + 免费试读前10% 条 -->
@@ -356,6 +381,8 @@ onBeforeUnmount(teardownScrollSpy)
                   <span class="text-xs mt-0.5">试读</span>
                 </button>
                 <span v-if="preview?.hasPreview" class="text-xs text-muted leading-snug">支持在线试读<br>前 10% 内容</span>
+                <span v-else-if="previewLoading" class="text-xs text-muted leading-snug">试读内容<br>加载中…</span>
+                <span v-else-if="previewError" class="text-xs text-muted leading-snug">试读内容<br>加载失败</span>
                 <span v-else class="text-xs text-muted leading-snug">试读内容<br>暂未开放</span>
               </div>
             </div>
@@ -643,8 +670,10 @@ onBeforeUnmount(teardownScrollSpy)
         :book="book"
         :preview="preview"
         :loading="previewLoading"
+        :error="previewError"
         :initial-chapter-no="drawerInitialChapter"
         @close="drawerOpen = false"
+        @retry="loadPreview"
       />
     </template>
   </div>

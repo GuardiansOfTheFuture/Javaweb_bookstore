@@ -11,10 +11,12 @@ const props = withDefaults(defineProps<{
   book: Book | null
   preview: BookPreview | null
   loading?: boolean
+  // 试读接口失败原因：抽屉内显加载失败带重试，不误报「暂未开放试读」（详情第十轮）。
+  error?: string
   initialChapterNo?: number | null
-}>(), { loading: false, initialChapterNo: null })
+}>(), { loading: false, error: '', initialChapterNo: null })
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; retry: [] }>()
 const router = useRouter()
 const cart = useCartStore()
 
@@ -203,6 +205,15 @@ onBeforeUnmount(() => {
           <div class="flex-1 min-h-0 flex flex-col">
             <div v-if="loading" class="flex-1 flex items-center justify-center text-sm text-muted" role="status">
               正在加载试读目录与正文…
+            </div>
+
+            <!-- 试读加载失败：与目录区同口径常驻明示带重试，不伪装未开放 -->
+            <div v-else-if="error" class="flex-1 flex items-center justify-center p-6">
+              <div class="text-center max-w-sm">
+                <h3 class="text-base font-semibold text-ink">试读内容加载失败</h3>
+                <p class="mt-2 text-sm text-muted leading-relaxed">{{ error }}</p>
+                <button type="button" class="btn-ghost mt-4" aria-label="重新加载试读内容" @click="emit('retry')">重新加载</button>
+              </div>
             </div>
 
             <!-- 无试读人话空状态 -->
