@@ -115,12 +115,15 @@ async function loadAddresses() {
     const items = (await api.addresses(1, 100)).items
     if (seq !== addressesSeq) return
     addresses.value = items
-    const def = addresses.value.find(a => a.isDefault)
-    selectedAddressId.value = def ? def.id : (addresses.value[0]?.id ?? null)
+    // 重试/刷新成功时已选地址仍在列表中就保留手动选择，不重置回默认地址（第十轮）
+    if (!selectedAddressId.value || !items.some(a => a.id === selectedAddressId.value)) {
+      const def = items.find(a => a.isDefault)
+      selectedAddressId.value = def ? def.id : (items[0]?.id ?? null)
+    }
   } catch (e) {
     if (seq !== addressesSeq) return
-    addresses.value = []
-    selectedAddressId.value = null
+    // 加载失败保留上次列表与已选（第十轮，此前清空会丢已选地址并静默降级注册地址）；
+    // 无上次内容时 checkoutBlockedReason 拦提交，恢复后自动解除。
     addressError.value = e instanceof Error ? e.message : '收货地址加载失败'
   } finally {
     if (seq === addressesSeq) addressesLoading.value = false
@@ -192,8 +195,8 @@ async function loadCoupons() {
     }
   } catch (e) {
     if (seq !== couponsSeq) return
-    usableCoupons.value = []
-    selectedCouponId.value = ''
+    // 加载失败保留上次券列表与已选（第十轮，此前清空会丢已选券、应付无故跳回全价）；
+    // 无上次内容时 checkoutBlockedReason 拦提交，恢复后自动解除。
     couponError.value = e instanceof Error ? e.message : '优惠券加载失败'
   } finally {
     if (seq === couponsSeq) couponsLoading.value = false
@@ -243,11 +246,25 @@ watch([cartTotal, selectedAddressId, selectedCouponId], () => {
  * 生成、可能与所见数量金额不一致；地址/券加载中提交会丢默认地址与最优券全价下单。
  * 未落定时提交钮禁用并明示原因，checkout() 入口同守卫。
  */
+/** 数量超过当前库存的条目（库存未知 null 不算）：服务端下单必拒，提交前先拦（第十轮）。 */
+const overStockItems = computed(() =>
+  (cart.cart?.items ?? []).filter(i => i.stock !== null && i.quantity > i.stock))
+
 const checkoutBlockedReason = computed(() => {
   if (pendingBookId.value) return '正在更新购物车数量，更新完成后可提交订单。'
   if (cart.addingBookId) return '正在将图书加入购物车，完成后可提交订单。'
   if (auth.isAuthenticated && addressesLoading.value) return '正在加载收货地址，加载完成后可提交订单。'
   if (auth.isAuthenticated && couponsLoading.value) return '正在加载优惠券，加载完成后可提交订单。'
+  if (overStockItems.value.length) return '有图书数量超过当前库存，请先调整数量再提交订单。'
+  // 加载失败且无上次内容可保留时不静默降级结算（第十轮）：地址失败会改用注册地址、
+  // 券失败会全价下单、购物车刷新失败所见数量金额可能已过期；重新加载成功即解除。
+  if (auth.isAuthenticated && addressError.value && !addresses.value.length) {
+    return '收货地址加载失败，请先重新加载地址再提交订单，避免寄到注册地址。'
+  }
+  if (auth.isAuthenticated && couponError.value && !usableCoupons.value.length) {
+    return '优惠券加载失败，请先重新加载优惠券再提交订单，避免不用券全价下单。'
+  }
+  if (cart.loadError) return '购物车刷新失败，请先重新加载购物车再提交订单。'
   return ''
 })
 
@@ -431,7 +448,7 @@ async function checkout() {
             <p>还没有收货地址，<RouterLink to="/addresses" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去新增收货地址</RouterLink>。</p>
             <p class="mt-1.5">不选地址也可下单，将用注册时填写的地址收货。</p>
           </div>
-          <p v-if="addressError" role="alert" class="mt-2 inline-flex items-center gap-2 rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ addressError }}<button type="button" class="text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadAddresses()">重新加载</button></p>
+          <p v-if="addressError" role="alert" class="mt-2 inline-flex items-center gap-2 rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ addressError }}{{ addresses.length ? '，以上为上次加载的地址。' : '' }}<button type="button" class="text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadAddresses()">重新加载</button></p>
         </div>
 
         <!-- 优惠券：登录后加载本人可用券，默认自动选优惠最大的一张，可手动改为不使用 -->
@@ -467,7 +484,7 @@ async function checkout() {
           <p v-else-if="!usableCoupons.length && !couponsLoading && !couponError" class="text-xs text-muted mt-2 leading-relaxed">
             暂无可用优惠券，<RouterLink to="/coupons" class="text-accent-muted hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50">去领券中心看看</RouterLink>。
           </p>
-          <p v-if="couponError" role="alert" class="mt-2 inline-flex items-center gap-2 rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ couponError }}<button type="button" class="text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadCoupons()">重新加载</button></p>
+          <p v-if="couponError" role="alert" class="mt-2 inline-flex items-center gap-2 rounded-full border border-line/60 bg-accent-muted/10 px-3 py-1.5 text-xs text-ink">{{ couponError }}{{ usableCoupons.length ? '，以上为上次加载的优惠券。' : '' }}<button type="button" class="text-accent-muted hover:underline shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="loadCoupons()">重新加载</button></p>
         </div>
 
         <!-- 买家备注：选填、最多 200 字，随订单给商家看；不承诺商家一定照办 -->
