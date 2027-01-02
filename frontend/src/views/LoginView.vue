@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import AuthShell from '@/components/AuthShell.vue'
@@ -45,6 +45,10 @@ const registerTo = computed(() =>
 )
 /** 校验失败汇总（sr-only 播报处数，焦点仍落首错字段）。 */
 const errorSummary = ref('')
+
+// 认证请求在飞时不许离开本页：跳走后成功会被 replace 拽回、失败错误贴已卸载页面无声消失。
+// 成功路径 loading 先落定再 replace，不受此守卫影响。
+onBeforeRouteLeave(() => !auth.loading)
 
 // 已登录（含 localStorage 有 token、user 恢复中）访问 /login 直接回 redirect 或首页。
 watch(
@@ -95,6 +99,7 @@ async function submit() {
 }
 
 async function fillDemo() {
+  if (auth.loading) return // 提交中不许整份换掉正在提交的凭据
   username.value = 'demo'
   password.value = 'demo123456'
   showPassword.value = false // 演示密码也不明文展示
@@ -110,7 +115,7 @@ async function fillDemo() {
 
 <template>
   <AuthShell heading="登录纸间" :subheading="subheading" :variant="1">
-    <form novalidate aria-labelledby="auth-heading" aria-describedby="auth-subheading" @submit.prevent="submit">
+    <form novalidate aria-labelledby="auth-heading" aria-describedby="auth-subheading" :aria-busy="auth.loading" @submit.prevent="submit">
       <p v-if="errorSummary" class="sr-only" role="status">{{ errorSummary }}</p>
       <div class="space-y-5">
         <div class="auth-field">
@@ -120,6 +125,7 @@ async function fillDemo() {
             name="username"
             v-model="username"
             class="auth-input"
+            :disabled="auth.loading"
             placeholder="请输入用户名"
             autocomplete="username"
             aria-required="true"
@@ -150,6 +156,7 @@ async function fillDemo() {
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
               class="auth-input pr-12"
+              :disabled="auth.loading"
               placeholder="请输入密码"
               autocomplete="current-password"
               aria-required="true"
@@ -165,6 +172,7 @@ async function fillDemo() {
             <button
               type="button"
               class="auth-eye"
+              :disabled="auth.loading"
               :aria-label="showPassword ? '隐藏密码' : '显示密码'"
               :aria-pressed="showPassword"
               aria-controls="password"
@@ -196,10 +204,10 @@ async function fillDemo() {
       </button>
 
       <div class="mt-5 flex items-center justify-between text-[13px]">
-        <button type="button" class="rounded text-muted underline decoration-line underline-offset-4 outline-none transition hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50" @click="fillDemo">
+        <button type="button" class="rounded text-muted underline decoration-line underline-offset-4 outline-none transition hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50 disabled:cursor-not-allowed disabled:opacity-50" :disabled="auth.loading" @click="fillDemo">
           填入演示账号 demo
         </button>
-        <RouterLink :to="registerTo" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
+        <RouterLink :to="registerTo" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50" :class="{ 'pointer-events-none opacity-50': auth.loading }" :aria-disabled="auth.loading || undefined" :tabindex="auth.loading ? -1 : undefined" @click="auth.loading && $event.preventDefault()">
           还没有账号？注册
         </RouterLink>
       </div>

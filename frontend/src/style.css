@@ -291,6 +291,18 @@
   .auth-eye {
     @apply absolute inset-y-0 right-1 my-auto flex h-9 w-10 items-center justify-center rounded-[10px] text-muted outline-none transition hover:bg-accent-muted/10 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50;
   }
+  /* 提交中冻结：禁用输入弱化但可读（不吃浏览器默认灰字，深色玻璃上对比度可控） */
+  .auth-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .auth-eye:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .auth-eye:disabled:hover {
+    background: transparent;
+  }
   .auth-submit {
     @apply flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-medium text-white outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-accent-muted/60 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent active:scale-[0.99];
     background: #151618;

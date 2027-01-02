@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import AuthShell from '@/components/AuthShell.vue'
@@ -46,6 +46,10 @@ const loginTo = computed(() =>
 )
 /** 校验失败汇总（sr-only 播报处数，焦点仍落首错字段）。 */
 const errorSummary = ref('')
+
+// 认证请求在飞时不许离开本页：跳走后成功会被 replace 拽回、失败错误贴已卸载页面无声消失。
+// 成功路径 loading 先落定再 replace，不受此守卫影响。
+onBeforeRouteLeave(() => !auth.loading)
 
 const passwordDescribedBy = computed(() =>
   ['password-hint', fieldErrors.value.password ? 'password-error' : '', capsLock.value ? 'password-caps' : '']
@@ -150,10 +154,10 @@ async function submit() {
 
 <template>
   <AuthShell heading="创建账号" :subheading="subheading" :variant="2">
-    <form novalidate aria-labelledby="auth-heading" aria-describedby="auth-subheading" @submit.prevent="submit">
+    <form novalidate aria-labelledby="auth-heading" aria-describedby="auth-subheading" :aria-busy="auth.loading" @submit.prevent="submit">
       <p v-if="errorSummary" class="sr-only" role="status">{{ errorSummary }}</p>
       <!-- 第一组：账号 -->
-      <fieldset>
+      <fieldset :disabled="auth.loading">
         <legend class="text-[13px] font-semibold text-ink">账号</legend>
         <div class="mt-3.5 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div class="auth-field">
@@ -225,7 +229,7 @@ async function submit() {
       </fieldset>
 
       <!-- 第二组：联系与收货（留白分区，不套卡不加分割线） -->
-      <fieldset class="mt-6">
+      <fieldset class="mt-6" :disabled="auth.loading">
         <legend class="text-[13px] font-semibold text-ink">联系与收货</legend>
         <div class="mt-3.5 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div class="auth-field">
@@ -342,7 +346,7 @@ async function submit() {
 
       <p class="mt-5 text-[13px] text-muted">
         已有账号？
-        <RouterLink :to="loginTo" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50">
+        <RouterLink :to="loginTo" class="rounded font-medium text-ink underline decoration-line underline-offset-4 outline-none transition hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent-muted/50" :class="{ 'pointer-events-none opacity-50': auth.loading }" :aria-disabled="auth.loading || undefined" :tabindex="auth.loading ? -1 : undefined" @click="auth.loading && $event.preventDefault()">
           去登录
         </RouterLink>
       </p>
